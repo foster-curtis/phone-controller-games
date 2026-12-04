@@ -762,7 +762,7 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
   45 s for everyone, sheet shows today's offer; NPC sale rate rolled at spawn, only wish-list items, offer
   shown; NPCs spend at stalls (can empty uncommon stock); "Lucky!" toast for top-quarter rolls; coin
   toss handler (1 d, 8 s cooldown, aim from stick or facing, arc/bounce/glint < 1 s, nearest merchant
-  within range "?" walks out and back, NPCs sometimes chase it).
+  within range "?" walks out and back, NPCs sometimes chase it). Emit the `SimEvent`s the SPEC §6.15/§6.17 stats need, append-only in `src/host/sim/events.ts`: none beyond the sale/purchase events unless "biggest haul" needs one.
 - **Acceptance:**
   - TF checks.
   - Unit tests: `lowRoll` median at ¼ of the range and top quarter ~13% (±2%) over 100k seeded draws;
@@ -791,7 +791,7 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
   wind-up, catch → point-and-shout + "THIEF!" + `raiseAlert`; NPC purses; tip-off: snapshot of the
   live canvas at tap time + hot set recorded, sent via TF4, phone picks, pays fee, SEND → lands if hot
   at snapshot or send time → nearest free guard jogs and catches (no escape), activation, tipper +¼ pot
-  toast; miss → fee lost, nothing on TV; NPC tips always miss; snapshot TTL from balance. NPC glance follows the [C2] wind-up decision in §8 (targeted at the pickpocket, `citizen.glanceShoulder`, 700 ms wind-up from balance), with a unit test that the target is always the character in reach and an e2e check that the TV plays the directional glance.
+  toast; miss → fee lost, nothing on TV; NPC tips always miss; snapshot TTL from balance. Emit the `SimEvent`s the SPEC §6.15/§6.17 match stats need (pickpocket success with value, pickpocket fail, wind-up release as a close call, tip-off paid), append-only in `src/host/sim/events.ts`. NPC glance follows the [C2] wind-up decision in §8 (targeted at the pickpocket, `citizen.glanceShoulder`, 700 ms wind-up from balance), with a unit test that the target is always the character in reach and an e2e check that the TV plays the directional glance.
 - **Acceptance:**
   - TF checks.
   - Unit tests per rule (incl.: hot at snapshot but not at send still lands; cold at both misses; the
@@ -827,7 +827,7 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
   reconnect); exports of TF2, TF9, TF10, TF12.
 - **Depends on:** TF13, TF14, TF15; C3 approved.
 - **Owns:** `src/host/sim/lifecycle/**`, `src/host/match/**`, `src/host/net/session.ts`,
-  `src/host/scene/transition.ts`, `src/controller/screens/walkOn.ts`, `e2e/tf16-*.spec.ts`.
+  `src/host/scene/transition.ts`, `src/controller/screens/walkOn.ts`, `src/controller/screens/matchStats.ts`, `e2e/tf16-*.spec.ts`.
 - **Deliverables:** walk-on: random outfit + purse, entry among the four with no guard nearby, phone
   "You're walking in at …", NPC-driven for ~1.5 s on screen, then control + "Your turn!", counts against
   the NPC budget; disconnect: character under NPC behavior, hold cancelled, keeps bag/pack, reclaims on
@@ -836,6 +836,7 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
   guards from the gate, players flee away from the nearest guard in their lane, off map, fade; next
   round; after round 3 podium; Play again.
   Match state keeps each player's last-round outfit at match end, for the podium characters (SPEC §6.15, TF18).
+  Per-player match stats tally in `src/host/match/**`, built only from existing `SimEvent`s (plus any events TF13/TF14 add), kept across the 3 rounds and sent privately to each phone at match end; the phone's final-screen "Your match" stats panel (SPEC §6.17).
 - **Acceptance:**
   - TF checks.
   - Unit tests per rule (incl.: the NPC count including walk-ons stays within tolerance; a disconnected
@@ -843,7 +844,8 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
     seated at the next round start; part-round match totals).
   - TF e2e `e2e/tf16-match.spec.ts` (`timeScale`): 4 phones play 3 short rounds to the podium; a 5th
     phone joins mid-round and walks on; one phone's context goes offline mid-hold and back (hold
-    cancelled, character never froze: position changed while offline); Play again returns to the lobby.
+    cancelled, character never froze: position changed while offline); Play again returns to the lobby; each phone shows its own stats panel and the TV never does.
+  - Unit test: a scripted match produces the expected counts for every stat (incl. average pickpocket value and close calls).
 - **Leave out:** relay or net-client changes; self-pause (SPEC: none in v1).
 - **User checkpoint:** C5 (see TF18).
 
@@ -1110,6 +1112,7 @@ Rules:
   - [ ] Walk-on joins, takeover, leave, waiting joins + tests
   - [ ] Round transition + 3 rounds + podium + Play again
   - [ ] Match e2e
+  - [ ] Match stats tally + phone stats panel + tests
   - [ ] Merged to `thieves-forum` and pushed
 - **TF17**
   - [ ] Bots + `economy` script + determinism test
@@ -1344,6 +1347,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF9-fix-1] decision: `src/content/__tests__/content.test.ts` (outside the brief's folders) gains the `Guard escort speed` row, because it checks every SPEC §7 row against `balance.ts` and the brief asks for the §7 value.
 - [C2] decision: NPC glances (SPEC §6.8, pickpocketing) get the same wind-up as merchants (user, 2026-12-04): aimed at one specific character (the pickpocket in reach), never at empty space; staged over-the-shoulder look (head snap toward the target, near arm lift, directional swoosh arc, then whole-body turn) via `citizen.glanceShoulder` (TF1-fix-3); wind-up 700 ms to match merchants (tuning, `npcGlance` in balance); scene timing read from balance only. TF14 implements the sim side and wires it, because pickpocketing is built there.
 - [C2] decision: the podium shows each placed player's character in their last-round outfit standing on their block (user, 2026-12-04); built in TF18 (podium sequence); TF16 must keep each player's final outfit in match state for it.
+- [C2] decision: each phone's final screen shows a private per-player match stats panel (SPEC §6.17; user, 2026-12-04); tallied in TF16 from SimEvents, events emitted by TF13/TF14 (and TF16 adds close-call events for stall grabs and guard escapes if missing); never on the TV. TF8/TF9: stall-grab wind-up releases and guard LOS escapes need a close-call event, which TF16 adds additively if missing.
 
 ## 9. Final handoff (and early setup)
 

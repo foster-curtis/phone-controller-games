@@ -310,7 +310,7 @@ Values roughly track real-world worth. **Rarity:** common = always restocks; unc
 - Match totals appear here for the first time.
 - **Characters on the podium (C2):** each placed player (1st, 2nd, 3rd) is shown as their in-game citizen character, wearing the outfit they had at the end of the last round, standing on their podium block (1st with the crown), and appears as their block is revealed. Ties: every tied player stands on the shared block. The 4th+ row shows small characters in their last outfits beside the name tags and totals.
 - **Feedback:** QR to the feedback form beside the podium (PLATFORM decision #11); every phone gets **Give feedback** on its match-end screen.
-- Phones show their final place and total; the leader gets **Play again** (back to lobby).
+- Phones show their final place and total, plus the private **Your match** stats panel (§6.17); the leader gets **Play again** (back to lobby).
 
 ### 6.16 TV presentation and HUD
 
@@ -335,6 +335,16 @@ Top banner on every in-round screen: the player's color, name (Cinzel), connecti
 - **Sell to an NPC:** only beside a shopper; shows what that shopper wants, highlights matching pack items with the over-value price, greys out the rest.
 - **Pack:** tapping the coin pill opens a read-only sheet of the pack (items, values, weight bar).
 - **Stocks:** red **CAUGHT!** banner with the pot lost, a countdown ring, "IN THE STOCKS"; controls return when the timer ends.
+- **Final screen, "Your match" stats (C2, private):** below the final place and total, each phone shows a panel of that player's own stats for the **whole match** (all 3 rounds, kept across rounds; a disconnected player's stats keep counting). It appears only on that player's phone after the match (podium time): **never on the TV, never mid-round**, so it can't break the disguise (§6.11). It **scrolls** if it doesn't fit landscape. Definitions, all counted from the rules above:
+  - **Thefts succeeded:** stall grabs that completed and put the item in the pack (§6.7).
+  - **Thefts failed:** stall grabs ended by a merchant catch mid-grab (§6.6). Releasing early, back-shelf cancels and pack-full blocks are not failures.
+  - **Pickpockets:** pickpocket holds that completed and took coins (§6.8). NPC-glance catches and cancels don't count.
+  - **Average pickpocket value:** coins taken by those pickpockets divided by their number, rounded to the nearest coin; "—" when there were none.
+  - **Times caught:** each catch of you: merchant catch (§6.6), NPC glance catch (§6.8), guard catch (spot, alert or tip-off), and in-person Catch! (§6.13). A merchant or NPC catch followed by a guard catch counts as two.
+  - **Close calls:** you released a grab or pickpocket hold during a merchant or NPC glance wind-up, or escaped a guard chase by staying out of sight for 3 s (§6.12), and weren't caught.
+  - **Catch!es made:** right in-person catches you made on other players (§6.13). Wrong grabs aren't counted.
+  - **Tip-offs paid:** tip-offs you sent, landed or missed, that cost the fee (§6.13).
+  - **Biggest haul item:** your most valuable single item stolen from a stall and kept in your pack at the time (name and value; "—" when none).
 - **Hands up!:** Cinzel "HANDS UP!" in amber; Bag, Items and an amber Total tile with the coin edge; controls frozen until the reveal ends.
 - **Toasts** (phone only, small): "+value" on a grab, "+N" on a pickpocket, "+N" tip payout, "Tip missed −N", "Your purse feels lighter… −N", "Wrong grab −N".
 
@@ -513,6 +523,7 @@ Design decisions made in the project before this spec (full history: `claude/mar
 33. 2026-12-04 (user at C2): **running stays a tell, kept as a feature for now.** At C2 players could not tell who was who, but humans often gave themselves away by running by accident (§6.10 player movement). Careful players avoid it. If playtests find it too frustrating, revisit how running reads on the TV rather than the movement rules.
 34. 2026-12-04 (user at C2): **the march to the stocks is 50% faster**: guard and thief walk at the escort speed, 2.4 tiles/s (was the 1.6 tiles/s patrol walk), so a catch across the map doesn't keep the thief out of play for long before the 20 s even start (§6.13, §7). Value in `balance.ts` (`guards.escortSpeed`).
 35. 2026-12-04 (user at C2): **the podium shows each placed player's character in their last-round outfit standing on their block** (small ones in the 4th+ row), appearing as the block is revealed; ties share the block (§6.15).
+36. 2026-12-04 (user at C2): **each phone's final screen shows a private "Your match" stats panel** (thefts succeeded/failed, pickpockets and their average value, times caught, close calls, Catch!es made, tip-offs paid, biggest haul item), for the whole match, on that player's phone only after the match; never on the TV or mid-round (§6.15, §6.17). Built in TF16 from sim events.
 
 ---
 
