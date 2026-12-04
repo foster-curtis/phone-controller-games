@@ -1331,6 +1331,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF12] decision: deleted `src/host/lobby.ts`, `src/host/ui/lobby.ts`, `src/host/roster.ts` and `src/host/__tests__/roster.test.ts` (shims no longer imported; TF6/TF7/TF10 decisions left them to TF12).
 - [TF12] decision: slice e2e hooks in `debugHooks/slice.ts` (`matchPhase`, `endRound`, `tvLog` with a running `seq`, `tvView`, `bag`, `character`, `stalls`, `place`, `shoo`, `guards`, `parkGuards`, `placeGuard`, `calmMerchants`, `forceGlance`, `glanceOnHold`, `guardOnHold`) plus `Runtime.onStep`; the spec runs its beats at `timeScale` 1 (0.2 for the in-person catch) and stages the forced glance and the guard on the step the hold starts, because racing a real hold from Playwright was flaky.
 - [TF12] bundle: `check:bundle thieves-forum` play.html 32.3 KB gzipped JS (limit 40 KB), no Phaser.
+- [TF12-fix] decision: C2 playtest notes (2026-12-04) went into SPEC §9 (wealthy NPCs, pickpocketing guards as v2 ideas) and §11 #33 (running stays a tell, kept as a feature), because the user asked to record them without changing v1 scope.
 
 ## 9. Final handoff (and early setup)
 

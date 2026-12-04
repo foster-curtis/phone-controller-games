@@ -461,6 +461,8 @@ Build v1 so these can be added without rewrites.
 | Full item set | Grow to ~100 items | Items are data (§6.5) |
 | Music | | Audio map in config |
 | More maps / themes | | Layout (stall slots, lanes, alleys, gate, stocks) is config |
+| Wealthy NPCs | From the C2 playtest (2026-12-04): occasionally a wealthy NPC in a fancy toga walks into the market. Pickpocketing one pays more than a regular NPC, but they bring a personal guard, so getting caught means immediate consequences. | NPC outfits, pickpocket payout and guard spawning are data/config |
+| Pickpocketing guards | From the C2 playtest (2026-12-04): players can pickpocket any guard for a medium reward, between regular NPCs and wealthy NPCs. | Pickpocket victim and payout selection is per target type |
 
 ## 10. Open questions
 
@@ -506,6 +508,7 @@ Design decisions made in the project before this spec (full history: `claude/mar
 30. 2026-11-25 (build plan): a **disconnected player's character under NPC takeover can still be pickpocketed and caught** as normal, and the hands-up reveal includes disconnected players (§6.14, §6.18).
 31. 2026-11-27 (user at C1): **more NPCs and more open stalls**: planned NPCs = round(32/3 + 8/3 × players) (≈ 4–8 more per round: 2p 16, 5p 24, 8p 32; tolerance unchanged), open stalls = players + 4 clamped 6–10 (same pick rule as #24). Values in `balance.ts`.
 32. 2026-11-27 (user at C1): **NPCs less sure of themselves** (they sometimes stop and look around, change their mind and turn back, slow down near stalls, and drift instead of walking straight), so players' natural hesitation blends in; and **alleys go one way at a time**: an NPC meeting oncoming traffic (players and NPCs alike) mostly goes round by the other alley or an end passage, otherwise waits beside the mouth (§6.10).
+33. 2026-12-04 (user at C2): **running stays a tell, kept as a feature for now.** At C2 players could not tell who was who, but humans often gave themselves away by running by accident (§6.10 player movement). Careful players avoid it. If playtests find it too frustrating, revisit how running reads on the TV rather than the movement rules.
 
 ---
 
