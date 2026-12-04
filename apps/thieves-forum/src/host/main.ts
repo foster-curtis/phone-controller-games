@@ -41,6 +41,7 @@ async function bootGame(): Promise<void> {
 
   // Debug-only modules load only behind the debug switch (scene/__tests__/disguise.test.ts).
   let overlay: ((scene: Phaser.Scene) => SceneOverlay) | undefined;
+  let dbg: { registerDebug(name: string, hook: unknown): void } | null = null;
   if (debug) {
     const [{ createDevOverlay }, { installHostDebug }] = await Promise.all([
       import('./scene/overlay'),
@@ -51,14 +52,21 @@ async function bootGame(): Promise<void> {
         const d = rt.debugView();
         return d ? { debug: d, names: rt.playerNames() } : null;
       });
-    installHostDebug(rt);
+    dbg = installHostDebug(rt);
   }
 
   const stage = document.createElement('div');
   stage.className = 'tv-stage';
   tv.append(stage);
   let scene: MarketScene | null = null;
-  createMarketGame(stage, rt, { ...(overlay ? { overlay } : {}), onReady: (s) => (scene = s) });
+  createMarketGame(stage, rt, {
+    ...(overlay ? { overlay } : {}),
+    onReady: (s) => {
+      scene = s;
+      // Scene probe for e2e (TF12-fix-1): the last glance a stall's merchant started on the TV.
+      dbg?.registerDebug('glanceProbe', (stall: number) => s.glanceProbe(stall));
+    },
+  });
 
   // Sound: TV only, from `tv` events and the match's moments (SPEC §6.20).
   const sfx = createSfx();

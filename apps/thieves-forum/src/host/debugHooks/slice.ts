@@ -128,7 +128,8 @@ const slice: HookGroup = (rt, register) => {
       if (!c || !w.holds.some((h) => h.actor === c.id && h.result === null)) return true;
       if (p.k === 'glance') {
         const m = w.merchants.find((x) => x.stall === p.stall);
-        if (m) m.glance = { stage: 'windup', at: null, until: w.tick + ticks(p.windupMs) };
+        // Aimed at the grabbing player, as the sim aims a real one (TF12-fix-1).
+        if (m) m.glance = { stage: 'windup', at: c.id, until: w.tick + ticks(p.windupMs) };
       } else {
         const g = w.guards[p.i];
         if (g) {

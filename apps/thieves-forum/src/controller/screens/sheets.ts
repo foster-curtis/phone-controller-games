@@ -1,5 +1,5 @@
-// Sheets over the play screen (SPEC §6.6, §6.13, §6.17): merchant dialog, pawnbroker, sell-to-NPC, pack
-// and the tip-off screen. They sit on the right so the joystick stays live; only the tip-off covers it.
+// Sheets over the play screen (SPEC §6.6, §6.13, §6.17): merchant dialog (no Leave) and his "Just
+// browsing" reply, pawnbroker, sell-to-NPC, pack and the tip-off screen. They sit on the right so the joystick stays live; only the tip-off covers it.
 // Each builder returns a `.pane`; the play view rebuilds a sheet when its slice of state changes.
 // Never imports host code.
 import type { Ctx } from '../ctx';
@@ -28,9 +28,7 @@ export function dialogSheet(
       }),
       btn('Buy…', 'quiet', () => setMode('buy'), { 'data-pick': 'buy' }),
       btn('Ask about…', 'quiet', () => setMode('ask'), { 'data-pick': 'ask' }),
-      btn('Leave', 'quiet far', () => ctx.send({ t: 'dialog', pick: 'leave' }), {
-        'data-pick': 'leave',
-      }),
+      // No Leave (SPEC §6.6, user C2): walking away ends the dialog.
     );
   } else if (mode === 'buy') {
     for (const r of d.buy)
@@ -69,6 +67,25 @@ export function dialogSheet(
     'dialog',
     el('img', { class: 'face', src: MERCHANT_FACE_URL, alt: '', draggable: 'false' }),
     el('div', { class: 'dialog-main' }, el('h2', { class: 'h2', text: "WHAT'LL IT BE?" }), body),
+  );
+}
+
+/**
+ * The merchant's answer to "Just browsing" (SPEC §6.6, §6.17; TF12-fix-1): the dialog box with his face
+ * and the line; it closes by itself after `MERCHANT_REPLY_MS` (play screen) or on Close.
+ */
+export function replySheet(line: string, close: () => void): HTMLElement {
+  // The dialog's own box (`.pane.dialog` styles), tagged `reply` for the play screen and e2e.
+  return el(
+    'section',
+    { class: 'pane sheet dialog', 'data-sheet': 'reply', role: 'status' },
+    el('img', { class: 'face', src: MERCHANT_FACE_URL, alt: '', draggable: 'false' }),
+    el(
+      'div',
+      { class: 'dialog-main' },
+      el('p', { class: 'label', 'data-role': 'reply', text: line }),
+      el('div', { class: 'dialog-body' }, btn('Close', 'quiet', close, { 'data-pick': 'close' })),
+    ),
   );
 }
 

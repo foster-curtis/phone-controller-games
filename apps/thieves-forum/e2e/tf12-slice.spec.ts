@@ -1,5 +1,5 @@
 // Vertical slice (BUILD_PLAN TF12; SPEC §6.2, §6.6, §6.7, §6.11–§6.14, §6.17): three phones join and
-// Start; A browses an open stall and holds GRAB until it completes (item in A's pack, a toast on A
+// Start; A walks up to an open stall (auto-browse, TF12-fix-1) and holds GRAB until it completes (item in A's pack, a toast on A
 // only); B grabs during a forced merchant glance (merchant catch, the guard is alerted) and escapes by
 // breaking line of sight; C Catch!es A mid-grab (C gets the pot, the TV shows the catch); a guard
 // catches B (20 s in the stocks, B's phone shows IN THE STOCKS); the timer ends (HANDS UP! on every
@@ -32,16 +32,19 @@ const names = (e: TvEv, id: number) => ENTITY_KEYS.some((k) => e[k] === id);
 const toast = (p: Phone) => p.page.locator('.pcg-toast');
 const sheet = (p: Phone, name: string) => p.page.locator(`[data-sheet=${name}]`);
 
-/** Taps BROWSE once the host says it applies, then dismisses the merchant's dialog with Leave. */
+/**
+ * Auto-browse (TF12-fix-1): standing at the counter opens the stall view (no BROWSE tap); when the
+ * merchant comes over, "Just browsing" answers him (there is no Leave), and his reply is closed.
+ */
 async function browse(p: Phone) {
-  const main = p.page.locator('[data-role=main]');
-  await expect(main).toHaveAttribute('data-main', 'browse');
-  await main.click();
   await expect(sheet(p, 'stall')).toBeVisible();
-  // The merchant walks over and asks (SPEC §6.6); Leave closes the dialog without suspicion.
+  await expect(p.page.locator('[data-role=main]')).not.toHaveAttribute('data-main', 'browse');
   await expect(sheet(p, 'dialog')).toBeVisible({ timeout: 15_000 });
-  await sheet(p, 'dialog').locator('[data-pick=leave]').click();
+  await sheet(p, 'dialog').locator('[data-pick=browsing]').click();
   await expect(sheet(p, 'dialog')).toHaveCount(0);
+  await expect(sheet(p, 'reply')).toBeVisible();
+  await sheet(p, 'reply').locator('[data-pick=close]').click();
+  await expect(sheet(p, 'reply')).toHaveCount(0);
 }
 
 /** A free counter tile: the dearest one (longest grab) when `dearest`, else the first. */
@@ -120,6 +123,8 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await pcg(tv, 'shoo', s1.x, s1.y, 2);
   await pcg(tv, 'place', a, s1.x, s1.y, -Math.PI / 2);
   await browse(A);
+  // "Just browsing" makes him suspicious (an earlier glance): quiet him again for the staged beat.
+  await pcg(tv, 'calmMerchants', 600_000);
   const aId = (await charId(a)).id;
   const mark = Math.max(0, ...(await tvLog(tv)).map((e) => e.seq));
   const t1 = await freeTile(A);
@@ -145,7 +150,11 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await pressTile(A, await freeTile(A, true));
   await holding(tv, a);
   await pcg(tv, 'place', c, at.x + 0.7, at.y, Math.PI); // C turns to A again (crowd pushes)
-  await C.page.locator('[data-role=catch]').click();
+  // C stands at the counter too, so C's stall view and the merchant's dialog may cover the right-hand
+  // buttons since auto-browse (TF12-fix-1): press Catch! directly.
+  const catchBtn = C.page.locator('[data-role=catch]');
+  await catchBtn.dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
+  await catchBtn.dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
   await logHas(tv, (e) => e.e === 'grabAttempt' && e.at === at.id && e.right === true);
   await logHas(tv, (e) => e.e === 'caught' && e.thief === at.id);
   await A.page.mouse.up();
@@ -158,6 +167,8 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await pcg(tv, 'shoo', s2.x, s2.y, 2);
   await pcg(tv, 'place', b, s2.x, s2.y, -Math.PI / 2);
   await browse(B);
+  // "Just browsing" makes him suspicious (an earlier glance): quiet him again for the staged beat.
+  await pcg(tv, 'calmMerchants', 600_000);
   const bId = (await charId(b)).id;
   // One guard on duty in B's lane, a few tiles off and looking away from B.
   const gx = s2.x > 20 ? s2.x - 5 : s2.x + 5;

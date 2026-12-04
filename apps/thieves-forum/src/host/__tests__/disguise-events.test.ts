@@ -4,6 +4,8 @@
 // event that names the thief (or tipper) and play no sound for them; and nothing the TV renders during
 // the round (TV views, world views, TV events) contains a player id or name outside hands up and the
 // reveal. TF14 extends the pickpocket and tip parts once those systems pay out for real.
+// TF12-fix-1: the merchant rework's events (`merchantCallOut`, glances aimed with `toward`) carry no
+// player id on the TV stream, and the "Just browsing" reply (`merchantReply`) reaches only that phone.
 import { describe, expect, it } from 'vitest';
 import { cuesFor } from '../audio/cues';
 import { createRuntime } from '../game';
@@ -103,8 +105,7 @@ describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
     const a = char(A.id);
     a.x = at.x;
     a.y = at.y;
-    fake.msg(A.id, { t: 'browse' });
-    tick(3);
+    tick(3); // auto-browse (TF12-fix-1): standing at the counter opens the stall view
     expect(a.activity).toEqual({ k: 'browsing', stall: s.id });
     quiet();
     const slot = s.slots.find((x) => x.row === 'counter' && x.item !== null)!;
@@ -193,5 +194,78 @@ describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
     for (const x of shown.filter((y) => y.phase === 'handsUp'))
       for (const id of PLAYERS.map((p) => p.id)) expect(x.json).not.toContain(id);
     expect(shown.some((x) => x.phase === 'reveal' && x.json.includes('Aulus'))).toBe(true);
+  });
+});
+
+describe('disguise: the merchant rework (TF12-fix-1)', () => {
+  it('call-outs and aimed glances name no player; the reply reaches one phone', () => {
+    const { sim, steps, shown, tick, char, quiet, fake } = setup();
+    quiet();
+    const merchantIds = new Set(sim.world.merchants.map((m) => m.id));
+    const playerIds = new Set(PLAYERS.map((p) => char(p.id).id));
+
+    // ---- A stands at a counter; the merchant comes over and asks (dialog on A's phone) ----
+    const { s, at } = openSellingStall(sim);
+    const a = char(A.id);
+    a.x = at.x;
+    a.y = at.y;
+    const from = steps.length;
+    for (let i = 0; i < 900 && stepsWith(steps, from, 'dialog', A.id).length === 0; i++) tick(1);
+    expect(stepsWith(steps, from, 'dialog', A.id).length).toBeGreaterThan(0);
+
+    // ---- Just browsing: the reply goes to A's phone alone ----
+    const sentBefore = fake.sent.length;
+    fake.msg(A.id, { t: 'dialog', pick: 'browsing' });
+    tick(2);
+    const replies = fake.sent
+      .slice(sentBefore)
+      .filter((m) => (m.data as { t: string }).t === 'merchantReply');
+    expect(replies).toHaveLength(1);
+    expect(replies[0]!.to).toBe(A.id);
+    expect((replies[0]!.data as { stall: number }).stall).toBe(s.id);
+    expect(stepsWith(steps, from, 'merchantReply', A.id)).toHaveLength(1);
+    // An old phone's Leave is ignored (no Leave since TF12-fix-1).
+    fake.msg(A.id, { t: 'dialog', pick: 'leave' });
+
+    // ---- he walks off; a glance at A (not faced now) is aimed at a spot, never an id ----
+    tick(Math.ceil(1500 / 16));
+    const m = sim.world.merchants.find((x) => x.stall === s.id)!;
+    m.nextGlanceAt = sim.world.tick;
+    const gFrom = steps.length;
+    tick(Math.ceil(2500 / 16));
+    // Let the idle merchants call out for a while too.
+    for (const x of sim.world.merchants) x.nextGlanceAt = sim.world.tick + 1_000_000;
+    tick(Math.ceil(30_000 / 16));
+
+    const tv = steps.slice(from).flatMap((st) => st.tv);
+    const glances = steps
+      .slice(gFrom)
+      .flatMap((st) => st.tv)
+      .filter((e) => e.e === 'glanceWindup' && e.by === m.id);
+    expect(glances.length).toBeGreaterThan(0);
+    for (const e of tv) {
+      if (e.e === 'glanceWindup' || e.e === 'glanceLook') {
+        expect(Object.keys(e).sort()).toEqual(
+          e.toward ? ['by', 'ch', 'e', 'toward'] : ['by', 'ch', 'e'],
+        );
+        expect(merchantIds.has(e.by)).toBe(true);
+        if (e.toward) expect(Object.keys(e.toward).sort()).toEqual(['x', 'y']);
+      }
+      if (e.e === 'merchantCallOut') {
+        expect(Object.keys(e).sort()).toEqual(['by', 'ch', 'e']);
+        expect(merchantIds.has(e.by)).toBe(true);
+      }
+      for (const id of playerIds) expect(names(e, id)).toBe(false);
+    }
+    expect(tv.some((e) => e.e === 'merchantCallOut')).toBe(true);
+    const aimed = glances.find((e) => e.e === 'glanceWindup' && e.toward);
+    expect(aimed && aimed.e === 'glanceWindup' && aimed.toward).toBeTruthy();
+
+    // Nothing the TV showed names a player; the reply line never reached the TV stream.
+    const line = (replies[0]!.data as { line: string }).line;
+    const secret = [...PLAYERS.map((p) => p.id), ...PLAYERS.map((p) => p.name), line];
+    for (const x of shown.filter((y) => y.phase === 'play'))
+      for (const word of secret) expect(x.json).not.toContain(word);
+    expect(fake.sent.every((x) => x.to !== undefined)).toBe(true); // never a broadcast
   });
 });

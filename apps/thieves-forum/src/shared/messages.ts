@@ -34,7 +34,10 @@ export const CATCH_MIN_MS = 120;
 export const LEADER_ACTIONS = ['start', 'howToPlay', 'next', 'skip', 'playAgain'] as const;
 export type LeaderAction = (typeof LEADER_ACTIONS)[number];
 
-/** Merchant dialog picks (SPEC §6.6). "Buy…" opens the phone's list; the purchase is `buy`. */
+/**
+ * Merchant dialog picks (SPEC §6.6). "Buy…" opens the phone's list; the purchase is `buy`. `leave` is
+ * still accepted but unused since TF12-fix-1 (no Leave option: walking away ends the dialog).
+ */
 export type DialogPick = { pick: 'browsing' } | { pick: 'leave' } | { pick: 'ask'; slot: number };
 
 export type PhoneMsg =
@@ -45,7 +48,10 @@ export type PhoneMsg =
   | { t: 'join'; name: string; proto?: number }
   /** Input state: stick ints −100..100 and `BIT_HOLD | BIT_CATCH`. */
   | { t: 'input'; x: number; y: number; bits: number }
-  /** Main button tap: BROWSE (stall view or pawnbroker sheet) or SELL (sell sheet). */
+  /**
+   * Main button tap: SELL (sell sheet) or the pawnbroker sheet (TF13). BROWSE is gone since TF12-fix-1
+   * (walking up opens the stall view); the host has no handler for it until TF13 adds one.
+   */
   | { t: 'browse' }
   /** Arms GRAB on a stall-view tile; the `hold` bit times it (SPEC §11 #26). */
   | { t: 'grab'; stall: number; slot: number }
@@ -175,7 +181,12 @@ export type HostMsg =
   | { t: 'tipSnapshot'; snapshot: TipSnapshot; hits: HitArea[]; fee: number; endsInMs: number }
   | { t: 'tipResult'; result: 'landed' | 'missed' | 'expired'; fee: number }
   /** A piece of a tip snapshot's bytes. */
-  | Chunk;
+  | Chunk
+  /**
+   * TF12-fix-1 (additive): the merchant's answer to "Just browsing" (SPEC §6.6, §6.17), to that phone
+   * only; shown in the dialog box for a few seconds or until Close.
+   */
+  | { t: 'merchantReply'; stall: number; line: string };
 
 /** Trims, collapses whitespace and caps at NAME_MAX; '' when nothing is left. */
 export function cleanName(raw: string): string {
@@ -378,6 +389,8 @@ export function isHostMsg(v: unknown): v is HostMsg {
       );
     case 'chunk':
       return isChunk(v);
+    case 'merchantReply':
+      return isNat(v.stall) && isStr(v.line);
     default:
       return false;
   }

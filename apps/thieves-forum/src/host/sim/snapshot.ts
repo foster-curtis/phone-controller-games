@@ -4,7 +4,7 @@
 // from an NPC during a round (SPEC §6.11); __tests__/snapshot.test.ts checks the type and a key allowlist.
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only. Never add a player-identifying field to the
 // round views; reveal data goes in `RevealView`.
-import type { ItemId, Outfit, ShopId, StallId } from '../../content/types';
+import type { ItemId, Outfit, ShopId, StallId, Vec2 } from '../../content/types';
 import type { PlayerColorId } from '../../shared/theme';
 import type { EntityId, Gait, Phase, PoseId, RigId } from './types';
 
@@ -49,6 +49,12 @@ export interface MerchantView {
   /** Point-and-shout target, with the "THIEF!" bubble. */
   shoutingAt: EntityId | null;
   carrying: ItemId | null;
+  /**
+   * TF12-fix-1 (additive): where a running glance is aimed, a ground position (the target's spot, never
+   * a player id, SPEC §6.11), so the scene turns his head, near arm and swoosh toward it; absent when
+   * he isn't glancing (or a debug glance has no target).
+   */
+  glanceToward?: Vec2;
 }
 
 export interface GuardView {

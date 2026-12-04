@@ -12,8 +12,10 @@ import type { HostMsg } from '../../../shared/messages';
 describe('handler registry', () => {
   it('has one handler per TF12 message', () => {
     const h = loadHandlers();
-    for (const t of ['join', 'input', 'browse', 'grab', 'dialog', 'color', 'ready', 'leader'])
+    for (const t of ['join', 'input', 'grab', 'dialog', 'color', 'ready', 'leader'])
       expect(h.get(t as never)?.t, t).toBe(t);
+    // TF12-fix-1: no BROWSE tap (walking up browses); `browse` waits for TF13's SELL.
+    expect(h.has('browse')).toBe(false);
   });
 
   it('refuses two handlers for one tag', () => {
@@ -33,7 +35,8 @@ describe('handler registry', () => {
     });
     expect(list.map((x) => x.action)).toEqual(['browse', 'sell', 'pickpocket']);
     expect(mainAction(list, {} as never)).toBe('sell');
-    expect(loadContextProviders().map((x) => x.action)).toContain('browse');
+    // TF12-fix-1: auto-browse, so no BROWSE provider; SELL / PICKPOCKET come with TF13 / TF14.
+    expect(loadContextProviders().map((x) => x.action)).not.toContain('browse');
   });
 });
 

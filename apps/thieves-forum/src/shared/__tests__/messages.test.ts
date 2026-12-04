@@ -109,6 +109,7 @@ const HOST: HostMsg[] = [
   },
   { t: 'tipResult', result: 'missed', fee: 10 },
   { t: 'chunk', blobId: 9, i: 0, n: 5, b64: 'AAAA' },
+  { t: 'merchantReply', stall: 3, line: 'Sounds good, holler if you need anything!' },
 ];
 
 const JUNK: unknown[] = [
@@ -138,6 +139,7 @@ const JUNK: unknown[] = [
   { t: 'context', main: 'steal', tossReadyInMs: 0, tip: true, catch: true },
   { t: 'chunk', blobId: 1, i: 3, n: 3, b64: '' },
   { t: 'tipResult', result: 'landed' },
+  { t: 'merchantReply', stall: 3 },
 ];
 
 describe('messages', () => {

@@ -1,7 +1,8 @@
 // The in-round controller (SPEC §6.17, §12.7): floating joystick on the left, outfit card in a corner,
-// and on the right the context main button (BROWSE / SELL / PICKPOCKET, hold bar for PICKPOCKET) with
-// Toss coin (cooldown), Tip guard and Catch!. Sheets (stall view, dialog, sell, pawn, pack) open over it
-// and keep the joystick; the tip-off screen freezes it. The top banner belongs to the app shell.
+// and on the right the context main button (SELL / PICKPOCKET, hold bar for PICKPOCKET; no BROWSE since
+// TF12-fix-1: the stall view opens as you walk up) with Toss coin (cooldown), Tip guard and Catch!.
+// Sheets (stall view, dialog, the merchant's reply, sell, pawn, pack) open over it and keep the
+// joystick; the tip-off screen freezes it. The top banner belongs to the app shell.
 // Never imports host code.
 import {
   createHoldButton,
@@ -18,6 +19,7 @@ import { btn, el, money, secs, setText } from '../ui';
 import {
   dialogSheet,
   packSheet,
+  replySheet,
   pawnSheet,
   sellSheet,
   tipScreen,
@@ -94,6 +96,8 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
   let dialogMode: DialogMode = 'main';
   let dialogEl: HTMLElement | null = null;
   let dialogSig = '';
+  let replyEl: HTMLElement | null = null;
+  let replyFor: unknown = null;
   let sellEl: HTMLElement | null = null;
   let sellSig = '';
   let sellClosed: unknown = null;
@@ -107,7 +111,7 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
   let outfitSig = '';
 
   const setLayer = () => {
-    const kids = [stallPane?.el, dialogEl, sellEl, pawnEl?.el, packEl, tipEl?.el].filter(
+    const kids = [stallPane?.el, dialogEl, replyEl, sellEl, pawnEl?.el, packEl, tipEl?.el].filter(
       (n): n is HTMLElement => !!n,
     );
     const have = [...layer.children];
@@ -135,6 +139,18 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
       dialogEl = st.dialog
         ? dialogSheet(ctx, dialogMode, (m) => {
             dialogMode = m;
+            sheets();
+          })
+        : null;
+    }
+
+    // The merchant's reply: until it times out (tick) or Close.
+    if (st.reply !== replyFor) {
+      replyFor = st.reply;
+      drop(replyEl);
+      replyEl = st.reply
+        ? replySheet(st.reply.line, () => {
+            st.reply = null;
             sheets();
           })
         : null;
@@ -215,6 +231,10 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
 
   const tick = (now: number) => {
     expireHold(ctx, now);
+    if (st.reply && now >= st.reply.until) {
+      st.reply = null;
+      sheets();
+    }
     buttonsNow(now);
     const pct = holdPct(ctx, 'pickpocket', undefined, now);
     mainBar.hidden = pct === null;

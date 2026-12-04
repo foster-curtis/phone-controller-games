@@ -2,6 +2,7 @@
 // debug-only `DebugView`. Guards carry their view cone (TF9's `guardView`, wired at TF12). A `CharacterView` is built key by key from the allowlist, so a player's
 // character and an NPC give the same shape and nothing about who controls it (SPEC §6.11).
 import { guardView } from './guards';
+import { glanceToward } from './merchants';
 import type { CharacterView, DebugView, WorldView } from './snapshot';
 import type { Balance } from '../../content/types';
 import type { Character, World } from './types';
@@ -18,6 +19,12 @@ export function characterView(c: Character): CharacterView {
     facing: c.facing,
     gait: c.gait,
   };
+}
+
+/** A glancing merchant's aim point (TF12-fix-1), spread into his view only while it exists. */
+function glanceAim(world: World, merchant: number): { glanceToward?: { x: number; y: number } } {
+  const at = glanceToward(world, merchant);
+  return at ? { glanceToward: at } : {};
 }
 
 export function worldView(world: World, balance: Balance): WorldView {
@@ -43,6 +50,7 @@ export function worldView(world: World, balance: Balance): WorldView {
       question: m.coin !== null,
       shoutingAt: m.shouting ? m.shouting.at : null,
       carrying: m.carrying,
+      ...glanceAim(world, m.id),
     })),
     guards: world.guards.map((g) => guardView(g, world.tick, balance)),
     stalls: world.stalls.map((s) => ({

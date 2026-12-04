@@ -330,12 +330,13 @@ Top banner on every in-round screen: the player's color, name (Cinzel), connecti
 
 - **Round start:** "THIS IS YOU" card with the new outfit on a travertine circle and a short countdown.
 - **Controller:** floating joystick on the left; outfit card ("You") small in a corner. On the right:
-  - **Context-sensitive main button** (amber, stamped coin edge): **BROWSE** at a stall (opens the stall view), **PICKPOCKET** behind someone (hold; a progress bar above the button shows time left), **SELL** beside an NPC shopper (opens the sell sheet). Blank and disabled when none applies. Priority when several apply: BROWSE > SELL > PICKPOCKET.
+  - **Context-sensitive main button** (amber, stamped coin edge): **PICKPOCKET** behind someone (hold; a progress bar above the button shows time left), **SELL** beside an NPC shopper (opens the sell sheet). Blank and disabled when none applies. Priority when several apply: SELL > PICKPOCKET. There is no BROWSE (§11 #37): walking up to a stall opens its view.
   - **Secondary buttons** (bronze outline): **Toss coin** (shows cooldown), **Tip guard**, **Catch!** (red outline).
 - **Stall view (private):** header in the stall's canopy color; **joystick stays on the left**, items on the right. "Counter · hold to grab" row of large item tiles (hold bar on the tile; tiles use rarity borders: common gray, uncommon bronze, rare gold border + warm tile). "Back shelf · out of reach" row dimmed, which becomes grabbable while the merchant is away (§6.7). Items the merchant brings forward move to the counter row. **Walking away closes the view** (no Leave button). **No merchant status on the phone**: players must watch the merchant on the TV.
-- **Merchant dialog:** bottom sheet over the stall view with the merchant's face, "WHAT'LL IT BE?" and **Just browsing** / **Buy…** (all items with prices) / **Ask about…** (back-shelf items) / **Leave** on the far right.
+- **Merchant dialog:** bottom sheet over the stall view with the merchant's face, "WHAT'LL IT BE?" and **Just browsing** / **Buy…** (all items with prices) / **Ask about…** (back-shelf items). No Leave: walking away ends it (§11 #37).
+- **Merchant's reply:** after "Just browsing", the same dialog box shows his line (§6.6) on that phone only; it closes by itself after about 4 s, or on **Close**.
 - **Tip-off:** the still snapshot of the market; tap a suspect (selected character outlined), fee shown (e.g., "10 d"), **SEND GUARD**, Cancel. The joystick is disabled while it's open (your character stands still, like a shopper idling).
-- **Pawnbroker:** list of pack items with today's offer per item (the §6.4 rate of the moment) and Sell buttons, plus a pack weight bar (e.g., "5 / 15"). Opens from BROWSE at the pawnbroker.
+- **Pawnbroker:** list of pack items with today's offer per item (the §6.4 rate of the moment) and Sell buttons, plus a pack weight bar (e.g., "5 / 15"). Opens from the main button at the pawnbroker.
 - **Sell to an NPC:** only beside a shopper; shows what that shopper wants, highlights matching pack items with the over-value price, greys out the rest.
 - **Pack:** tapping the coin pill opens a read-only sheet of the pack (items, values, weight bar).
 - **Stocks:** red **CAUGHT!** banner with the pot lost, a countdown ring, "IN THE STOCKS"; controls return when the timer ends.
@@ -837,9 +838,10 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
   is touched, 5 Hz idle and on every bit change (`createInputSender` from `@pcg/controller-kit`). The
   host stamps each sample on receipt; older than `balance.net.inputStaleMs`, the stick reads zero, and
   the `hold` bit reads released after `balance.net.holdStaleMs`.
-- **Discrete events (phone → host):** `browse` (main button tap: BROWSE opens the stall view or the
-  pawnbroker sheet, SELL opens the sell sheet), `grab { stall, slot }` (arms GRAB; the `hold` bit times
-  it), `dialog { pick }` (`browsing`, `leave`, or `ask` with a shelf slot), `buy { item }`, `sell { item,
+- **Discrete events (phone → host):** `browse` (main button tap: SELL opens the sell sheet, or the
+  pawnbroker sheet; no BROWSE since §11 #37, the stall view opens by walking up), `grab { stall, slot }`
+  (arms GRAB; the `hold` bit times it), `dialog { pick }` (`browsing` or `ask` with a shelf slot;
+  `leave` is still accepted on the wire but ignored since TF12-fix-1), `buy { item }`, `sell { item,
   to }` (`to` is `'pawn'` or the buyer token from `sellSheet`), `toss { x, y }` (aim, or 0,0 = facing),
   `tipOpen`, `tipSend { target }`, `tipCancel`, `color { color }` and `ready { ready }` (lobby), `leader {
   action }` (`start`, `howToPlay`, `next`, `skip`, `playAgain`), `leave`, and `blobAck { blobId }`.
@@ -849,8 +851,10 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
   handshake, as in Say Cheese).
 - **Private events (host → phone, only to that player):** `stallView { view | null }`, `holdStart`,
   `holdEnd { result: complete | cancelled | caught }`, `toast`, `bag`, `outfit`, `context` (the main
-  button's label, toss cooldown, whether Tip guard and Catch! are live), `dialog`, `sellSheet`,
-  `pawnSheet`, `caught`, `tipSnapshot` (header + hit areas, §12.6), `tipResult`, and blob `chunk`s.
+  button's label, toss cooldown, whether Tip guard and Catch! are live), `dialog`, `merchantReply
+  { stall, line }` (the answer to "Just browsing", TF12-fix-1), `sellSheet`, `pawnSheet`, `caught`,
+  `tipSnapshot` (header + hit areas, §12.6), `tipResult`, and blob `chunk`s. The stall view opens and
+  closes with `stallView` as the character enters and leaves a stall's browse zone (§6.6).
 - **Hold correction (`src/shared/hold.ts`):** `holdStart { id, kind, durationMs, elapsedMs }` re-anchors
   the phone's estimate (`start = receipt − elapsedMs`); `holdEnd` ends it. `HoldEstimator` is the phone
   side: `press(now)`, `correct(event, now)`, `progress(now)` (0..1), `release(now)`.
@@ -886,9 +890,11 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 - **Shell:** `@pcg/controller-kit`'s app shell (Wake Lock, full-screen button, overlays, landscape lock
   and rotate overlay), the scaffold's join screen, and a screen router driven by `screen` messages.
 - **Play screen (§6.17):** floating joystick on the left; on the right the context main button (label
-  from the host's `context`: BROWSE, SELL, PICKPOCKET or blank), Toss coin (cooldown ring), Tip guard and
-  Catch!. Sheets (stall view, dialog, sell, pawn, pack, tip-off) open over the play screen and keep the
-  joystick (except the tip-off, which disables it). Toasts use the kit's `showToast`; nothing flashes.
+  from the host's `context`: SELL, PICKPOCKET or blank; an old host's BROWSE shows blank), Toss coin
+  (cooldown ring), Tip guard and Catch!. Sheets (stall view, dialog, the merchant's reply, sell, pawn,
+  pack, tip-off) open over the play screen and keep the joystick (except the tip-off, which disables
+  it). The reply closes after `MERCHANT_REPLY_MS` (4 s, `controller/state.ts`) or on Close. Toasts use
+  the kit's `showToast`; nothing flashes.
 - **Holds:** the main button and item tiles drive the `hold` bit; the bar shows `HoldEstimator.progress`.
 - **Dev mode** (`/play?dev=1`): `src/controller/dev.ts` with the kit's harness and a fake client that
   plays canned host messages for every screen (TF5).
@@ -950,18 +956,18 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 
 | File | Holds |
 | --- | --- |
-| `src/shared/messages.ts` | `GAME_ID`, `PROTOCOL_VERSION`, phone → host input and events, host → phone screens and private events, guards |
+| `src/shared/messages.ts` | `GAME_ID`, `PROTOCOL_VERSION`, phone → host input and events, host → phone screens and private events, guards; additive at TF12-fix-1: host → phone `merchantReply { stall, line }` (`browse` and the `leave` pick stay accepted, unused) |
 | `src/shared/hold.ts` | `HoldKind`, `holdStart` / `holdEnd`, `HoldEstimator` |
 | `src/shared/viewer/types.ts`, `src/shared/blob-transfer/types.ts` | `StallView`, `TipSnapshot`, `HitArea`; `Chunk`, `Ack`, limits |
 | `src/shared/sfx.ts`, `src/shared/audio/types.ts` | `SfxCue`, `Sfx`, `noopSfx`; `AudioMap` |
 | `src/content/types.ts` | items, shops, rarity, balance, layout; additive at TF9-fix-1: `guards.escortSpeed` |
-| `src/host/sim/types.ts`, `snapshot.ts`, `events.ts`, `systems.ts` | `World` and its entities, `PlayerInput`, `SimCommand`, `RoundStart`; `WorldView`, `RevealView`, `DebugView`; `SimEvent`; the step order and `StepContext` |
+| `src/host/sim/types.ts`, `snapshot.ts`, `events.ts`, `systems.ts` | `World` and its entities, `PlayerInput`, `SimCommand`, `RoundStart`; `WorldView`, `RevealView`, `DebugView`; `SimEvent`; the step order and `StepContext`; additive at TF12-fix-1: `MerchantView.glanceToward?` (the glance's aim point, a ground position, never an id) |
 | `src/host/sim/<subsystem>/{index,types}.ts` | each subsystem's step and API (`raiseAlert`, the ledger keyed by `Side` (additive at TF10: `settleCatch`, `chargeWrongGrab`, `chargeTipFee`, `roundHauls`, optional `createLedger(packCapacity)`), the distraction handler list, `assignOutfit`, …) |
 | `src/host/match/types.ts`, `src/host/ui/types.ts` | `MatchPhase`, `Side`, `MatchState`, `RoundResult`; `TvView`; additive at TF6: `TvControl`, `TvAnchors` |
 | Mode entries (`host/{gallery,spike}/index.ts`, `host/ui/preview.ts`, `controller/dev.ts`, `controller/tipoff/spike.ts`) | `mount(root)` |
 | `src/host/render/types.ts` (TF1) | rig JSON (`RigDef`, parts as SVG `id` groups, viewer-relative names, hidden parts), `Clip` (with `pose`, `groups`, `<clip>@<view>` variants; additive at TF1-fix-1: `stages` (`ClipStage`, `ViewRef`, `PartRef`) and `reorder`), `sprites.json`, `AssetManifest` / `FrameMeta` (raster `layers` per tint slot), `Camera`, `RigInstance`, `StallInstance`, `EffectSpawner`; additive at TF1-fix-1: `StocksInstance` |
 
-| `src/host/net/types.ts` + `net/handlers/*.ts`, `net/context/*.ts` (TF12) | the host message-handler registry: `MessageHandler` (one default-exported file per discrete phone message, found with `import.meta.glob`), `HandlerCtx` (queue a `SimCommand`, feed the match, send to one phone, resync a phone), `ContextProvider` (one file per main-button action, `MAIN_PRIORITY` BROWSE > SELL > PICKPOCKET); additive at TF12: `snapshot.ts` re-exports `TvEvent` so the scene reads TV events beside `WorldView` |
+| `src/host/net/types.ts` + `net/handlers/*.ts`, `net/context/*.ts` (TF12) | the host message-handler registry: `MessageHandler` (one default-exported file per discrete phone message, found with `import.meta.glob`), `HandlerCtx` (queue a `SimCommand`, feed the match, send to one phone, resync a phone), `ContextProvider` (one file per main-button action, `MAIN_PRIORITY` BROWSE > SELL > PICKPOCKET); additive at TF12: `snapshot.ts` re-exports `TvEvent` so the scene reads TV events beside `WorldView`; TF12-fix-1 removed `handlers/browse.ts` and `context/browse.ts` (auto-browse; `MAIN_PRIORITY` keeps the `browse` name, unused; TF13 adds the SELL tap's handler) |
 
 Later freezes: the renderer API and asset manifest (TF1), the hold machine and blob-transfer APIs (TF3,
 TF4), the host handler registry (TF12). Tuning values in `src/content/` are never frozen.

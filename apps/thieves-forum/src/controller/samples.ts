@@ -91,7 +91,8 @@ const play = (): HostMsg[] => [
   },
   { t: 'outfit', outfit: OUTFIT },
   { t: 'bag', bag: 42, pack: PACK, weight: 4, cap: 15 },
-  { t: 'context', main: 'browse', tossReadyInMs: 0, tip: true, catch: false },
+  // No BROWSE (TF12-fix-1): the main button is blank until SELL / PICKPOCKET apply.
+  { t: 'context', main: null, tossReadyInMs: 0, tip: true, catch: false },
 ];
 
 export interface Sample {
@@ -161,6 +162,14 @@ export const SAMPLES: Record<string, () => Sample> = {
         ],
         ask: [{ slot: 4, item: 'honey-cake', name: 'Honey cake' }],
       },
+    ],
+  }),
+  /** The merchant's answer to "Just browsing" (TF12-fix-1): ~4 s, or Close. */
+  reply: () => ({
+    msgs: [
+      ...play(),
+      { t: 'stallView', view: STALL },
+      { t: 'merchantReply', stall: STALL.stall, line: 'Sounds good, holler if you need anything!' },
     ],
   }),
   pawn: () => ({

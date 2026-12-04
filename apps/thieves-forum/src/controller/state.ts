@@ -15,6 +15,12 @@ import type {
 import type { PlayerColorId } from '../shared/theme';
 import type { HitArea, StallView, TipSnapshot } from '../shared/viewer/types';
 
+/**
+ * How long the merchant's "Just browsing" reply stays up on the phone, ms (SPEC §6.17, user C2:
+ * "about 4 seconds"; the Close button ends it sooner). Phone-only tuning (TF12-fix-1).
+ */
+export const MERCHANT_REPLY_MS = 4000;
+
 export interface HoldInfo {
   id: number;
   kind: HoldKind;
@@ -52,6 +58,8 @@ export interface PhoneState {
   catchOk: boolean;
   stall: StallView | null;
   dialog: DialogState | null;
+  /** The merchant's reply to "Just browsing", until it auto-closes (absolute app-clock ms). */
+  reply: { line: string; until: number } | null;
   sell: SellSheet | null;
   pawn: { sheet: PawnSheet; until: number } | null;
   packOpen: boolean;
@@ -77,6 +85,7 @@ export function initialState(): PhoneState {
     catchOk: false,
     stall: null,
     dialog: null,
+    reply: null,
     sell: null,
     pawn: null,
     packOpen: false,
@@ -95,6 +104,7 @@ export function clearRound(s: PhoneState): void {
   s.catchOk = false;
   s.stall = null;
   s.dialog = null;
+  s.reply = null;
   s.sell = null;
   s.pawn = null;
   s.packOpen = false;
@@ -148,13 +158,18 @@ export function applyHostMsg(s: PhoneState, m: HostMsg, now: number): Effect {
       s.outfit = m.outfit;
       return {};
     case 'context':
-      s.main = m.main;
+      // No BROWSE since TF12-fix-1 (walking up opens the stall view): an old host's label is blank.
+      s.main = m.main === 'browse' ? null : m.main;
       s.tossReadyAt = now + m.tossReadyInMs;
       s.tipOk = m.tip;
       s.catchOk = m.catch;
       return {};
     case 'dialog':
       s.dialog = m.open ? { buy: m.buy, ask: m.ask } : null;
+      if (m.open) s.reply = null;
+      return {};
+    case 'merchantReply':
+      s.reply = { line: m.line, until: now + MERCHANT_REPLY_MS };
       return {};
     case 'sellSheet':
       s.sell = m.sheet;
@@ -179,14 +194,14 @@ export function applyHostMsg(s: PhoneState, m: HostMsg, now: number): Effect {
   }
 }
 
-/** Main button priority when several apply (SPEC §6.17): BROWSE > SELL > PICKPOCKET. */
+/** Main button priority when several apply (SPEC §6.17): SELL > PICKPOCKET (no BROWSE, TF12-fix-1). */
 export function resolveMain(avail: readonly NonNullable<MainAction>[]): MainAction {
-  for (const a of ['browse', 'sell', 'pickpocket'] as const) if (avail.includes(a)) return a;
+  for (const a of ['sell', 'pickpocket'] as const) if (avail.includes(a)) return a;
   return null;
 }
 
 export const MAIN_LABEL: Record<NonNullable<MainAction>, string> = {
-  browse: 'BROWSE',
+  browse: '', // never shown (TF12-fix-1)
   sell: 'SELL',
   pickpocket: 'PICKPOCKET',
 };

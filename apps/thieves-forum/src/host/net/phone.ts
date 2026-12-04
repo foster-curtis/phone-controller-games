@@ -259,6 +259,10 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
       case 'context':
         context(p);
         return;
+      case 'merchantReply':
+        // "Just browsing" answered on that phone only (SPEC §6.6, §6.17; TF12-fix-1).
+        o.send({ t: 'merchantReply', stall: e.stall, line: e.line }, p);
+        return;
       default:
         // sellSheet, pawnSheet, tossed, handOff: TF13, TF16.
         return;

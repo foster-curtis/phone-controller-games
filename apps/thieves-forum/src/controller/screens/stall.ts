@@ -38,7 +38,7 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
   const shelfLabel = el('p', { class: 'row-label caption' });
   const root = el(
     'section',
-    { class: 'pane stall', 'data-sheet': 'stall' },
+    { class: 'pane stall', 'data-sheet': 'stall', 'data-stall': String(first.stall) },
     head,
     el('p', { class: 'row-label caption', text: 'Counter · hold to grab' }),
     counter,
@@ -96,6 +96,7 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
 
   const render = (v: StallView) => {
     stallId = v.stall;
+    root.dataset.stall = String(v.stall); // which stall's view is open (e2e: walking on to a neighbour)
     head.textContent = v.title;
     head.dataset.canopy = v.canopy;
     head.style.background = `var(--canopy-${v.canopy})`;

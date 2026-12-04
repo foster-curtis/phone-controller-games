@@ -6,7 +6,7 @@ import type { HoldEstimator, HoldEvent } from '../../shared/hold';
 import { BIT_HOLD, type HostMsg } from '../../shared/messages';
 import type { StallView } from '../../shared/viewer/types';
 import { STALL } from '../samples';
-import { resolveMain } from '../state';
+import { MERCHANT_REPLY_MS, resolveMain } from '../state';
 import type { TipViewerFactory } from '../tipViewer';
 import { mountApp, pointer } from './helpers';
 
@@ -32,8 +32,9 @@ const context = (
 ): HostMsg => ({ t: 'context', main, tossReadyInMs: 0, tip: false, catch: false, ...extra });
 
 describe('main button', () => {
-  it('priority BROWSE > SELL > PICKPOCKET', () => {
-    expect(resolveMain(['pickpocket', 'sell', 'browse'])).toBe('browse');
+  it('priority SELL > PICKPOCKET, never BROWSE (TF12-fix-1)', () => {
+    expect(resolveMain(['pickpocket', 'sell', 'browse'])).toBe('sell');
+    expect(resolveMain(['browse'])).toBeNull();
     expect(resolveMain(['pickpocket', 'sell'])).toBe('sell');
     expect(resolveMain(['pickpocket'])).toBe('pickpocket');
     expect(resolveMain([])).toBeNull();
@@ -43,7 +44,11 @@ describe('main button', () => {
     const rig = mountApp();
     rig.sample('play');
     const main = rig.q<HTMLButtonElement>('[data-role=main]');
-    expect(main.textContent).toBe('BROWSE');
+    expect(main.textContent).toBe('');
+    // An old host's BROWSE shows blank: walking up opens the stall view (TF12-fix-1).
+    rig.emit(context('browse'));
+    expect(main.textContent).toBe('');
+    expect(main.disabled).toBe(true);
     rig.emit(context('sell'));
     expect(main.textContent).toBe('SELL');
     rig.emit(context('pickpocket'));
@@ -53,9 +58,10 @@ describe('main button', () => {
     expect(main.disabled).toBe(true);
   });
 
-  it('BROWSE and SELL send `browse` on press', () => {
+  it('SELL sends `browse` on press', () => {
     const rig = mountApp();
     rig.sample('play');
+    rig.emit(context('sell'));
     pointer(rig.q('[data-role=main]'), 'pointerdown');
     pointer(rig.q('[data-role=main]'), 'pointerup');
     expect(rig.sent('browse')).toHaveLength(1);
@@ -255,6 +261,29 @@ describe('sheets', () => {
     ]);
     rig.emit({ t: 'dialog', open: false, buy: [], ask: [] });
     expect(rig.q('[data-sheet=dialog]')).toBeNull();
+  });
+
+  it('merchant dialog has no Leave (TF12-fix-1)', () => {
+    const rig = mountApp();
+    rig.sample('dialog');
+    expect(rig.q('[data-sheet=dialog]')).toBeTruthy();
+    expect(rig.root.querySelector('[data-pick=leave]')).toBeNull();
+    expect(rig.q('[data-sheet=dialog]').textContent).not.toContain('Leave');
+  });
+
+  it('the merchant reply shows in the dialog box and closes by itself or on Close', () => {
+    const rig = mountApp();
+    rig.sample('reply');
+    expect(rig.q('[data-sheet=reply] [data-role=reply]').textContent).toContain('holler');
+    rig.advance(MERCHANT_REPLY_MS - 200);
+    expect(rig.root.querySelector('[data-sheet=reply]')).not.toBeNull();
+    rig.advance(400);
+    expect(rig.root.querySelector('[data-sheet=reply]')).toBeNull();
+    rig.sample('reply');
+    rig.q('[data-sheet=reply] [data-pick=close]').click();
+    expect(rig.root.querySelector('[data-sheet=reply]')).toBeNull();
+    // The stall view stays open under it.
+    expect(rig.q('[data-sheet=stall]')).toBeTruthy();
   });
 
   it('the coin pill opens the read-only pack sheet', () => {

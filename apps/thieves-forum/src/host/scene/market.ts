@@ -3,11 +3,15 @@
 // layer the ten stalls (open or closed by the match's open set), the top gate, the stocks (an occupant
 // is drawn into them, with a countdown above), every citizen on the shared rig with its outfit, the
 // merchants inside their stalls (the glance staged as wind-up → look → point or settle, TF1-fix-2) and
-// the guards; on the overlay the effects the TV events call for: the glance swoosh, "THIEF!" bubbles,
-// the guard's "!", the catch starburst with the pot's coin flight, and the grab flourish.
+// the guards; on the overlay the effects the TV events call for: the directional glance swoosh,
+// "THIEF!" bubbles, the guard's "!", the catch starburst with the pot's coin flight, and the grab
+// flourish.
 // Disguise (SPEC §6.11): everything comes from `WorldView` and `tv` events (no player state is
-// imported; scene/__tests__/disguise.test.ts). A merchant's routine glance looks along his own counter;
-// only a glance that caught a theft (`shoutingAt`) turns to the thief (BUILD_PLAN §8 [C1]).
+// imported; scene/__tests__/disguise.test.ts). A merchant's glance is aimed over his shoulder at the
+// ground spot the sim gives (`MerchantView.glanceToward`, the one character at his counter he isn't
+// facing, SPEC §6.6, §11 #37): head, near arm and swoosh arc point there, timings from the balance
+// (`glanceTiming`). His idle routine plays the sim's poses (nod, callOut, shelfCheck, fetch, carry)
+// with the carried item in his hand (TF12-fix-1).
 // Later milestones fill the scene modules (`coinToss`, `reveal`, `podium`, `transition`, `effects/`).
 // The dev overlay is injected by main.ts behind `?debug=1`.
 import * as Phaser from 'phaser';
@@ -16,8 +20,8 @@ import type { FabricId, Vec2 } from '../../content/types';
 import { theme } from '../../shared/theme';
 import { ATLASES } from '../render/assets';
 import { addPiece, pickAtlasScale, placePiece, preloadAtlases } from '../render/atlas';
-import { CANVAS_H, CANVAS_W, MAP_UNIT_PX } from '../render/camera';
-import { planGlance, playGlanceStep, resolveGlance } from '../render/glance';
+import { CANVAS_H, CANVAS_W, GROUND_FACTOR, MAP_UNIT_PX } from '../render/camera';
+import { glanceTiming, planGlance, playGlanceStep, resolveGlance } from '../render/glance';
 import type { RigSprite } from '../render/rig';
 import type { StallSprite } from '../render/stall';
 import type { StocksSprite } from '../render/stocks';
@@ -93,6 +97,24 @@ interface GlanceRun {
   left: number;
 }
 
+/** The last glance a stall's merchant started on the TV (debug probe for e2e; no player data). */
+export interface GlanceProbe {
+  /** Glances started so far on this stall. */
+  count: number;
+  stage: GlanceRun['stage'];
+  /** The swoosh arc's screen angle (radians, 0 = right, y down) and the aim behind it. */
+  angle: number;
+  dir: Vec2;
+  head: string;
+  arm: string;
+  clip: string;
+  /** The ground spot aimed at, or null (a debug glance with no target). */
+  toward: Vec2 | null;
+}
+
+/** With no aim point (a debug glance), the wind-up looks straight out over his counter. */
+const COUNTER_DIR: Vec2 = { x: 0, y: 1 };
+
 interface StallSlot {
   sprite: StallSprite;
   box: StallBox;
@@ -103,6 +125,9 @@ interface StallSlot {
   /** The placeholder merchant (TF8 replaces it with `WorldView.merchants`). */
   placeholder: boolean;
   glance: GlanceRun | null;
+  /** The item in the merchant's hand now (carry, shelf check), so `holdItem` runs only on change. */
+  held: string | null;
+  probe: GlanceProbe | null;
 }
 
 const lookKey = (o: { tunic: string; mantle: string; hair: number; skin: number }) =>
@@ -173,6 +198,8 @@ export class MarketScene extends Phaser.Scene {
         merchant: null,
         placeholder: false,
         glance: null,
+        held: null,
+        probe: null,
       });
     }
     const g = frontAnchor(layout.gate.rect);
@@ -329,14 +356,26 @@ export class MarketScene extends Phaser.Scene {
     for (const m of SCENE_MODULES) m.frame?.(view, dt, this.kit);
   }
 
+  /** Debug probe (e2e via `__pcg.glanceProbe`): the last glance a stall's merchant started. */
+  glanceProbe(stall: number): GlanceProbe | null {
+    const p = this.stalls.get(stall)?.probe;
+    return p ? { ...p, dir: { ...p.dir }, toward: p.toward ? { ...p.toward } : null } : null;
+  }
+
   // ---- TV events (SPEC §6.16 "visible events") ---------------------------------------------------
 
   private onEvent(e: TvEvent, view: WorldView) {
     const fx = this.world.fx;
     switch (e.e) {
       case 'glanceWindup': {
+        // Merchants' wind-ups are staged from their view (`stepGlance`, swoosh included). Anyone else
+        // (NPC glances, TF14) gets the directional arc toward the spot, never an undirected swoosh.
+        if (!e.toward || view.merchants.some((m) => m.id === e.by)) return;
+        const c = view.characters.find((x) => x.id === e.by);
         const h = this.headOf(e.by);
-        if (h) fx.spawn('glanceSwoosh', h);
+        if (!c || !h) return;
+        const angle = Math.atan2((e.toward.y - c.y) * GROUND_FACTOR, e.toward.x - c.x);
+        fx.spawn('glanceSwoosh', h, { angle, ms: glanceTiming('citizen').windup });
         return;
       }
       case 'shout': {
@@ -453,10 +492,14 @@ export class MarketScene extends Phaser.Scene {
         slot.sprite.setItems(sv.counter, sv.shelf);
       }
       const m = byStall.get(sv.id) ?? null;
-      this.syncMerchant(sv.id, slot, sv.open, m, view.merchants.length);
+      // Carry shows the item he carries; a shelf check lifts one of the back-shelf items.
+      const held =
+        m?.carrying ??
+        (m?.pose === 'shelfCheck' ? (sv.shelf.find((x): x is string => x !== null) ?? null) : null);
+      this.syncMerchant(sv.id, slot, sv.open, m, view.merchants.length, held);
       if (m && slot.merchant) {
         this.others.set(m.id, this.merchantFoot(m));
-        this.stepGlance(sv.id, slot, slot.merchant, m, view, dt);
+        this.stepGlance(slot, slot.merchant, m, view, dt);
       }
     }
   }
@@ -468,11 +511,12 @@ export class MarketScene extends Phaser.Scene {
   }
 
   /**
-   * The glance on his rig (TF1-fix-2 hook): wind-up turns the head toward his own counter, the look
-   * turns him; after a look that caught a theft he points at the thief, else he settles back.
+   * The glance on his rig (TF1-fix-3 hook, TF12-fix-1): the wind-up freezes him, snaps his head over
+   * the shoulder toward `glanceToward` with that arm lifted and the swoosh arc pointing there; the
+   * look turns him to it; after a look that caught a theft he points at the thief, else he settles
+   * back and resumes the sim's pose.
    */
   private stepGlance(
-    id: number,
     slot: StallSlot,
     rig: RigSprite,
     m: MerchantView,
@@ -481,16 +525,20 @@ export class MarketScene extends Phaser.Scene {
   ) {
     const run = slot.glance;
     if (m.glance === 'windup' && run?.stage !== 'windup') {
-      const counter = CONTENT.layout.stalls[id]!.customer;
-      const dir = { x: (counter.x0 + counter.x1) / 2 - m.x, y: 1 };
-      const plan = planGlance('merchant', m.facing, dir, { seed: m.id });
+      const plan = this.planFor(slot, m, 'windup');
       slot.glance = { stage: 'windup', plan, left: 0 };
       playGlanceStep(rig, plan.windup);
+      const h = this.headOf(m.id);
+      if (h && plan.aim)
+        this.world.fx.spawn('glanceSwoosh', h, { angle: plan.aim.angle, ms: plan.windup.ms! });
       return;
     }
-    if (m.glance === 'look' && run && run.stage === 'windup') {
-      run.stage = 'look';
-      playGlanceStep(rig, run.plan.look);
+    if (m.glance === 'look' && run?.stage !== 'look' && run?.stage !== 'point') {
+      // Normally right after the wind-up; a look with no wind-up seen (a frame skipped) plans now.
+      const plan = run?.plan ?? this.planFor(slot, m, 'look');
+      slot.glance = { stage: 'look', plan, left: 0 };
+      if (slot.probe) slot.probe.stage = 'look';
+      playGlanceStep(rig, plan.look);
       return;
     }
     if (m.shoutingAt !== null) {
@@ -499,6 +547,7 @@ export class MarketScene extends Phaser.Scene {
       const dir = thief ? { x: thief.x - m.x, y: thief.y - m.y } : { x: 0, y: 1 };
       const plan = planGlance('merchant', m.facing, dir, { seed: m.id });
       slot.glance = { stage: 'point', plan, left: 0 };
+      if (slot.probe) slot.probe.stage = 'point';
       playGlanceStep(rig, resolveGlance(plan, 'caught')[0]!);
       return;
     }
@@ -515,12 +564,31 @@ export class MarketScene extends Phaser.Scene {
     }
   }
 
+  /** Plans a glance at his aim point (the counter straight ahead without one) and records the probe. */
+  private planFor(slot: StallSlot, m: MerchantView, stage: GlanceRun['stage']): GlancePlan {
+    const to = m.glanceToward ?? null;
+    const dir = to ? { x: to.x - m.x, y: to.y - m.y } : COUNTER_DIR;
+    const plan = planGlance('merchant', m.facing, dir, { seed: m.id });
+    slot.probe = {
+      count: (slot.probe?.count ?? 0) + 1,
+      stage,
+      angle: plan.aim?.angle ?? 0,
+      dir: plan.aim?.dir ?? dir,
+      head: plan.aim?.head ?? '',
+      arm: plan.aim?.arm ?? '',
+      clip: plan.windup.clip,
+      toward: to ? { x: to.x, y: to.y } : null,
+    };
+    return plan;
+  }
+
   private syncMerchant(
     id: number,
     slot: StallSlot,
     open: boolean,
     m: MerchantView | null,
     simMerchants: number,
+    held: string | null = null,
   ) {
     // Placeholders only while the sim has no merchants at all (the lobby backdrop).
     const want = open && (m !== null || simMerchants === 0);
@@ -530,6 +598,7 @@ export class MarketScene extends Phaser.Scene {
         this.dropRig(slot.merchant);
         slot.merchant = null;
         slot.glance = null;
+        slot.held = null;
       }
       return;
     }
@@ -540,6 +609,11 @@ export class MarketScene extends Phaser.Scene {
         slot.sprite.merchantParent,
       );
       slot.sprite.setMerchant(slot.merchant);
+      slot.held = null;
+    }
+    if (held !== slot.held) {
+      slot.held = held;
+      slot.merchant.holdItem(held);
     }
     slot.placeholder = m === null;
     if (!m) {
