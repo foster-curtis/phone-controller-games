@@ -835,6 +835,7 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
   transition / podium wait for the next round; transition: main guard charges the top earner, three
   guards from the gate, players flee away from the nearest guard in their lane, off map, fade; next
   round; after round 3 podium; Play again.
+  Match state keeps each player's last-round outfit at match end, for the podium characters (SPEC §6.15, TF18).
 - **Acceptance:**
   - TF checks.
   - Unit tests per rule (incl.: the NPC count including walk-ons stays within tolerance; a disconnected
@@ -880,10 +881,13 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
 - **Owns:** `src/host/ui/**` except `ui/rules/**`, `src/host/scene/{reveal,podium}.ts`,
   `src/styles/tv.css`, `e2e/tf18-*.spec.ts`.
 - **Deliverables:** sequences as small timelines (skippable by the leader), `prefers-reduced-motion`
-  respected, `?ui=reveal|podium|title` fixtures with 8 players and ties.
+  respected, `?ui=reveal|podium|title` fixtures with 8 players and ties. Podium characters per SPEC §6.15: each placed player's citizen rig in their last-round
+  outfit (outfit from match state, rendered with the TF1 renderer API and the shared outfit tint) standing
+  on their block, idle clip, 1st with crown; ties all stand on the shared block.
 - **Acceptance:** TF checks; TF e2e `e2e/tf18-gallery.spec.ts`: each fixture renders with no console
   errors; a two-way tie shows two crowns and a shared podium banner; no match totals appear before the
-  podium (text check).
+  podium (text check); a `?ui=podium` fixture test that each placed player's character renders with that
+  player's final outfit (and a tie puts both characters on one block), with screenshots for C5.
 - **User checkpoint (C5, covers TF16–TF18):** preview, TV + **4+ people** on phones (iOS and Android),
   full **3-round match** to the podium and Play again. During it: one person joins mid-round (walk-on),
   one locks their phone for 20 s mid-round, one taps Leave. Try every action at least once: buy, sell to
@@ -1339,6 +1343,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF9-fix-1] decision: the 20 s march give-up (`GUARD_TUNING.marchMaxMs`) is unchanged, because the brief leaves other guard behavior alone; marches now finish on foot more often before it.
 - [TF9-fix-1] decision: `src/content/__tests__/content.test.ts` (outside the brief's folders) gains the `Guard escort speed` row, because it checks every SPEC §7 row against `balance.ts` and the brief asks for the §7 value.
 - [C2] decision: NPC glances (SPEC §6.8, pickpocketing) get the same wind-up as merchants (user, 2026-12-04): aimed at one specific character (the pickpocket in reach), never at empty space; staged over-the-shoulder look (head snap toward the target, near arm lift, directional swoosh arc, then whole-body turn) via `citizen.glanceShoulder` (TF1-fix-3); wind-up 700 ms to match merchants (tuning, `npcGlance` in balance); scene timing read from balance only. TF14 implements the sim side and wires it, because pickpocketing is built there.
+- [C2] decision: the podium shows each placed player's character in their last-round outfit standing on their block (user, 2026-12-04); built in TF18 (podium sequence); TF16 must keep each player's final outfit in match state for it.
 
 ## 9. Final handoff (and early setup)
 
