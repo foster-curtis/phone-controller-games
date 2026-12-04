@@ -1072,6 +1072,7 @@ Rules:
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
   - [x] Activations, reinforcements, cap + tests
   - [x] Merged to `thieves-forum` and pushed
+  - [x] TF9-fix-1: escort march 1.5× faster (`guards.escortSpeed`) + test
 - **TF10**
   - [x] Match state machine + transition tests
   - [x] Ledger (by side) + payout tests
@@ -1332,6 +1333,11 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF12] decision: slice e2e hooks in `debugHooks/slice.ts` (`matchPhase`, `endRound`, `tvLog` with a running `seq`, `tvView`, `bag`, `character`, `stalls`, `place`, `shoo`, `guards`, `parkGuards`, `placeGuard`, `calmMerchants`, `forceGlance`, `glanceOnHold`, `guardOnHold`) plus `Runtime.onStep`; the spec runs its beats at `timeScale` 1 (0.2 for the in-person catch) and stages the forced glance and the guard on the step the hold starts, because racing a real hold from Playwright was flaky.
 - [TF12] bundle: `check:bundle thieves-forum` play.html 32.3 KB gzipped JS (limit 40 KB), no Phaser.
 - [TF12-fix] decision: C2 playtest notes (2026-12-04) went into SPEC §9 (wealthy NPCs, pickpocketing guards as v2 ideas) and §11 #33 (running stays a tell, kept as a feature), because the user asked to record them without changing v1 scope.
+- [TF9-fix-1] contract+: `Balance.guards` gains `escortSpeed` (tiles/s, the march to the stocks) in `src/content/types.ts`; SPEC §7, §11 #34 and §12.11 updated.
+- [TF9-fix-1] decision: the march runs at `guards.escortSpeed` 2.4 tiles/s (1.5 × the 1.6 patrol walk; the thief follows at 1.1 × it, 2.64, as before at 1.76), patrol and the other gaits unchanged. Cross-map test (thief caught at x 24 on the lower lane): 894 → 593 ticks (14.9 → 9.9 s).
+- [TF9-fix-1] decision: the marching guard's gait comes from `gaitFor(escortSpeed)` (`brisk` at 2.4, clip rate 1.25) instead of a fixed `walk`, and the thief's already follows his speed, so both walk cycles keep up with the faster feet with no scene change, because the scene drives clip rate from gait.
+- [TF9-fix-1] decision: the 20 s march give-up (`GUARD_TUNING.marchMaxMs`) is unchanged, because the brief leaves other guard behavior alone; marches now finish on foot more often before it.
+- [TF9-fix-1] decision: `src/content/__tests__/content.test.ts` (outside the brief's folders) gains the `Guard escort speed` row, because it checks every SPEC §7 row against `balance.ts` and the brief asks for the §7 value.
 
 ## 9. Final handoff (and early setup)
 

@@ -219,6 +219,8 @@ export interface Balance {
     alleySpeed: number;
     walkSpeed: number;
     jogSpeed: number;
+    /** The march to the stocks (guard and thief), tiles/s. Additive at TF9-fix-1. */
+    escortSpeed: number;
     coneRange: number;
     coneHalfDeg: number;
     /** Reach for a catch on arrival, tiles. */

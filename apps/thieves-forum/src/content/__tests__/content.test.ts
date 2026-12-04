@@ -198,6 +198,7 @@ const SEVEN: [string, () => unknown, unknown][] = [
   ['Activations per extra guard', () => balance.guards.activationsPerGuard, 5],
   ['Guard cap', () => balance.guards.cap, 4],
   ['Guard alley speed', () => balance.guards.alleySpeed, 0.6],
+  ['Guard escort speed', () => balance.guards.escortSpeed, 2.4],
   [
     '"Just browsing" suspicion',
     () => [balance.merchants.suspicion.glanceMult, balance.merchants.suspicion.decayMs],

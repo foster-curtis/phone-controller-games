@@ -7,6 +7,7 @@
 import type { Balance, LaneId, Vec2 } from '../../../content/types';
 import { catches, lockIn } from '../catches';
 import { dist } from '../geometry';
+import { gaitFor } from '../movement';
 import { findPath, navGraph } from '../nav';
 import type { GuardView } from '../snapshot';
 import type { StepContext } from '../systems';
@@ -437,11 +438,12 @@ function stepMarch(ctx: StepContext, g: Guard, m: Extract<GuardMode, { k: 'march
     backToPatrol(ctx, g);
     return;
   }
-  // The guard leads beside the stocks; the thief walks a step behind him.
+  // The guard leads beside the stocks; the thief walks a step behind him. The march has its own
+  // brisker speed (TF9-fix-1), and the gait follows it so the walk cycle keeps pace with the feet.
   const lead = { x: front.x + GUARD_TUNING.marchGap, y: front.y };
-  if (steer(ctx, g, lead, b.guards.walkSpeed, GUARD_TUNING.arrive)) stand(g, 'march');
+  if (steer(ctx, g, lead, b.guards.escortSpeed, GUARD_TUNING.arrive)) stand(g, 'march');
   else {
-    g.gait = 'walk';
+    g.gait = gaitFor(b.guards.escortSpeed, b);
     g.pose = 'march';
   }
   const tx = thief.x;
@@ -458,7 +460,7 @@ function stepMarch(ctx: StepContext, g: Guard, m: Extract<GuardMode, { k: 'march
     const nx = next.x - tx;
     const ny = next.y - ty;
     const l = Math.sqrt(nx * nx + ny * ny) || 1;
-    const speed = b.guards.walkSpeed * 1.1;
+    const speed = b.guards.escortSpeed * 1.1;
     thief.vx = (nx / l) * speed;
     thief.vy = (ny / l) * speed;
   }

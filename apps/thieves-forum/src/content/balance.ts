@@ -89,6 +89,7 @@ export const balance = {
     alleySpeed: 0.6, // §7 Guard alley speed 60%
     walkSpeed: 1.6, // build value: patrol walk
     jogSpeed: 3.6, // build value: a little faster than a jogging player
+    escortSpeed: 2.4, // §7 Guard escort speed: 1.5 × walkSpeed, the march to the stocks (TF9-fix-1)
     coneRange: 9, // build value
     coneHalfDeg: 30, // build value
     catchReach: 0.9, // build value

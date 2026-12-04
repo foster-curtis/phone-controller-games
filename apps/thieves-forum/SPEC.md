@@ -430,6 +430,7 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Activations per extra guard | 5 | |
 | Guard cap | 4 | |
 | Guard alley speed | 60% | |
+| Guard escort speed | 2.4 tiles/s (1.5 × patrol walk) | March to the stocks, guard and thief (§6.13; was the 1.6 walk, §11 #34) |
 | "Just browsing" suspicion | glance rate × 2, decays over ~20 s | |
 | Merchant base glance interval | 4–8 s (random) | Per merchant |
 | NPC pickpocket glance chance | ~25% per attempt | Higher if recently robbed |
@@ -509,6 +510,7 @@ Design decisions made in the project before this spec (full history: `claude/mar
 31. 2026-11-27 (user at C1): **more NPCs and more open stalls**: planned NPCs = round(32/3 + 8/3 × players) (≈ 4–8 more per round: 2p 16, 5p 24, 8p 32; tolerance unchanged), open stalls = players + 4 clamped 6–10 (same pick rule as #24). Values in `balance.ts`.
 32. 2026-11-27 (user at C1): **NPCs less sure of themselves** (they sometimes stop and look around, change their mind and turn back, slow down near stalls, and drift instead of walking straight), so players' natural hesitation blends in; and **alleys go one way at a time**: an NPC meeting oncoming traffic (players and NPCs alike) mostly goes round by the other alley or an end passage, otherwise waits beside the mouth (§6.10).
 33. 2026-12-04 (user at C2): **running stays a tell, kept as a feature for now.** At C2 players could not tell who was who, but humans often gave themselves away by running by accident (§6.10 player movement). Careful players avoid it. If playtests find it too frustrating, revisit how running reads on the TV rather than the movement rules.
+34. 2026-12-04 (user at C2): **the march to the stocks is 50% faster**: guard and thief walk at the escort speed, 2.4 tiles/s (was the 1.6 tiles/s patrol walk), so a catch across the map doesn't keep the thief out of play for long before the 20 s even start (§6.13, §7). Value in `balance.ts` (`guards.escortSpeed`).
 
 ---
 
@@ -907,7 +909,7 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 | `src/shared/hold.ts` | `HoldKind`, `holdStart` / `holdEnd`, `HoldEstimator` |
 | `src/shared/viewer/types.ts`, `src/shared/blob-transfer/types.ts` | `StallView`, `TipSnapshot`, `HitArea`; `Chunk`, `Ack`, limits |
 | `src/shared/sfx.ts`, `src/shared/audio/types.ts` | `SfxCue`, `Sfx`, `noopSfx`; `AudioMap` |
-| `src/content/types.ts` | items, shops, rarity, balance, layout |
+| `src/content/types.ts` | items, shops, rarity, balance, layout; additive at TF9-fix-1: `guards.escortSpeed` |
 | `src/host/sim/types.ts`, `snapshot.ts`, `events.ts`, `systems.ts` | `World` and its entities, `PlayerInput`, `SimCommand`, `RoundStart`; `WorldView`, `RevealView`, `DebugView`; `SimEvent`; the step order and `StepContext` |
 | `src/host/sim/<subsystem>/{index,types}.ts` | each subsystem's step and API (`raiseAlert`, the ledger keyed by `Side` (additive at TF10: `settleCatch`, `chargeWrongGrab`, `chargeTipFee`, `roundHauls`, optional `createLedger(packCapacity)`), the distraction handler list, `assignOutfit`, …) |
 | `src/host/match/types.ts`, `src/host/ui/types.ts` | `MatchPhase`, `Side`, `MatchState`, `RoundResult`; `TvView`; additive at TF6: `TvControl`, `TvAnchors` |
