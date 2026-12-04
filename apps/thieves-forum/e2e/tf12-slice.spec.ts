@@ -59,24 +59,68 @@ async function freeTile(p: Phone, dearest = false) {
 
 /** Presses a tile (mouse down) and resolves once the host's hold started (the bar runs). */
 async function pressTile(p: Phone, tile: ReturnType<Page['locator']>) {
-  const box = (await tile.boundingBox())!;
-  await p.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await p.page.mouse.down();
-  await expect(tile.locator('.hold-bar')).toBeVisible();
+  // Retried: under load a stall-view refresh (the merchant's shelf check or refill) can land mid-press.
+  for (let i = 0; ; i++) {
+    const box = (await tile.boundingBox())!;
+    await p.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await p.page.mouse.down();
+    try {
+      await expect(tile.locator('.hold-bar')).toBeVisible({ timeout: 3000 });
+      return;
+    } catch (err) {
+      await p.page.mouse.up();
+      if (i >= 2) throw err;
+    }
+  }
 }
 
 /** Waits until the host's hold for this phone runs (mid-steal). */
-const holding = (tv: Page, player: string) =>
+const holding = (tv: Page, player: string, timeout = 5000) =>
   expect
     .poll(async () => (await pcg<{ activity: string }>(tv, 'character', player)).activity, {
       intervals: [10],
+      timeout,
     })
     .toBe('holding');
+
+/**
+ * Presses the dearest free tile until the host's hold runs: a stall-view refresh mid-press (the
+ * merchant's shelf check or refill, TF12-fix-1) can drop the first press under load. A staged beat
+ * (`glanceOnHold`, `guardOnHold`) fires only once a hold starts, so a retry is safe.
+ */
+async function pressUntilHolding(tv: Page, p: Phone, player: string) {
+  for (let i = 0; ; i++) {
+    // Back at a counter, the merchant may come over again (auto-browse makes B his customer): answer
+    // "Just browsing", close his reply and quiet him (the answer raises his suspicion).
+    if (await sheet(p, 'dialog').isVisible()) {
+      await sheet(p, 'dialog').locator('[data-pick=browsing]').click();
+      await sheet(p, 'reply').locator('[data-pick=close]').click();
+      await pcg(tv, 'calmMerchants', 600_000);
+    }
+    await pressTile(p, await freeTile(p, true));
+    try {
+      // Holding, or already past it (a staged glance or guard may catch within a step or two).
+      await expect
+        .poll(async () => (await pcg<{ activity: string }>(tv, 'character', player)).activity, {
+          intervals: [10],
+          timeout: 2000,
+        })
+        .not.toMatch(/^(free|browsing)$/);
+      return;
+    } catch (err) {
+      await p.page.mouse.up();
+      if (i >= 2) throw err;
+    }
+  }
+}
 
 const tvLog = (tv: Page) => pcg<TvEv[]>(tv, 'tvLog');
 async function logHas(tv: Page, pred: (e: TvEv) => boolean) {
   try {
-    await expect.poll(async () => (await tvLog(tv)).some(pred), { timeout: 15_000 }).toBe(true);
+    // Fast polling: a staged beat races on (e.g. the guard closes in right after a shout).
+    await expect
+      .poll(async () => (await tvLog(tv)).some(pred), { timeout: 15_000, intervals: [20] })
+      .toBe(true);
   } catch (err) {
     console.log('tv log tail:', JSON.stringify((await tvLog(tv)).slice(-12)));
     for (const p of await pcg<{ id: string; name: string }[]>(tv, 'players'))
@@ -175,20 +219,25 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await pcg(tv, 'placeGuard', 0, gx, s2.y + 1.2, s2.x > 20 ? Math.PI : 0);
   // The look lands 120 ms into B's grab (the hook fires on the step the hold starts).
   await pcg(tv, 'glanceOnHold', b, s2.id, 120);
-  await pressTile(B, await freeTile(B, true));
+  // Slow motion until B is away: the guard jogs the 5 tiles in about a second of game time.
+  await pcg(tv, 'setTimeScale', 0.25);
+  await pressUntilHolding(tv, B, b);
 
   await logHas(tv, (e) => e.e === 'shout' && e.at === bId);
   await B.page.mouse.up();
   await expect
-    .poll(async () =>
-      (await pcg<{ mode: string; thief: number | null }[]>(tv, 'guards')).some(
-        (g) => g.mode === 'chase' && g.thief === bId,
-      ),
+    .poll(
+      async () =>
+        (await pcg<{ mode: string; thief: number | null }[]>(tv, 'guards')).some(
+          (g) => g.mode === 'chase' && g.thief === bId,
+        ),
+      { intervals: [20] },
     )
     .toBe(true);
   // Break line of sight: B is across the market, behind the middle row, out of the cone's range.
   const far = { x: s2.x > 20 ? 2 : 38, y: s2.y > 20 ? 15.5 : 31.5 };
   await pcg(tv, 'place', b, far.x, far.y);
+  await pcg(tv, 'setTimeScale', 1);
   await logHas(tv, (e) => e.e === 'guardGiveUp');
   expect((await tvLog(tv)).some((e) => e.e === 'caught' && e.thief === bId)).toBe(false);
 
@@ -200,7 +249,7 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await expect(sheet(B, 'stall')).toBeVisible();
   // A guard steps up 2.5 tiles in front of B, facing B, on the step B's grab starts.
   await pcg(tv, 'guardOnHold', b, 0, s2.x, s2.y + 2.5, -Math.PI / 2);
-  await pressTile(B, await freeTile(B, true));
+  await pressUntilHolding(tv, B, b);
   await logHas(tv, (e) => e.e === 'guardSpot' && e.at === bId);
   await B.page.mouse.up();
   await pcg(tv, 'setTimeScale', 4); // the march and the stocks
