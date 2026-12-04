@@ -308,6 +308,7 @@ Values roughly track real-world worth. **Rarity:** common = always restocks; unc
 - **4th place and below** stand in a row along the bottom with name tags and match totals, shown all at once.
 - **3rd, then 2nd** are revealed one at a time (empty blocks show a dim "?"), then **1st** rises onto the top block with a gold laurel crown, a gold coin-edge total, amber and white fireworks, and a Cinzel banner **"[NAME] WINS!"**. Ties share the block and the banner.
 - Match totals appear here for the first time.
+- **Characters on the podium (C2):** each placed player (1st, 2nd, 3rd) is shown as their in-game citizen character, wearing the outfit they had at the end of the last round, standing on their podium block (1st with the crown), and appears as their block is revealed. Ties: every tied player stands on the shared block. The 4th+ row shows small characters in their last outfits beside the name tags and totals.
 - **Feedback:** QR to the feedback form beside the podium (PLATFORM decision #11); every phone gets **Give feedback** on its match-end screen.
 - Phones show their final place and total; the leader gets **Play again** (back to lobby).
 
@@ -511,6 +512,7 @@ Design decisions made in the project before this spec (full history: `claude/mar
 32. 2026-11-27 (user at C1): **NPCs less sure of themselves** (they sometimes stop and look around, change their mind and turn back, slow down near stalls, and drift instead of walking straight), so players' natural hesitation blends in; and **alleys go one way at a time**: an NPC meeting oncoming traffic (players and NPCs alike) mostly goes round by the other alley or an end passage, otherwise waits beside the mouth (§6.10).
 33. 2026-12-04 (user at C2): **running stays a tell, kept as a feature for now.** At C2 players could not tell who was who, but humans often gave themselves away by running by accident (§6.10 player movement). Careful players avoid it. If playtests find it too frustrating, revisit how running reads on the TV rather than the movement rules.
 34. 2026-12-04 (user at C2): **the march to the stocks is 50% faster**: guard and thief walk at the escort speed, 2.4 tiles/s (was the 1.6 tiles/s patrol walk), so a catch across the map doesn't keep the thief out of play for long before the 20 s even start (§6.13, §7). Value in `balance.ts` (`guards.escortSpeed`).
+35. 2026-12-04 (user at C2): **the podium shows each placed player's character in their last-round outfit standing on their block** (small ones in the 4th+ row), appearing as the block is revealed; ties share the block (§6.15).
 
 ---
 
