@@ -226,34 +226,80 @@ export const POINT_OUT = { rot: -120, sx: 0.6 } as const;
 export const POINT_IN = { rot: 66, sx: 0.6 } as const;
 
 /**
- * Glances aimed at a theft (TF1-fix-2, user C1 follow-up; SPEC §6.6, §6.8): `render/glance.ts`
- * picks the view and mirror for each step, these clips only draw it. `glanceHead` turns the head
- * alone a quarter turn (side head on a front/back body facing the rig's +x, front head on a side
- * body); `glanceHeadFlip` is the same side head turned the other way (the head subtree mirrored about
- * its neck, so the body keeps its facing). `glanceStare` is the look, drawn in the view that faces the
- * target (the caller turns the rig); `glanceSettle` is the turn back to the original facing.
+ * Glances aimed at a theft (TF1-fix-2, user C1 follow-up; TF1-fix-3, user C2 notes; SPEC §6.6,
+ * §6.8): `render/glance.ts` picks the view and mirror for each step, these clips only draw it.
+ *
+ * The wind-up (`glanceShoulder`, `glanceShoulderFlip`): whatever he was doing freezes for `freeze`
+ * ms, then the head snaps over his shoulder and the arm on that side lifts slightly. On a front/back
+ * body the head is the side head facing the rig's +x (`glanceShoulder`, the viewer's-right arm
+ * lifts) or turned to −x (`Flip`: the side head subtree mirrored about its neck, the left arm
+ * lifts). On a side body `glanceShoulder@side` turns the head to the front (the near arm lifts
+ * forward) and `glanceShoulderFlip@side` turns the side head back over his shoulder (the near arm
+ * swings back). `glanceStare` is the look, drawn in the view that faces the target (the caller turns
+ * the rig); `glanceSettle` is the turn back. `glanceHead`/`glanceHeadFlip` (TF1-fix-2) stay as
+ * aliases of the wind-up clips.
  */
 export function aimedGlanceClips(
   p: GaitParts,
   ms: { windup: number; look: number; settle: number },
+  freeze: number,
 ): Record<string, Clip> {
-  const turn = [{ t: 0, parts: { [p.head]: { view: 'turn' as const } } }];
-  const head = (flip: boolean): Tracks => ({
-    [p.head]: keys(
-      [0, { rot: 0, dy: 0, sx: flip ? -1 : 1 }],
-      [ms.windup, { rot: flip ? -4 : 4, dy: -0.3, sx: flip ? -1 : 1 }],
-    ),
+  const snap = freeze + 90;
+  const lifted = freeze + 180;
+  const turn = [{ t: freeze, parts: { [p.head]: { view: 'turn' as const } } }];
+  const head = (flip: boolean): Tracks => {
+    const f = flip ? -1 : 1;
+    return {
+      [p.head]: keys(
+        [0, { rot: 0, dy: 0, sx: 1 }],
+        [freeze - 1, { rot: 0, dy: 0, sx: 1 }],
+        [freeze, { rot: 0, dy: 0, sx: f }],
+        [snap, { rot: -5 * f, dy: -0.5, sx: f }],
+        [ms.windup, { rot: -3 * f, dy: -0.3, sx: f }],
+      ),
+    };
+  };
+  const arm = (part: string, rot: number): Tracks => ({
+    [part]: keys([0, { rot: 0 }], [freeze, { rot: 0 }], [lifted, { rot }], [ms.windup, { rot }]),
   });
+  // The beat: the body stops dead, then a small start as the head snaps round.
+  const flinch: Tracks = {
+    [p.root]: keys(
+      [0, { dy: 0 }],
+      [freeze, { dy: 0 }],
+      [snap, { dy: -0.4 }],
+      [ms.windup, { dy: -0.2 }],
+    ),
+  };
+  const shoulder: Clip = {
+    ...once(ms.windup, flinch, head(false), arm('arm-r', -16)),
+    stages: turn,
+  };
+  const shoulderFlip: Clip = {
+    ...once(ms.windup, flinch, head(true), arm('arm-l', 16)),
+    stages: turn,
+  };
+  // Side body: front head, the near arm (`arm-r`) lifts forward (negative = forward).
+  const shoulderSide: Clip = {
+    ...once(ms.windup, sideStand(), flinch, head(false), arm('arm-r', -18)),
+    stages: turn,
+  };
+  // Side body, target behind: the side head itself turns back; the near arm swings back a little.
+  const shoulderFlipSide: Clip = once(ms.windup, sideStand(), flinch, head(true), arm('arm-r', 20));
   const stare = loop(ms.look, breathe(ms.look, p, 0.3));
   const settle = once(ms.settle, {
     [p.root]: keys([0, { dy: -0.4 }], [ms.settle, { dy: 0 }]),
     [p.head]: keys([0, { rot: 2 }], [ms.settle, { rot: 0 }]),
   });
   return {
-    glanceHead: { ...once(ms.windup, head(false)), stages: turn },
-    'glanceHead@side': { ...once(ms.windup, sideStand(), head(false)), stages: turn },
-    glanceHeadFlip: { ...once(ms.windup, head(true)), stages: turn },
-    'glanceHeadFlip@side': { ...once(ms.windup, sideStand(), head(true)), stages: turn },
+    glanceShoulder: shoulder,
+    'glanceShoulder@side': shoulderSide,
+    glanceShoulderFlip: shoulderFlip,
+    'glanceShoulderFlip@side': shoulderFlipSide,
+    glanceHead: shoulder,
+    'glanceHead@side': shoulderSide,
+    glanceHeadFlip: shoulderFlip,
+    'glanceHeadFlip@side': shoulderFlipSide,
     glanceStare: stare,
     'glanceStare@side': loop(ms.look, sideStand(), breathe(ms.look, p, 0.3)),
     glanceSettle: settle,

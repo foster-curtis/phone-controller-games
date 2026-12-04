@@ -4,13 +4,25 @@
 // walking random paths. Each builder lays its page out on the 1920 × 1080 canvas. TF1-fix-1 adds the
 // staged glance sequence, the occupied stocks with outfits cycling and a confetti page; TF1-fix-2
 // turns the glance page into a grid of glances aimed at a thief (facing × target × outcome).
+// TF1-fix-3 (user C2 notes): the new merchant clips show on the merchant page (carry and the shelf
+// check hold an item), the stalls cycle through the idle routine (wait, call out, check the shelf,
+// carry an item forward, nod), and the `aim` page runs the over-the-shoulder glance at a target
+// that circles each merchant and citizen, with the directional swoosh arc.
 import { balance, itemsOf, ITEMS, SHOP_IDS, type Outfit, type ShopId } from '../../content';
 import type { Vec2 } from '../../content/types';
 import { theme } from '../../shared/theme';
 import { placePiece, addPiece } from '../render/atlas';
 import { CANVAS_H, CANVAS_W } from '../render/camera';
 import { clipNames } from '../render/clips/index';
-import { FACING_VEC, facingView, glanceSteps, planGlance, playGlanceStep } from '../render/glance';
+import { GROUND_FACTOR } from '../render/camera';
+import {
+  FACING_VEC,
+  GLANCE_SETTLE_MS,
+  facingView,
+  glanceSteps,
+  planGlance,
+  playGlanceStep,
+} from '../render/glance';
 import type { RigSprite } from '../render/rig';
 import { itemFrame } from '../render/stall';
 import { guardTints, merchantTints } from '../render/tones';
@@ -31,6 +43,7 @@ export const PAGES = [
   'merchant',
   'guard',
   'glance',
+  'aim',
   'stalls',
   'items',
   'stocks',
@@ -79,6 +92,10 @@ const VIEWS: { view: ViewId; mirror: boolean; label: string }[] = [
   { view: 'back', mirror: false, label: 'back' },
 ];
 
+/** Clips that hold an item in the gallery, and the item (a back-shelf piece). */
+const HOLDING = new Set(['carry', 'shelfCheck']);
+const HELD_ITEM = 'painted-vase';
+
 /** Restarts one-shot clips after a short rest so every pose stays visible. */
 function keepPlaying(kit: PageKit, rig: RigSprite, clip: string) {
   let rest = 0;
@@ -115,6 +132,8 @@ function rigPage(rigId: RigId) {
         });
         r.setPosition(x, y);
         if (i === 0) kit.label(v.label, x, y + 8, 12);
+        // Carrying and shelf work hold an item at the hand (TF1-fix-3).
+        if (HOLDING.has(clip)) r.holdItem(HELD_ITEM);
         keepPlaying(kit, r, clip);
         rigs.push(r);
       });
@@ -154,7 +173,12 @@ function stallsPage(kit: PageKit) {
   const gap = (CANVAS_W - w * 10) / 11;
   [true, false].forEach((open, row) => {
     const y = 90 + row * 470;
-    kit.label(open ? 'open (merchant walks counter ↔ shelf)' : 'closed', CANVAS_W / 2, y - 40, 20);
+    kit.label(
+      open ? 'open (idle routine: wait, call out, shelf check, carry forward, nod)' : 'closed',
+      CANVAS_W / 2,
+      y - 40,
+      20,
+    );
     SHOP_IDS.forEach((shop, i) => {
       const x = gap + i * (w + gap);
       const s = kit.world.stall(shop, u);
@@ -170,25 +194,52 @@ function stallsPage(kit: PageKit) {
         s.merchantParent,
       );
       s.setMerchant(m);
-      let t = i * 400;
+      let t = i * 900;
+      let cur = '';
+      const item = stock.shelf[0] ?? HELD_ITEM;
       kit.tick((dt) => {
         t += dt;
-        const phase = (t % 6000) / 6000;
-        const depth =
-          phase < 0.4
-            ? 0
-            : phase < 0.5
-              ? (phase - 0.4) * 10
-              : phase < 0.9
-                ? 1
-                : 1 - (phase - 0.9) * 10;
-        s.setMerchantDepth(depth);
-        const moving = (phase >= 0.4 && phase < 0.5) || phase >= 0.9;
-        m.setView(depth > 0.5 || (phase >= 0.4 && phase < 0.5) ? 'back' : 'front');
-        m.play(moving ? 'walk' : depth >= 1 ? 'fetch' : 'idle');
+        const [step, u] = routineAt(t);
+        s.setMerchantDepth(step.depth(u));
+        if (step.clip === cur) return;
+        cur = step.clip;
+        m.setView(step.view);
+        m.play(step.clip, { restart: true });
+        m.holdItem(step.holding ? item : null);
       });
     });
   });
+}
+
+/**
+ * The idle routine on the stalls page (TF1-fix-3, user C2 notes; the sim schedules it later):
+ * wait for customers, call out, walk to the back shelf and move an item there, carry one forward to
+ * the counter, nod (as after "just browsing"). Durations in ms; depth 0 = counter, 1 = shelf.
+ */
+const ROUTINE: {
+  ms: number;
+  clip: string;
+  view: ViewId;
+  holding?: boolean;
+  depth: (u: number) => number;
+}[] = [
+  { ms: 2000, clip: 'idle', view: 'front', depth: () => 0 },
+  { ms: 2700, clip: 'callOut', view: 'front', depth: () => 0 },
+  { ms: 700, clip: 'walk', view: 'back', depth: (u) => u },
+  { ms: 3400, clip: 'shelfCheck', view: 'back', holding: true, depth: () => 1 },
+  { ms: 700, clip: 'carry', view: 'front', holding: true, depth: (u) => 1 - u },
+  { ms: 1500, clip: 'idle', view: 'front', depth: () => 0 },
+  { ms: 800, clip: 'nod', view: 'front', depth: () => 0 },
+];
+const ROUTINE_MS = ROUTINE.reduce((n, s) => n + s.ms, 0);
+
+function routineAt(t: number): [(typeof ROUTINE)[number], number] {
+  let u = t % ROUTINE_MS;
+  for (const step of ROUTINE) {
+    if (u < step.ms) return [step, u / step.ms];
+    u -= step.ms;
+  }
+  return [ROUTINE[0]!, 0];
 }
 
 function itemsPage(kit: PageKit) {
@@ -352,11 +403,83 @@ function glancePage(kit: PageKit) {
             if (i === cur) return;
             cur = i;
             playGlanceStep(r, steps[i]![1]);
+            if (i === 1 && plan.aim)
+              kit.world.fx.spawn('glanceSwoosh', r.attach('head-top') ?? { x, y: y - 100 }, {
+                angle: plan.aim.angle,
+                ms: plan.windup.ms ?? undefined,
+              });
           });
         }),
       );
     });
   }
+}
+
+/**
+ * Glance at a target (TF1-fix-3, user C2 notes; SPEC §6.6, §6.8): a merchant and a citizen in each
+ * body facing, with a coin marking a target that circles them. Each cycle plans a glance at where
+ * the target is: the wind-up freezes him, snaps the head over the shoulder on its side, lifts that
+ * arm and sweeps the swoosh arc toward it; the look turns the whole body to face it; then he settles
+ * back. Stage times are the balance values (`glanceTiming`).
+ */
+function aimPage(kit: PageKit) {
+  const ORBIT_MS = 9000;
+  const R = { x: 160, y: 105 };
+  const rows: { rig: GlanceRig; y: number }[] = [
+    { rig: 'merchant', y: 440 },
+    { rig: 'citizen', y: 950 },
+  ];
+  kit.label(
+    'glance at a target: freeze → head over the shoulder + arm lift + swoosh arc toward it → body turns to face it → settle',
+    CANVAS_W / 2,
+    56,
+    18,
+  );
+  rows.forEach(({ rig: rigId, y }, ri) =>
+    FACINGS.forEach((facing, fi) => {
+      const x = 240 + fi * 480;
+      kit.label(`${rigId} · body ${facing}`, x, y - 330, 16);
+      const home = facingView(facing);
+      const r = kit.world.rig(rigId, {
+        ...home,
+        ...(rigId === 'citizen' ? { outfit: randomOutfit() } : { tints: randomLook(rigId) }),
+        clip: 'idle',
+      });
+      r.setPosition(x, y);
+      const coin = kit.world.lib.piece('coin');
+      addPiece(coin, kit.world.layers.overlay);
+      const phase = (fi * 0.27 + ri * 0.5) * ORBIT_MS;
+      const at = (now: number) => {
+        const a = ((now + phase) / ORBIT_MS) * Math.PI * 2;
+        return { x: x + Math.cos(a) * R.x, y: y - 50 + Math.sin(a) * R.y };
+      };
+      let plan = planGlance(rigId, facing, { x: 0, y: -1 }, { seed: fi });
+      const cycle = () => [500, plan.windup.ms!, plan.look.ms!, GLANCE_SETTLE_MS + 300];
+      let stage = -1;
+      let left = 0;
+      kit.tick((dt, now) => {
+        const target = at(now);
+        placePiece(coin, target.x, target.y, 2.4);
+        left -= dt;
+        if (left > 0) return;
+        stage = (stage + 1) % 4;
+        if (stage === 0) {
+          playGlanceStep(r, { stage: 'turnBack', ...home, clip: 'idle', ms: null });
+        } else if (stage === 1) {
+          // Screen offset → world tiles (undo the ground factor; the scale doesn't matter).
+          const dir = { x: target.x - x, y: (target.y - (y - 50)) / GROUND_FACTOR };
+          plan = planGlance(rigId, facing, dir, { seed: fi });
+          playGlanceStep(r, plan.windup);
+          kit.world.fx.spawn('glanceSwoosh', r.attach('head-top') ?? { x, y: y - 100 }, {
+            angle: plan.aim!.angle,
+            ms: plan.windup.ms!,
+          });
+        } else if (stage === 2) playGlanceStep(r, plan.look);
+        else playGlanceStep(r, glanceSteps(plan, 'clear')[2]!);
+        left = cycle()[stage]!;
+      });
+    }),
+  );
 }
 
 /** The occupied stocks (SPEC §6.13; user C1 note 4), front view, outfits cycling; empty for scale. */
@@ -415,6 +538,7 @@ export const PAGE_BUILDERS: Record<Exclude<PageId, 'stress'>, (kit: PageKit) => 
   merchant: rigPage('merchant'),
   guard: rigPage('guard'),
   glance: glancePage,
+  aim: aimPage,
   stalls: stallsPage,
   items: itemsPage,
   stocks: stocksPage,

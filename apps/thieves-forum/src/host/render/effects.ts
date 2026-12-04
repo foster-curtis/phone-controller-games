@@ -1,7 +1,8 @@
 // Effect spawners (SPEC §6.9, §6.12–§6.15; ART_NOTES "Effects"): one-shot sprites with a simple
 // pop, hold and fade, and the coin toss arc. Timing polish is TF20's (effects choreography); this
 // is the API the scene calls. Effects never mark a grab, a pickpocket or a tip payout (§6.11).
-// Confetti bursts into single pieces that fall like paper (TF1-fix-1, `confetti.ts`).
+// Confetti bursts into single pieces that fall like paper (TF1-fix-1, `confetti.ts`). A glance
+// swoosh with an `angle` is a directional arc from the head toward the target (TF1-fix-3, `swoosh.ts`).
 import type * as Phaser from 'phaser';
 import type { Vec2 } from '../../content/types';
 import {
@@ -16,6 +17,7 @@ import {
 import { CHAR_UNIT_PX } from './camera';
 import { CONFETTI, confettiBurst, flakeFlip, stepFlake, type Flake } from './confetti';
 import { EFFECT_FRAMES } from './effectFrames';
+import { SWOOSH, swooshArc } from './swoosh';
 import type { EffectKind, EffectOptions, EffectSpawner } from './types';
 
 type Layers = Record<'ground' | 'overlay', Phaser.GameObjects.Layer>;
@@ -32,6 +34,8 @@ interface Live {
   arc?: { from: Vec2; to: Vec2 };
   /** A confetti piece. */
   flake?: Flake;
+  /** One piece of a directional glance swoosh: its index in the arc and the target angle. */
+  swoosh?: { i: number; angle: number };
 }
 
 export class Effects implements EffectSpawner {
@@ -49,6 +53,7 @@ export class Effects implements EffectSpawner {
 
   spawn(kind: EffectKind, at: Vec2, opts: EffectOptions = {}) {
     if (kind === 'confetti') return this.confetti(at, opts);
+    if (kind === 'glanceSwoosh' && opts.angle !== undefined) return this.swooshArc(at, opts);
     const k = EFFECT_FRAMES[kind];
     const piece = this.lib.piece(k.frame);
     if (opts.tint !== undefined) tintPiece(piece, { player: opts.tint });
@@ -80,6 +85,27 @@ export class Effects implements EffectSpawner {
         scale: (opts.scale ?? 1) * CONFETTI.scale,
         mirror: false,
         flake,
+      };
+      this.live.push(e);
+      this.draw(e);
+    }
+  }
+
+  /** The directional glance swoosh: pieces of the swoosh art along an arc toward `opts.angle`. */
+  private swooshArc(at: Vec2, opts: EffectOptions) {
+    const angle = opts.angle!;
+    for (let i = 0; i < SWOOSH.pieces; i++) {
+      const piece = this.lib.piece(EFFECT_FRAMES.glanceSwoosh.frame);
+      addPiece(piece, this.layers.overlay);
+      const e: Live = {
+        kind: 'glanceSwoosh',
+        piece,
+        at,
+        age: 0,
+        ms: opts.ms ?? SWOOSH.ms,
+        scale: opts.scale ?? 1,
+        mirror: false,
+        swoosh: { i, angle },
       };
       this.live.push(e);
       this.draw(e);
@@ -131,6 +157,12 @@ export class Effects implements EffectSpawner {
     let alpha = 1;
     const pop = Math.min(1, e.age / 120);
     const fadeOut = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
+    if (e.swoosh) {
+      const p = swooshArc(e.swoosh.angle, u)[e.swoosh.i]!;
+      placePiece(e.piece, x + p.dx, y + p.dy, k * p.scale, p.rot, 1, 1);
+      setPieceAlpha(e.piece, p.alpha);
+      return;
+    }
     switch (e.kind) {
       case 'glint':
         rot = u * Math.PI;

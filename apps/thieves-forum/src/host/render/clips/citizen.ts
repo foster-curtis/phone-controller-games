@@ -4,8 +4,11 @@
 // views of hands-up and run are composed here as `<clip>@<view>` (BUILD_PLAN §8). TF1-fix-1 (user
 // C1 notes): staged glances (NPCs catching pickpockets, §6.8), a real run, point into/out of the
 // screen in front and back views, the raised near arm drawn in front of the head in side views.
+// TF1-fix-3 (user C2: NPCs get the merchant's wind-up so a pickpocket's tell is clear): the same
+// over-the-shoulder `glanceShoulder` wind-up, timed from `balance.npcGlance`; `glanceWindup` is an
+// alias of it. One clip for every citizen, so it serves any outfit and never singles out a player.
 import type { Clip } from '../types';
-import { GLANCE_MS } from '../glance';
+import { GLANCE_FREEZE_MS, glanceTiming } from '../glance';
 import {
   aimedGlanceClips,
   breathe,
@@ -172,7 +175,14 @@ const caughtSide: Clip = {
 };
 
 /** The NPC glance at a pickpocket (§6.8): the same staged glance as the merchant's. */
-const glance = glanceClips(P, { windup: 400, look: 1200, back: 600 });
+const TIMING = glanceTiming('citizen');
+const { glanceLook, glanceBack } = glanceClips(P, {
+  windup: TIMING.windup,
+  look: TIMING.look,
+  back: 600,
+});
+/** The aimed wind-up, look and settle (TF1-fix-2/3), from render/glance.ts. */
+const aimed = aimedGlanceClips(P, TIMING, GLANCE_FREEZE_MS);
 
 /** Every citizen clip by `PoseId` (and `<clip>@<view>` variants). Keyed by rig only. */
 export const clips: Record<string, Clip> = {
@@ -198,7 +208,11 @@ export const clips: Record<string, Clip> = {
   'stocks@side': stocksSide,
   caught,
   'caught@side': caughtSide,
-  ...glance,
-  // Glances aimed at the theft (TF1-fix-2): played step by step from render/glance.ts.
-  ...aimedGlanceClips(P, GLANCE_MS),
+  // Glances aimed at the theft (TF1-fix-2/3): played step by step from render/glance.ts. The sim's
+  // `glanceWindup` pose plays the same over-the-shoulder wind-up.
+  ...aimed,
+  glanceWindup: aimed.glanceShoulder!,
+  'glanceWindup@side': aimed['glanceShoulder@side']!,
+  glanceLook,
+  glanceBack,
 };

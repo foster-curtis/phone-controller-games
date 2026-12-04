@@ -637,6 +637,17 @@ interface Camera {
   `resolveGlance(plan, outcome)` ends it: `caught` → the `point` clip of the look facing, `clear` →
   body and head turn back to the original facing, then the caller resumes. Each `GlanceStep` is a
   view, mirror, clip and duration; `playGlanceStep(rig, step)` applies one.)
+  (TF1-fix-3, user C2: the wind-up is the tell, for merchants and NPCs alike: the wind-up
+  (`glanceShoulder`, `glanceShoulderFlip`) freezes him for a beat, snaps the head over the shoulder
+  on the target's side (a side head over a front/back body; over a side body a front head, or the
+  side head turned back for a target behind him) and lifts the arm on that side; the look turns the
+  whole body to face the target. Stage times are the balance values (`merchants.windupMs`/`lookMs`,
+  `npcGlance.windupMs`/`lookMs`; `glanceTiming(rig)`). `GlancePlan.aim` (`GlanceAim`: target
+  direction, screen angle, wind-up head view, lifted arm) aims the swoosh: `spawn('glanceSwoosh',
+  head, {angle})` draws the delivered swoosh lines as an arc from the head toward the target
+  (`render/swoosh.ts`). Merchant routine clips: `nod`, `callOut` (shouting and waving, front and
+  side), `shelfCheck` (back view: lift an item and move it along the shelf) and `carry`; a rig's
+  `holdItem(itemId)` draws an item icon at its `hand` point during the clip's `hold` windows.)
 - **Character scale:** about 1/10 of screen height (108 px): the 40 × 60 character viewBox (feet at
   20,55) draws at 2×.
 - **The renderer reads only `WorldView`** (§12.3) and **TV events** (`ch: 'tv'`). It never sees a player

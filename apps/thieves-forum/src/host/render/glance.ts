@@ -5,10 +5,18 @@
 // the head). Look: body and head together face the target. Then `resolveGlance`: caught → point and
 // shout at the target from the look facing; clear → body and head turn back to the original facing,
 // and the caller resumes what it was doing. Pure, so tests and the gallery sample it headless.
+// TF1-fix-3 (user C2 notes: the wind-up must clearly aim at the player, for merchants and NPCs
+// alike): the wind-up freezes for a beat, then the head snaps over the shoulder on the target's side
+// (a side head over a front/back body; over a side body a front head, or the side head turned back
+// when the target is behind him) and the arm on that side lifts; `plan.aim` carries the screen angle
+// for the directional swoosh arc. Stage durations come from `src/content/balance.ts`.
+import { balance } from '../../content/balance';
 import type { Vec2 } from '../../content/types';
+import { GROUND_FACTOR } from './camera';
 import { viewForFacing } from './rigMath';
 import type {
   Facing4,
+  GlanceAim,
   GlanceOutcome,
   GlancePlan,
   GlanceRig,
@@ -17,8 +25,19 @@ import type {
   ViewId,
 } from './types';
 
-/** Step timings, ms (tuning; the clips in `clips/kit.ts` `aimedGlanceClips` are authored to them). */
-export const GLANCE_MS = { windup: 400, look: 1200, settle: 400 } as const;
+/** The turn back after a clear glance, ms (render-only; the sim has no settle stage). */
+export const GLANCE_SETTLE_MS = 400;
+/** The wind-up's opening beat, ms: whatever he's doing freezes before the head snaps round. */
+export const GLANCE_FREEZE_MS = 120;
+
+/**
+ * Stage durations per glancing rig (TF1-fix-3): wind-up and look from the balance (merchants:
+ * `merchants.windupMs`/`lookMs`; NPCs: `npcGlance.windupMs`/`lookMs`), the settle from render.
+ */
+export function glanceTiming(rig: GlanceRig): { windup: number; look: number; settle: number } {
+  const b = rig === 'merchant' ? balance.merchants : balance.npcGlance;
+  return { windup: b.windupMs, look: b.lookMs, settle: GLANCE_SETTLE_MS };
+}
 
 /** A target this close to the body's forward axis (|lateral| / |dir|) counts as dead ahead/behind. */
 const DEAD_ON = 0.1;
@@ -72,30 +91,61 @@ export function planGlance(
   const from = typeof facing === 'number' ? facingForRadians(facing) : facing;
   const body = facingView(from);
   const toward = facingToward(dir);
-  let headSide: 'left' | 'right' | null = null;
-  let clip = 'glanceHead';
+  const ms = glanceTiming(rig);
+  const len = Math.hypot(dir.x, dir.y);
+  const sideOf = (x: number): 'left' | 'right' => (x < 0 ? 'left' : 'right');
+  let headSide: 'left' | 'right' | null;
+  let head: ViewId;
+  let arm: string;
+  let flip: boolean;
   if (body.view !== 'side') {
-    // Front/back body: a side head toward the target's screen side (world x = screen x).
-    const len = Math.hypot(dir.x, dir.y);
+    // Front/back body: a side head toward the target's screen side (world x = screen x); dead
+    // ahead/behind picks a seeded side.
     headSide =
       len > 0 && Math.abs(dir.x) > DEAD_ON * len
-        ? dir.x < 0
-          ? 'left'
-          : 'right'
+        ? sideOf(dir.x)
         : (opts.seed ?? 0) % 2 !== 0
           ? 'left'
           : 'right';
+    head = 'side';
+    // `-l`/`-r` are viewer-relative in front and back views: the arm on that screen side lifts.
+    arm = headSide === 'left' ? 'arm-l' : 'arm-r';
     // The unflipped side head faces the rig's +x; a mirrored rig flips the screen side.
-    if ((headSide === 'left') !== body.mirror) clip = 'glanceHeadFlip';
+    flip = (headSide === 'left') !== body.mirror;
+  } else {
+    // Side body: a target behind him (against his facing) → the side head turned back over his
+    // shoulder; anywhere else → the front head (never the back of the head). The near arm lifts.
+    const fwd = body.mirror ? -1 : 1;
+    const behind = len > 0 && dir.x * fwd < -DEAD_ON * len;
+    headSide = behind ? sideOf(dir.x) : null;
+    head = behind ? 'side' : 'front';
+    arm = 'arm-r';
+    flip = behind;
   }
+  const back = FACING_VEC[from];
+  const aim: GlanceAim = {
+    dir: { x: dir.x, y: dir.y },
+    angle:
+      len > 0
+        ? Math.atan2(dir.y * GROUND_FACTOR, dir.x)
+        : Math.atan2(-back.y * GROUND_FACTOR, -back.x),
+    head,
+    arm,
+  };
   const look = facingView(toward);
   return {
     rig,
     facing: from,
     toward,
     headSide,
-    windup: { stage: 'windup', ...body, clip, ms: GLANCE_MS.windup },
-    look: { stage: 'look', ...look, clip: 'glanceStare', ms: GLANCE_MS.look },
+    windup: {
+      stage: 'windup',
+      ...body,
+      clip: flip ? 'glanceShoulderFlip' : 'glanceShoulder',
+      ms: ms.windup,
+    },
+    look: { stage: 'look', ...look, clip: 'glanceStare', ms: ms.look },
+    aim,
   };
 }
 
@@ -108,7 +158,7 @@ export function resolveGlance(plan: GlancePlan, outcome: GlanceOutcome): GlanceS
   if (outcome === 'caught')
     return [{ stage: 'point', ...facingView(plan.toward), clip: 'point', ms: null }];
   return [
-    { stage: 'turnBack', ...facingView(plan.facing), clip: 'glanceSettle', ms: GLANCE_MS.settle },
+    { stage: 'turnBack', ...facingView(plan.facing), clip: 'glanceSettle', ms: GLANCE_SETTLE_MS },
   ];
 }
 

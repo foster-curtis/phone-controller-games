@@ -125,6 +125,9 @@ describe('clips', () => {
         'glanceHeadFlip',
         'glanceStare',
         'glanceSettle',
+        // The over-the-shoulder wind-up (TF1-fix-3, user C2: NPCs get the merchant's tell).
+        'glanceShoulder',
+        'glanceShoulderFlip',
       ],
       merchant: [
         'idle',
@@ -139,6 +142,12 @@ describe('clips', () => {
         'fetch',
         'carry',
         'point',
+        // TF1-fix-3 (user C2 notes): wind-up, nod, calling out, the shelf check.
+        'glanceShoulder',
+        'glanceShoulderFlip',
+        'nod',
+        'callOut',
+        'shelfCheck',
       ],
       guard: ['idle', 'patrol', 'jog', 'catch', 'march'],
     };

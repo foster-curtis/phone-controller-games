@@ -3,15 +3,18 @@
 // The glance and confetti pages also save a second, later screenshot (motion over time).
 import { expect, test } from './helpers';
 import { balance } from '../src/content';
+import { clipNames } from '../src/host/render/clips/index';
 import { plannedNpcs } from '../src/host/sim/npc/churn';
 
 // TF1-fix-1 adds the staged glance, the occupied stocks and the confetti pages; TF1-fix-2 makes the
-// glance page a grid of glances aimed at a thief.
+// glance page a grid of glances aimed at a thief; TF1-fix-3 adds `aim` (the glance at a circling
+// target, merchant and citizen) and the new merchant clips on the merchant page.
 const PAGES = [
   'citizen',
   'merchant',
   'guard',
   'glance',
+  'aim',
   'stalls',
   'items',
   'stocks',
@@ -53,6 +56,16 @@ for (const page of PAGES) {
     expect(probe.fallbacks).toBe(0);
     // TF1-fix-2: merchant and citizen × 4 body facings × 4 targets × caught/clear.
     if (page === 'glance') expect(probe.rigs).toBe(2 * 4 * 4 * 2);
+    // TF1-fix-3: every merchant clip in 4 views, the new ones included.
+    if (page === 'merchant') {
+      const names = clipNames('merchant');
+      for (const c of ['glanceShoulder', 'nod', 'callOut', 'shelfCheck', 'carry'])
+        expect(names).toContain(c);
+      expect(probe.rigs).toBe(names.length * 4);
+    }
+    if (page === 'citizen') expect(clipNames('citizen')).toContain('glanceShoulder');
+    // TF1-fix-3: merchant and citizen × 4 body facings, each glancing at a circling target.
+    if (page === 'aim') expect(probe.rigs).toBe(2 * 4);
     if (page === 'stress') {
       // 8 players + their planned NPCs (from balance), 4 guards, 10 merchants.
       expect(probe.rigs).toBe(8 + plannedNpcs(8, balance) + 4 + 10);
@@ -62,9 +75,9 @@ for (const page of PAGES) {
     expect(errors.filter((e) => !/fonts\.(googleapis|gstatic)|ERR_FAILED/.test(e))).toEqual([]);
     await expect(tab.locator('#gallery-nav a')).toHaveCount(PAGES.length);
     await tab.screenshot({ path: `e2e/__screens__/tf1-gallery-${page}.png` });
-    if (page === 'glance' || page === 'confetti') {
-      // The glance grid: a later shot lands on the look / ending stages.
-      await tab.waitForTimeout(page === 'glance' ? 1800 : 1300);
+    if (page === 'glance' || page === 'aim' || page === 'confetti') {
+      // The glance grid and the aim page: a later shot lands on the look / ending stages.
+      await tab.waitForTimeout(page === 'confetti' ? 1300 : 1800);
       await tab.screenshot({ path: `e2e/__screens__/tf1-gallery-${page}-later.png` });
       const later = (await tab.evaluate(
         () => (window as { __pcgGallery?: Probe }).__pcgGallery!,

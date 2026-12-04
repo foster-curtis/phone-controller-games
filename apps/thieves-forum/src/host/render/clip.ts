@@ -66,3 +66,11 @@ export function blendSamples(a: ClipSample, b: ClipSample, w: number): ClipSampl
   }
   return parts;
 }
+
+/** TF1-fix-3: Is a held item shown at clip time t (inside one of the clip's `hold` windows, or no windows)? */
+export function holdsAt(clip: Clip | undefined, t: number): boolean {
+  if (!clip) return false;
+  if (!clip.hold) return true;
+  const ct = clipTime(clip, t);
+  return clip.hold.some((w) => ct >= w.from && ct <= w.to);
+}

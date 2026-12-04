@@ -9,6 +9,8 @@ import { CLIPS_BY_RIG } from '../clips/index';
 import { FREE_ARM, SHIELD_ARM } from '../clips/guard';
 import { CONFETTI, CONFETTI_FRAMES, confettiBurst, flakeFlip, stepFlake } from '../confetti';
 import { sampleFrame, turnView, type DrawnPose } from '../drawn';
+import { GLANCE_FREEZE_MS } from '../glance';
+import { holdsAt } from '../clip';
 import { apply, type Mat } from '../rigMath';
 import { VIEW_IDS, type Clip, type Point, type RigId, type ViewId } from '../types';
 
@@ -66,7 +68,9 @@ describe('staged glance (note 1)', () => {
     it(`${rig}: wind-up turns only the head; front/back body → side head, side body → front head`, () => {
       for (const view of VIEW_IDS) {
         const clip = clipOf(rig, 'glanceWindup', view);
-        for (const t of times(clip, 6)) {
+        // TF1-fix-3: the head snaps round after the freeze beat (and over a side body it is the
+        // front head here: `glanceWindup` is the target-ahead wind-up, `glanceShoulder`).
+        for (const t of times(clip, 6).filter((t) => t >= GLANCE_FREEZE_MS)) {
           const { drawn } = sampleFrame(RIGS[rig], view, clip, t);
           expect(drawn.body, `${rig} ${view}`).toBe(view);
           const want = view === 'side' ? 'front' : 'side';
@@ -366,5 +370,81 @@ describe('occupied stocks (note 4)', () => {
     expect(occ.viewBox).toEqual(empty.viewBox);
     expect(occ.anchor).toEqual(empty.anchor);
     expect(occ.ppu).toBe(empty.ppu);
+  });
+});
+
+// TF1-fix-3 (user C2 notes): the merchant's idle routine and after-dialog clips, and the item he
+// holds while carrying or moving things on the shelf.
+describe('merchant routine clips (TF1-fix-3)', () => {
+  const NEW = ['glanceShoulder', 'glanceShoulderFlip', 'nod', 'callOut', 'shelfCheck', 'carry'];
+
+  it('every frame of every new clip in every view draws existing manifest frames', () => {
+    for (const rig of ['merchant', 'citizen'] as const)
+      for (const name of rig === 'merchant' ? NEW : NEW.slice(0, 2))
+        for (const view of VIEW_IDS) {
+          const clip = clipOf(rig, name, view);
+          for (const t of times(clip, 12)) {
+            const { drawn } = sampleFrame(RIGS[rig], view, clip, t);
+            for (const [part, f] of Object.entries(drawn.from))
+              if (drawn.rp.parts[part]!.src)
+                expect(
+                  MANIFEST.frames[`${rig}/${f.view}/${f.pose}/${part}`],
+                  `${rig} ${name}@${view} ${part} t=${t}`,
+                ).toBeDefined();
+          }
+        }
+  });
+
+  it('callOut: the shouting face with an arm waving above the shoulder, front and side', () => {
+    const clip = clipOf('merchant', 'callOut', 'front');
+    expect(clip.groups).toContain('shout');
+    for (const t of times(clip, 8)) {
+      const { drawn, mats } = frame('merchant', 'callOut', 'front', t);
+      expect(drawn.pose).toBe('point');
+      expect(drawn.from['arm-l']!.pose).toBe('base');
+      expect(at(mats, 'arm-l', [12, 42])[1]).toBeLessThan(30);
+    }
+    // Side: the open-mouthed point head on the base body, the near arm up, in front of the head.
+    for (const t of times(clipOf('merchant', 'callOut', 'side'), 8)) {
+      const { drawn, mats } = frame('merchant', 'callOut', 'side', t);
+      expect(drawn.pose).toBe('base');
+      expect(drawn.from.head!.pose).toBe('point');
+      expect(at(mats, 'arm-r', [20, 42.5])[1]).toBeLessThan(30);
+      expect(idx(drawn, 'arm-r')).toBeGreaterThan(subtreeLast(drawn, 'head'));
+    }
+  });
+
+  it('nod dips the head and comes back', () => {
+    for (const view of VIEW_IDS) {
+      const clip = clipOf('merchant', 'nod', view);
+      expect(clip.loop).toBe(false);
+      const head = (t: number) => frame('merchant', 'nod', view, t).mats.get('head')!;
+      const dip = head(160);
+      const rest = head(clip.durationMs);
+      expect(Math.abs(dip[5] - rest[5]) + Math.abs(dip[1] - rest[1])).toBeGreaterThan(0.1);
+      rest.forEach((v, i) => expect(v).toBeCloseTo([1, 0, 0, 1, 0, 0][i]!, 9));
+    }
+  });
+
+  it('shelfCheck (back): reach up, move the item along the shelf, set it down; held only while lifted', () => {
+    const clip = clipOf('merchant', 'shelfCheck', 'back');
+    expect(clip.loop).toBe(true);
+    const hand = (t: number) =>
+      at(frame('merchant', 'shelfCheck', 'back', t).mats, 'arm-r', [30.8, 41.2]);
+    expect(hand(800)[1]).toBeLessThan(24); // up at the shelf
+    expect(hand(2000)[0]).toBeGreaterThan(hand(800)[0] + 3); // moved sideways
+    expect(hand(3000)[1]).toBeGreaterThan(38); // arm down again
+    expect(holdsAt(clip, 1200)).toBe(true);
+    expect(holdsAt(clip, 200)).toBe(false);
+    expect(holdsAt(clip, 3000)).toBe(false);
+    expect(holdsAt(clip, 1200 + clip.durationMs)).toBe(true);
+  });
+
+  it('carry holds its item for the whole clip, at a hand point in every view', () => {
+    for (const view of VIEW_IDS) {
+      const clip = clipOf('merchant', 'carry', view);
+      for (const t of times(clip, 6)) expect(holdsAt(clip, t)).toBe(true);
+      expect(RIGS.merchant.views[view].poses.base!.attach.hand).toBeDefined();
+    }
   });
 });

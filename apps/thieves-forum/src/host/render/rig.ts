@@ -3,7 +3,8 @@
 // each part's slot layers from the outfit, and crossfade clips. A clip's `pose` swaps in a delivered
 // pose drawing when the view has one; `<clip>@<view>` variants win over `<clip>`. A clip's stages
 // can draw the body or single parts from another view (staged glances) and move parts in the draw
-// order (TF1-fix-1, `drawn.ts`). Adapted from Fort Frenzy (`src/host/render/rig.ts`): copied from
+// order (TF1-fix-1, `drawn.ts`). A held item icon rides the `hand` attach point during the clip's
+// `hold` windows (TF1-fix-3: carry and the shelf check). Adapted from Fort Frenzy (`src/host/render/rig.ts`): copied from
 // Fort Frenzy, extraction candidate, BUILD_PLAN §8.
 import type * as Phaser from 'phaser';
 import type { Outfit, Vec2 } from '../../content/types';
@@ -17,9 +18,10 @@ import {
   type ArtLibrary,
   type ArtPiece,
 } from './atlas';
-import { blendSamples, sampleClip, type ClipSample } from './clip';
+import { blendSamples, holdsAt, sampleClip, type ClipSample } from './clip';
 import { drawnPose, type DrawnPose } from './drawn';
 import { attachPoint, composePose, decompose, viewForFacing, type Mat } from './rigMath';
+import { itemFrame } from './stall';
 import { DEFAULT_HAIR, DEFAULT_SKIN, HAIR_TONES, SKIN_TONES, outfitTints } from './tones';
 import {
   rigFrameName,
@@ -36,6 +38,8 @@ import {
 } from './types';
 
 const DEFAULT_FADE_MS = 120;
+/** A held item's size in rig units (the 32-unit icon; about a hand and a half across). */
+export const HELD_ITEM_UNITS = 11;
 
 /** The art's own defaults (ART_NOTES) until an outfit or look is set. */
 export const DEFAULT_TINTS: Readonly<Tints> = {
@@ -75,6 +79,8 @@ export class RigSprite implements RigInstance {
   private _view: ViewId;
   private _mirror: boolean;
   private readonly unitPx: number;
+  private held: ArtPiece | null = null;
+  private heldBehind = false;
 
   constructor(
     private readonly lib: ArtLibrary,
@@ -196,6 +202,17 @@ export class RigSprite implements RigInstance {
     return true;
   }
 
+  holdItem(itemId: string | null) {
+    if (this.held) destroyPiece(this.held);
+    this.held = null;
+    if (itemId) {
+      this.held = this.lib.piece(itemFrame(this.lib, itemId));
+      addPiece(this.held, this.root);
+      this.heldBehind = false;
+    }
+    this.update(0);
+  }
+
   setAlpha(alpha: number) {
     this.root.setAlpha(alpha);
   }
@@ -250,9 +267,39 @@ export class RigSprite implements RigInstance {
       const alpha = sample.get(n.name)?.alpha ?? 1;
       for (const l of n.piece.layers) l.img.setAlpha(alpha);
     }
+    this.placeHeld();
+  }
+
+  /**
+   * The held item at the hand, on top of the body; in the back view with the hand below the neck
+   * (carrying in front of him, away from the camera) it goes behind the body.
+   */
+  private placeHeld() {
+    const p = this.held;
+    if (!p) return;
+    const on = holdsAt(this.cur?.clip, this.cur?.t ?? 0);
+    setPieceVisible(p, on);
+    if (!on) return;
+    const hand = attachPoint(this.drawn.rp, this.mats, 'hand');
+    if (!hand) return setPieceVisible(p, false);
+    const neck = this.drawn.rp.parts.head?.pivot[1] ?? 0;
+    const behind = this.drawn.body === 'back' && hand[1] > neck;
+    if (behind !== this.heldBehind) this.stackHeld(behind);
+    const [fx, fy] = this.def.foot;
+    const k = this.unitPx;
+    placePiece(p, (hand[0] - fx) * k, (hand[1] - fy) * k, (HELD_ITEM_UNITS / 32) * k);
+  }
+
+  private stackHeld(behind: boolean) {
+    this.heldBehind = behind;
+    for (const l of this.held?.layers ?? [])
+      if (behind) this.root.sendToBack(l.img);
+      else this.root.bringToTop(l.img);
   }
 
   destroy() {
+    if (this.held) destroyPiece(this.held);
+    this.held = null;
     this.root.destroy();
     this.nodes = [];
   }
@@ -282,6 +329,8 @@ export class RigSprite implements RigInstance {
       if (piece) addPiece(piece, this.root);
       this.nodes.push({ name, pivot: part.pivot, piece, groups: groupsOf.get(name) ?? [] });
     }
+    // Rebuilt parts were added on top: restack the held item.
+    if (this.held) this.stackHeld(this.heldBehind);
     this.applyTints();
   }
 

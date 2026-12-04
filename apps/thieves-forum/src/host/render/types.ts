@@ -132,6 +132,11 @@ export interface Clip {
    * last with `'top'` (a raised near arm in front of the head).
    */
   reorder?: Record<string, string>;
+  /**
+   * When an item held with `RigSprite.holdItem` shows (TF1-fix-3): clip-time windows, ms. Absent:
+   * the held item shows for the whole clip (carry); `shelfCheck` shows it only while lifted.
+   */
+  hold?: { from: number; to: number }[];
 }
 
 /** A view relative to the facing view: `'turn'` = side from front/back, front from side. */
@@ -188,6 +193,24 @@ export interface GlancePlan {
   headSide: 'left' | 'right' | null;
   windup: GlanceStep;
   look: GlanceStep;
+  /** Where the wind-up aims (TF1-fix-3): head, lifted arm and the swoosh arc point at the target. */
+  aim?: GlanceAim;
+}
+
+/**
+ * The wind-up's aim at the target (TF1-fix-3, user C2 note; SPEC §6.6, §6.8): the head snaps over
+ * the shoulder on the target's side, the arm on that side lifts, and the `glanceSwoosh` arc runs
+ * from the head toward the target (`EffectOptions.angle`).
+ */
+export interface GlanceAim {
+  /** Target − glancer, world tiles. */
+  dir: Vec2;
+  /** The target's direction on screen, radians (0 = screen right, y down; ground factor applied). */
+  angle: number;
+  /** The view the wind-up head is drawn in: a side head (front/back body, or looking back on a side body) or a front head. */
+  head: ViewId;
+  /** The rig part that lifts slightly (the arm on the target's side; the near arm on a side body). */
+  arm: string;
 }
 
 // ---- sprites.json (frames that aren't rig parts) --------------------------------------------------
@@ -333,6 +356,11 @@ export interface RigInstance {
   setVisible(visible: boolean): void;
   /** Named attach point (`hand`, `head-top`, `feet`) in screen px, or null. */
   attach(name: string): Vec2 | null;
+  /**
+   * An item icon held at the `hand` attach point (TF1-fix-3: carry from the shelf to the counter,
+   * the shelf check); null drops it. Shows during the playing clip's `hold` windows.
+   */
+  holdItem?(itemId: string | null): void;
   update(dtMs: number): void;
   destroy(): void;
 }
@@ -400,6 +428,11 @@ export interface EffectOptions {
   /** `player-ring` color (`--player`), 0xRRGGBB. */
   tint?: number;
   mirror?: boolean;
+  /**
+   * Screen direction, radians (0 = right, y down; TF1-fix-3): `glanceSwoosh` draws its arc from
+   * `at` (the head) toward it. Without it the swoosh is the plain one-piece pop.
+   */
+  angle?: number;
 }
 
 export interface EffectSpawner {
