@@ -8,6 +8,7 @@ import type { Rng } from '@pcg/game-kit';
 import type { StallId, Vec2 } from '../../../content/types';
 import { spatialOf } from '../derived';
 import { angleDiff, dist } from '../geometry';
+import { callOutPull } from '../merchants/callOut';
 import { easeVelocity } from '../movement';
 import {
   clearPath,
@@ -196,6 +197,18 @@ function detours(ctx: StepContext, c: Character, rng: Rng): void {
   const layout = ctx.content.layout;
   for (const st of ctx.world.stalls) {
     if (!st.open || st.id === nav.stall || nav.passed.includes(st.id)) continue;
+    // A merchant calling out may turn it toward his stall from further off, more so the more
+    // distractible it is (TF8-fix-1, SPEC §6.6). Its own stream, so the mind's rolls don't shift.
+    const pull = callOutPull(ctx.world, ctx.content, st.id, c.x, c.y);
+    if (
+      pull > 0 &&
+      ctx.content.shops[st.shop].sells &&
+      ctx.rng(`callOut:${c.id}`).next() < pull * c.npc.personality.distractibility
+    ) {
+      nav.passed.push(st.id);
+      beginApproach(ctx, c, st.id, true, rng);
+      return;
+    }
     const cu = layout.stalls[st.id]!.customer;
     const cx = Math.max(cu.x0, Math.min(cu.x1, c.x));
     if (dist(c.x, c.y, cx, cu.y) > T.detourRadius) continue;

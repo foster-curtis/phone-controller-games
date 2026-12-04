@@ -67,7 +67,11 @@ export type PoseId =
   | 'patrol'
   | 'jog'
   | 'catch'
-  | 'march';
+  | 'march'
+  // merchant (TF8-fix-1): the nod that ends serving, calling out (shout + wave), the back-shelf check
+  | 'nod'
+  | 'callOut'
+  | 'shelfCheck';
 
 /** What a citizen is doing (SPEC §6.7–§6.14, §6.18). */
 export type Activity =
@@ -169,6 +173,12 @@ export interface Character extends Body {
   immuneUntil: Tick;
   /** Coin toss ready at this tick (SPEC §6.9). */
   tossReadyAt: Tick;
+  /**
+   * The stall a phone-driven character is browsing by standing in front of its counter (TF8-fix-1
+   * contract+, SPEC §6.6 auto-browse): kept while walking along the counter, so the stall view stays
+   * open. Set and cleared by the merchants step; absent/null = not browsing. Never in a view.
+   */
+  browseAt?: StallId | null;
 }
 
 // ---- merchants, guards, stalls -----------------------------------------------------------------
@@ -244,6 +254,11 @@ export interface Stall {
   open: boolean;
   merchant: EntityId | null;
   slots: StallSlot[];
+  /**
+   * Back stock (TF8-fix-1 contract+, SPEC §6.5): how many more of each item wait on the back shelf
+   * for the merchant to refill empty slots with, in item order. Set when the stall is stocked.
+   */
+  reserve?: { item: ItemId; count: number }[];
 }
 
 // ---- holds, coins, stocks ----------------------------------------------------------------------

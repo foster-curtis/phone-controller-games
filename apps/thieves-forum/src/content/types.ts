@@ -73,16 +73,6 @@ export interface ItemDef {
   icon: string;
 }
 
-/** How a stocked item comes back after it leaves the stall (SPEC §6.5). */
-export interface RestockRule {
-  /** ms until a taken common item reappears; 0 = at once. */
-  commonMs: number;
-  /** ms until a taken uncommon item reappears. */
-  uncommonMs: number;
-  /** Rare items never restock within a round (null). */
-  rareMs: null;
-}
-
 export interface ShopDef {
   id: ShopId;
   /** Display name (stall view header, e.g. "Spices"). */
@@ -94,7 +84,6 @@ export interface ShopDef {
   slots: { counter: number; shelf: number };
   /** Rare items stocked per round (SPEC §7 "Rare stock"). */
   raresPerRound: number;
-  restock: RestockRule;
 }
 
 // ---- outfits (SPEC §6.11) -----------------------------------------------------------------------
@@ -252,6 +241,32 @@ export interface Balance {
     /** Chance he leaves it on the counter when distracted. */
     leaveOutChance: number;
     walkSpeed: number;
+    /** TF8-fix-1: the short nod that ends serving a customer ("just browsing" included), ms. */
+    nodMs: number;
+    /**
+     * TF8-fix-1 idle cycle (SPEC §6.6): with no customer to serve he picks an activity by weight
+     * (refilling an empty slot comes first), each lasting a random time in its range, ms.
+     */
+    idle: {
+      weights: { wait: number; callOut: number; shelfCheck: number };
+      waitMs: Range;
+      callOutMs: Range;
+      shelfCheckMs: Range;
+      /** Taking an item off the back shelf to refill a slot (the `fetch` pose), ms. */
+      fetchMs: number;
+    };
+    /**
+     * TF8-fix-1 calling out (SPEC §6.6): NPCs within `radius` tiles of his counter turn to visit the
+     * stall at `pullPerS` × their distractibility (chance per second) while he calls, even if it isn't
+     * on their list.
+     */
+    callOut: { radius: number; pullPerS: number };
+    /**
+     * TF8-fix-1 auto-browse zone (SPEC §6.6, §6.17), tiles: in front of the counter, its length plus
+     * `margin` each side, `depth` deep from the counter's front edge. Browsing ends `sideExit` beyond
+     * either counter end, or `downExit` further from the counter than the zone's front edge.
+     */
+    browse: { margin: number; depth: number; sideExit: number; downExit: number };
   };
   /** SPEC §6.8 NPC victims. */
   npcGlance: {
@@ -262,7 +277,15 @@ export interface Balance {
     lookMs: number;
   };
   /** SPEC §6.5 stock (per-shop slot counts live in shops.ts). */
-  stock: { raresPerStall: number; uncommonRestockMs: number; commonRestockMs: number };
+  stock: {
+    raresPerStall: number;
+    /**
+     * TF8-fix-1: how many of each item a stall has for the round, by rarity (SPEC §6.5): the rows
+     * start full and the rest waits on the back shelf for the merchant to refill from. Rares never
+     * refill (about one per stall per round).
+     */
+    perItem: Record<Rarity, number>;
+  };
   /** SPEC §6.10 gaits, tiles/s. */
   movement: {
     shuffle: number;

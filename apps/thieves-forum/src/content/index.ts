@@ -10,6 +10,7 @@ export { balance } from './balance';
 export { grabMs, isItemId, item, ITEMS, itemsOf, placementRule } from './items';
 export { LAYOUT } from './layout';
 export { ALWAYS_OPEN, CHEAP_ONE_OF, SHOPS } from './shops';
+export { MERCHANT_LINES } from './merchantLines';
 export * from './types';
 
 export const CONTENT: Content = { balance, items: ITEMS, shops: SHOPS, layout: LAYOUT };

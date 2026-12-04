@@ -1,12 +1,12 @@
 // Stall stock and the private stall view (SPEC §6.5, §6.7): placement and fallback, ~1 rare per stall,
-// restock by rarity, put back, and the tile states (taken, too heavy, out of reach).
+// finite stock with back stock (TF8-fix-1, no timed restock), put back, and the tile states (taken, too heavy, out of reach).
 import { rngStream } from '@pcg/game-kit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CONTENT, grabMs, item } from '../../../../content';
 import type { Content, ItemDef, ShopId } from '../../../../content/types';
 import { SHOP_IDS } from '../../../../content/types';
 import { BAKERY, noGlances, rig, withLedger } from '../../merchants/__tests__/fixtures';
-import { restock, stalls, stockShop, THEFT_HOOKS } from '../index';
+import { refillFor, restock, stalls, stockReserve, stockShop, THEFT_HOOKS } from '../index';
 
 afterEach(() => {
   THEFT_HOOKS.ledger = null;
@@ -74,40 +74,73 @@ describe('stock (SPEC §6.5)', () => {
   });
 });
 
-describe('restock and put back (SPEC §6.5, §6.13)', () => {
-  it('common restocks soon, uncommon slowly, rare never; put back restores at once', () => {
+describe('finite stock and put back (SPEC §6.5, §6.13; TF8-fix-1)', () => {
+  it('the counter and the back shelf are completely full at round start', () => {
+    const r = rig(0);
+    for (const s of r.sim.world.stalls) {
+      if (!CONTENT.shops[s.shop].sells) continue;
+      expect(s.slots.length).toBe(8);
+      for (const sl of s.slots) expect(sl.item, `${s.shop} slot ${sl.slot}`).not.toBeNull();
+    }
+  });
+
+  it('back stock is perItem by rarity less what the rows show; rares keep none back', () => {
+    const per = CONTENT.balance.stock.perItem;
+    for (const shop of SHOP_IDS) {
+      const slots = stockShop(rngStream(3, 'stock'), shop, CONTENT);
+      const reserve = stockReserve(slots, shop, CONTENT);
+      for (const def of CONTENT.items.filter((i) => i.shop === shop)) {
+        const shown = slots.filter((s) => s.item === def.id).length;
+        const left = reserve.find((x) => x.item === def.id)?.count ?? 0;
+        if (def.rarity === 'rare') expect(left).toBe(0);
+        else expect(left).toBe(Math.max(0, per[def.rarity] - shown));
+      }
+    }
+  });
+
+  it('a taken item leaves its slot empty (no timed restock); put back restores at once', () => {
     const r = rig(0);
     const ctx = r.sim.context();
-    const b = CONTENT.balance.stock;
     const bakery = r.stall(BAKERY);
     const common = bakery.slots.find((s) => s.row === 'counter')!;
-    const uncommon = bakery.slots.find((s) => s.row === 'shelf')!;
-    const t0 = r.sim.world.tick;
+    const was = common.item;
     stalls.take(ctx, BAKERY, common.slot);
-    stalls.take(ctx, BAKERY, uncommon.slot);
     expect(common.item).toBeNull();
-    expect(common.restockAt).toBe(t0 + ctx.ticks(b.commonRestockMs));
-    expect(uncommon.restockAt).toBe(t0 + ctx.ticks(b.uncommonRestockMs));
-    const jewelry = r.stall(9);
-    const rare = jewelry.slots.find((s) => rarityOf(s.item) === 'rare')!;
+    expect(common.restockAt).toBeNull();
+    expect(common.stocked).toBe(was);
+    r.sim.world.tick += ctx.ticks(120_000);
+    restock(ctx);
+    expect(common.item).toBeNull();
+
+    const rare = r.stall(9).slots.find((s) => rarityOf(s.item) === 'rare')!;
     stalls.take(ctx, 9, rare.slot);
-    expect(rare.restockAt).toBeNull();
-
-    r.sim.world.tick = t0 + ctx.ticks(b.commonRestockMs);
-    r.sim.world.events.length = 0;
-    restock(ctx);
-    expect(common.item).toBe(common.stocked);
-    expect(uncommon.item).toBeNull();
-    expect(r.sim.world.events).toEqual([{ ch: 'tv', e: 'stallChanged', stall: BAKERY }]);
-    r.sim.world.tick = t0 + ctx.ticks(b.uncommonRestockMs);
-    restock(ctx);
-    expect(uncommon.item).toBe(uncommon.stocked);
-    expect(rare.item).toBeNull();
-
     r.sim.world.events.length = 0;
     stalls.putBack(ctx, 9, rare.slot);
     expect(rare.item).toBe(rare.stocked);
     expect(r.sim.world.events).toEqual([{ ch: 'tv', e: 'stallChanged', stall: 9 }]);
+  });
+
+  it('refills with the slot’s own item while any is left, else one for that row, never a rare', () => {
+    const r = rig(0);
+    const ctx = r.sim.context();
+    const bakery = r.stall(BAKERY);
+    const sl = bakery.slots.find((s) => s.row === 'counter')!;
+    const own = sl.item!;
+    stalls.take(ctx, BAKERY, sl.slot);
+    expect(refillFor(bakery, sl, CONTENT)).toBe(own);
+    for (const x of bakery.reserve!) if (x.item === own) x.count = 0;
+    const other = refillFor(bakery, sl, CONTENT);
+    expect(other).not.toBeNull();
+    expect(other).not.toBe(own);
+    expect(item(other!).placement === 'counter' || rarityOf(other) === 'common').toBe(true);
+    for (const x of bakery.reserve!) x.count = 0;
+    expect(refillFor(bakery, sl, CONTENT)).toBeNull();
+
+    const jewelry = r.stall(9);
+    const rare = jewelry.slots.find((s) => rarityOf(s.item) === 'rare')!;
+    stalls.take(ctx, 9, rare.slot);
+    const fill = refillFor(jewelry, rare, CONTENT);
+    expect(fill === null || rarityOf(fill) !== 'rare').toBe(true);
   });
 });
 

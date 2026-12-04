@@ -134,7 +134,9 @@ Single fixed camera showing the whole market (no scrolling), Fort Frenzy's obliq
 
 ### 6.5 Shops and items
 
-Values roughly track real-world worth. **Rarity:** common = always restocks; uncommon = limited stock (restocks slowly); rare = about one per stall per round, no restock once taken.
+Values roughly track real-world worth. **Rarity:** rare = about one per stall per round, never replaced once taken; common and uncommon items come in limited numbers per stall (§7 "Stock per item").
+
+**Stock (§11 #37):** each stall has a limited count of each item. At round start the front counter and the back shelf are completely full; the rest waits as back stock. A counter (or shelf) spot emptied by a grab or a purchase stays empty until the merchant, the next time he isn't busy, walks to the back shelf, takes the same item (or another that belongs in that row) and carries it to the empty spot (§6.6). When the back stock runs out, spots stay empty. Nothing restocks by itself on a timer.
 
 **Placement rule:** common items on the front counter; uncommon and rare items always on the back shelf. Stall-by-stall fallback: no counter or back shelf is ever empty. If a stall has no common items, its cheapest items go on the counter; if it has only common items, its most expensive go on the back shelf.
 
@@ -185,13 +187,15 @@ Values roughly track real-world worth. **Rarity:** common = always restocks; unc
 
 - Each stall has a **long front counter** (cheaper items spread along it) and a **back shelf** (a cabinet behind the merchant) with the expensive items. One merchant per open stall (the pawnbroker included).
 - **Merchant attention is shown by position:** the merchant walks along the counter to stand in front of whoever he's helping (NPC or player).
-- **Glance with a wind-up:** every so often the merchant's head starts to turn (half-turn with white swoosh lines = the warning beat), then he looks over his shoulder. The beat is the thief's fair warning to let go. Glance interval varies per merchant and rises with **suspicion** (below).
-- **Browsing:** a player who walks up to a stall and presses **BROWSE** opens the private stall view (§6.17). On the TV, browsing and stealing look identical.
-- **Merchant dialog:** when the merchant comes over to a browsing player, the phone shows the dialog:
-  - **Just browsing:** he steps away to help someone else, but his **suspicion** of that player rises: he glances back at them more often for a while (decays over time).
+- **Glance with a wind-up (§11 #37):** whatever he is doing, a suspicious merchant gives a quick glance over his shoulder **toward one specific character at his counter**: his head starts to turn toward them (half-turn with white swoosh lines = the warning beat, 700 ms), then he looks (900 ms). The beat is the thief's fair warning to let go; a release during it is safe, and a look landing on a grab at his stall is a catch (below). He glances **only when someone is at his counter that he isn't facing**: busy facing away or sideways (serving another customer along the counter, at the back shelf, refilling, calling out). With nobody at his counter he never glances. **If any player is at his counter, the target is a player** (the one holding a grab at his stall, else the nearest) and NPCs are never targeted; only with no player at his counter does he glance at NPC customers, at the same rate. Never at empty space. Glance interval varies per merchant and rises with **suspicion** (below).
+- **Browsing (§11 #37):** walking up to a stall **opens its private stall view automatically** (§6.17; no BROWSE button) and makes you an interested customer in the merchant's serving queue. The browse zone is in front of the counter along its length plus a small margin; you can walk along the counter without the view closing. It closes about one character width past either end of the counter, or a short step further from the counter than the zone's front edge (walking "down", away). On the TV, browsing and stealing look identical.
+- **Merchant dialog:** when the merchant comes over to a browsing player, the phone shows the dialog (there is no Leave: walking away ends it):
+  - **Just browsing:** he answers on that player's phone only with a friendly line picked at random from a bank of about ten ("Sounds good, holler if you need anything!"), gives a short nod, and walks away to the next customer, or goes idle. His **suspicion** of that player rises: he glances back at them more often for a while (decays over time).
   - **Buy…:** list of all items with prices; buying is instant.
   - **Ask about…:** pick a back-shelf item; he **turns around to fetch it**, putting his back to the counter. A built-in distraction for swiping from the counter.
-  - **Leave** (far right): closes the dialog.
+  - (No **Leave** option since §11 #37: the player just walks away.)
+- **Serving and the nod:** he walks along the counter to the customer he's helping (attention by position) and ends each service, NPC or player, with a short nod before moving on.
+- **Idle cycle (§11 #37):** with no customers, or only "just browsing" players and NPCs he has already helped, he cycles at random between: (1) **standing and waiting**; (2) **calling out** to the crowd (shout and wave, no text on the TV), which raises the chance that nearby NPCs turn and visit the stall even if its items aren't on their list; (3) **checking the back shelf** (turns, walks to it, stays a few seconds, moves one item to another place on the shelf); (4) **refilling** an empty spot from back stock (§6.5), which comes first whenever a spot is empty and stock is left. Any new customer interrupts these.
 - **Bringing items forward:** sometimes a merchant takes a back-shelf item to the counter to show a customer (NPC or player, including via Ask about…). If a distraction happens or another customer arrives, he **may leave it on the counter** while he deals with it; it can then be grabbed from the counter row at its normal grab time. He returns it to the shelf when he comes back, if it's still there.
 - **Merchant catches:** if the merchant's glance lands while a player is mid-grab at his stall, he **shouts and points, and calls the guard** (an alert, §6.12). The item goes straight back on the counter. **The thief loses no money unless a guard catches them.**
 - **Merchants only catch stall theft at their own stall.** They don't react to pickpocketing in the lane.
@@ -200,7 +204,7 @@ Values roughly track real-world worth. **Rarity:** common = always restocks; unc
 
 - **Hold GRAB on an item tile** in the stall view. The item comes free after its grab time; release early and nothing happens.
 - **Caught:** if the merchant completes a glance toward the thief before release, it's a merchant catch (§6.6).
-- **Back shelf:** reachable **only while the merchant is out from behind his counter** (e.g. walking to a tossed coin, called away by an NPC, or answering a guard call). While he's away, the back-shelf row on the phone becomes grabbable, with **+500 ms reach penalty** on top of the item's grab time. When he steps back behind the counter, any back-shelf hold in progress is **cancelled** (not caught), and the row dims again. If he's back and looking while you're mid-reach, it's a merchant catch as usual.
+- **Back shelf:** reachable **only while the merchant is out from behind his counter** (e.g. walking to a tossed coin, called away by an NPC, or answering a guard call); never while he is at the back shelf himself (checking it or fetching a refill, §6.6). While he's away, the back-shelf row on the phone becomes grabbable, with **+500 ms reach penalty** on top of the item's grab time. When he steps back behind the counter, any back-shelf hold in progress is **cancelled** (not caught), and the row dims again. If he's back and looking while you're mid-reach, it's a merchant catch as usual.
 - **No TV effect for a successful grab.** The item simply disappears from the counter; feedback is phone-only (bar fills, item pops into the bag, "+value" toast).
 - **Only one player can hold a given item at a time;** a second player's tile shows it as taken.
 
@@ -446,7 +450,7 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Merchant base glance interval | 4–8 s (random) | Per merchant |
 | NPC pickpocket glance chance | ~25% per attempt | Higher if recently robbed |
 | Rare stock | ~1 per stall per round | No restock |
-| Uncommon restock | slow (e.g. 60 s) | |
+| Stock per item | common 6, uncommon 3, rare 1 | Rows start full; the merchant refills from the rest (§6.5; was timed restock, §11 #37) |
 
 The fee-setting rule (decided): once playtests show how many coins a thief earns per minute, set the **tip fee ≈ 15–20 s of earnings**, the **wrong-grab penalty a bit higher**, and the **pickpocket amount in the same range**.
 
@@ -524,6 +528,7 @@ Design decisions made in the project before this spec (full history: `claude/mar
 34. 2026-12-04 (user at C2): **the march to the stocks is 50% faster**: guard and thief walk at the escort speed, 2.4 tiles/s (was the 1.6 tiles/s patrol walk), so a catch across the map doesn't keep the thief out of play for long before the 20 s even start (§6.13, §7). Value in `balance.ts` (`guards.escortSpeed`).
 35. 2026-12-04 (user at C2): **the podium shows each placed player's character in their last-round outfit standing on their block** (small ones in the 4th+ row), appearing as the block is revealed; ties share the block (§6.15).
 36. 2026-12-04 (user at C2): **each phone's final screen shows a private "Your match" stats panel** (thefts succeeded/failed, pickpockets and their average value, times caught, close calls, Catch!es made, tip-offs paid, biggest haul item), for the whole match, on that player's phone only after the match; never on the TV or mid-round (§6.15, §6.17). Built in TF16 from sim events.
+37. 2026-12-04 (user at C2): **merchant behavior rework** (§6.5–§6.7, §7). (a) **Targeted glance:** a merchant glances only at one specific character at his counter that he isn't facing (busy serving someone else along the counter, at the back shelf, refilling, calling out); nobody at his counter → no glance, never at empty space; the wind-up beat is 700 ms (was 600), the look 900 ms. (b) **Players first:** if any player is at his counter the target is a player (the one grabbing at his stall, else the nearest) and NPCs are never targeted; only with no player there does he glance at NPC customers. (c) **"Just browsing"** gets a friendly reply on that player's phone only (one of ~10 lines, at random), a nod, and he walks off to the next customer or goes idle; suspicion still rises. The dialog has **no Leave** (walking away ends it). (d) **Idle cycle:** wait, call out (shout + wave, pulls nearby NPCs to the stall), check the back shelf (moves an item), refill empty spots; any new customer interrupts. (e) **Finite stock:** rows full at round start, the merchant refills emptied spots from back stock when he's free, empty once it runs out; no timed restock. (f) **Auto-browse:** walking up to a stall opens its view and makes you a customer, no BROWSE button; it stays open along the counter and closes a character width past either end or a short step "down" away from it.
 
 ---
 
@@ -763,6 +768,22 @@ interface RoundStart {
   stall theft through `THEFT_HOOKS.ledger` (`sim/stalls/hooks.ts`, set by the host wiring); a Buy… from
   the dialog ends service through `endService` (TF13). TF8 tuning the §7 sheet doesn't give is in
   `sim/merchants/tuning.ts`.
+- **Merchant rework (TF8-fix-1, additive; §11 #37):** `MerchantTask` gains `nod`, `wait`, `callOut`,
+  `shelfCheck` (from/to shelf slot) and `refill` (phase `fetch` → `carry`, slot, item). The scene maps
+  `Merchant.pose` to clips: `PoseId` gains `nod`, `callOut`, `shelfCheck` (with the existing
+  `glanceWindup`/`glanceLook` → `merchant.glanceShoulder`, `fetch`, `carry`). The glance target is
+  sim-internal (`Merchant.glance.at`); the scene gets only a ground position: optional `toward` on the
+  `glanceWindup`/`glanceLook` tv events and `glanceToward(world, merchant)`. New tv event
+  `merchantCallOut {by}` (merchant id only); new phone event `merchantReply {stall, line}` (the
+  "just browsing" reply, lines in `content/merchantLines.ts`), with no tv event. Stock:
+  `Stall.reserve?` (back stock per item, `stockReserve`, counts in `balance.stock.perItem`), refilled by
+  the merchant (`refillFor`, `takeReserve`, `fillSlot`); `restock` is a kept no-op. Auto-browse:
+  `Character.browseAt?` (the stall a phone-driven character browses by standing in its zone; zone sizes
+  in `balance.merchants.browse`, rules in `sim/merchants/browse.ts`), `browsingStall(world, char)`, and
+  the existing `stallView {stall | null}` phone events open and close the sheet; the `browse` command is a
+  no-op. Calling out pulls NPCs through `callOutPull` (`sim/merchants/callOut.ts`), asked by the NPC
+  brain's detour check. Idle-cycle weights and durations, the nod and the pull are in
+  `balance.merchants`.
 - **Disguise invariants** (tests, TF7, TF12, TF21): `WorldView` and every `tv` event are identical in
   shape for a player-controlled character and an NPC; `SfxCue` has no grab or pickpocket cue; player
   characters walk with NPC gait speeds below jog; outfits for players and NPCs come from one `assignOutfit`
@@ -780,8 +801,8 @@ interface RoundStart {
     rarity, placement, icon path). `grabMs(item)` computes §6.5's rule from `balance.grab`; there is no
     stored grab time. A test checks every item against `items.json` and the §6.5 table.
   - `shops.ts`: the 10 shops (pawnbroker buys only), canopy color by brand token name (`theme.canopy.*`),
-    stock rules (counter and shelf slots, §6.5 placement and fallback) and restock rules (common always,
-    uncommon slowly, rare never; times in `balance.stock`).
+    stock rules (counter and shelf slots, §6.5 placement and fallback); how many of each item a stall
+    has is `balance.stock.perItem` by rarity (rares never refill; no timed restock since §11 #37).
   - `layout.ts`: the one map (§6.3) as config, never constants in sim or render code: 10 stall slots in
     two rows (footprint, counter front, customer line, merchant counter and shelf lines, which lane it
     faces), two lanes, two alleys, two end passages, four lane entries (with a phone label such as "top

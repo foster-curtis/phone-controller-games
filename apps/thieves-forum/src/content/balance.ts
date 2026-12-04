@@ -109,11 +109,21 @@ export const balance = {
   merchants: {
     suspicion: { glanceMult: 2, decayMs: 20_000 }, // §7 "Just browsing" suspicion (§6.6)
     glanceIntervalMs: [4000, 8000], // §7 Merchant base glance interval
-    windupMs: 600, // build value: the half-turn warning beat (§6.6)
+    windupMs: 700, // build value: the half-turn warning beat (§6.6; 600 → 700 at TF8-fix-1, C2)
     lookMs: 900, // build value: the over-the-shoulder look
     bringForwardChance: 0.15, // build value (§6.6, §10.3)
     leaveOutChance: 0.5, // build value
     walkSpeed: 1.4, // build value
+    nodMs: 600, // build value: the nod that ends serving a customer (§6.6, TF8-fix-1)
+    idle: {
+      weights: { wait: 3, callOut: 2, shelfCheck: 2 }, // build value: idle cycle (§6.6, TF8-fix-1)
+      waitMs: [2000, 5000], // build value: standing, waiting for customers
+      callOutMs: [2000, 3500], // build value: shouting and waving
+      shelfCheckMs: [2500, 4500], // build value: "a few seconds" at the back shelf
+      fetchMs: 600, // build value: taking a refill off the back shelf
+    },
+    callOut: { radius: 5, pullPerS: 1 }, // build value: × NPC distractibility (0.05–0.35) per s (§6.6)
+    browse: { margin: 0.1, depth: 1.2, sideExit: 0.7, downExit: 1.0 }, // build value (§6.6, §6.17)
   },
   npcGlance: {
     chance: 0.25, // §7 NPC pickpocket glance chance (§6.8)
@@ -124,8 +134,7 @@ export const balance = {
   },
   stock: {
     raresPerStall: 1, // §7 Rare stock ~1 per stall per round, no restock (§6.5)
-    uncommonRestockMs: 60_000, // §7 Uncommon restock "slow (e.g. 60 s)"
-    commonRestockMs: 8000, // build value: "common = always restocks"
+    perItem: { common: 6, uncommon: 3, rare: 1 }, // §7 Stock per item (§6.5; TF8-fix-1, was timers)
   },
   movement: {
     shuffle: 0.6, // build value: slowest stick speed

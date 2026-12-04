@@ -207,7 +207,7 @@ const SEVEN: [string, () => unknown, unknown][] = [
   ['Merchant base glance interval', () => [...balance.merchants.glanceIntervalMs], [4000, 8000]],
   ['NPC pickpocket glance chance', () => balance.npcGlance.chance, 0.25],
   ['Rare stock', () => balance.stock.raresPerStall, 1],
-  ['Uncommon restock', () => balance.stock.uncommonRestockMs, 60_000],
+  ['Stock per item', () => ({ ...balance.stock.perItem }), { common: 6, uncommon: 3, rare: 1 }],
 ];
 
 describe('balance', () => {

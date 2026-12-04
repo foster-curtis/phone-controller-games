@@ -1,11 +1,12 @@
 // Stall stock and views (SPEC §6.5, §6.6, §6.7): the §6.5 placement rule and fallback, about one rare
-// per stall per round, restock by rarity (common soon, uncommon slowly, rare never), and the private
-// stall view a browsing player sees (taken, too heavy, out of reach). A grab or a purchase only shows on
-// the TV as `stallChanged`, which names a stall, not a player (SPEC §6.11, §12.3).
+// per stall per round, finite stock per item (the rows start full; the rest is back stock the merchant
+// refills empty slots from, TF8-fix-1: no timed restock), and the private stall view a browsing player
+// sees (taken, too heavy, out of reach). A grab or a purchase only shows on the TV as `stallChanged`,
+// which names a stall, not a player (SPEC §6.11, §12.3).
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the bodies are the owner's.
 import type { Rng } from '@pcg/game-kit';
 import { grabMs, placementRule } from '../../../content/items';
-import type { Content, ItemDef, ShopId, StallId } from '../../../content/types';
+import type { Content, ItemDef, ItemId, ShopId, StallId } from '../../../content/types';
 import type { StallView, StallViewItem, ViewItemState } from '../../../shared/viewer/types';
 import type { StepContext } from '../systems';
 import type { Character, EntityId, Stall, StallSlot, World } from '../types';
@@ -63,25 +64,70 @@ export function stockShop(rng: Rng, shop: ShopId, content: Content): StallSlot[]
   return out;
 }
 
-/** ms until a taken item comes back, or null for never (SPEC §6.5 rarity). */
-export function restockMs(def: ItemDef, content: Content): number | null {
-  const r = content.shops[def.shop].restock;
-  return def.rarity === 'common' ? r.commonMs : def.rarity === 'uncommon' ? r.uncommonMs : r.rareMs;
+/**
+ * The back stock of a freshly stocked stall (SPEC §6.5, TF8-fix-1): `balance.stock.perItem` of each of
+ * the shop's items by rarity, less what the rows already show (the rows start full even when that is
+ * more). Rares keep none back, so a taken rare never comes back (about one per stall per round).
+ */
+export function stockReserve(
+  slots: readonly StallSlot[],
+  shop: ShopId,
+  content: Content,
+): { item: ItemId; count: number }[] {
+  const out: { item: ItemId; count: number }[] = [];
+  for (const def of content.items) {
+    if (def.shop !== shop || def.rarity === 'rare') continue;
+    const shown = slots.filter((s) => s.item === def.id).length;
+    const count = Math.max(0, content.balance.stock.perItem[def.rarity] - shown);
+    if (count > 0) out.push({ item: def.id, count });
+  }
+  return out;
 }
 
-/** Brings back taken items whose restock time has come (SPEC §6.5); emits `stallChanged`. */
-export function restock(ctx: StepContext): void {
-  for (const s of ctx.world.stalls) {
-    let changed = false;
-    for (const sl of s.slots) {
-      if (sl.item !== null || sl.restockAt === null || ctx.world.tick < sl.restockAt) continue;
-      sl.item = sl.stocked ?? null;
-      sl.restockAt = null;
-      changed = true;
-    }
-    if (changed) ctx.emit({ ch: 'tv', e: 'stallChanged', stall: s.id });
-  }
+/**
+ * The back-stock item that would refill an empty slot now (SPEC §6.6), or null: the slot's own item
+ * while any is left, else the first item in stock that belongs in that row (§6.5 placement).
+ */
+export function refillFor(stall: Stall, sl: StallSlot, content: Content): ItemId | null {
+  if (sl.item !== null || sl.forward || sl.heldBy !== null) return null;
+  const left = (stall.reserve ?? []).filter((r) => r.count > 0);
+  if (left.length === 0) return null;
+  if (sl.stocked && left.some((r) => r.item === sl.stocked)) return sl.stocked;
+  const place = placementRule(content.items.filter((i) => i.shop === stall.shop));
+  return left.find((r) => place.get(r.item) === sl.row)?.item ?? null;
 }
+
+/** Takes one `item` out of the stall's back stock; false if none is left. */
+export function takeReserve(stall: Stall, item: ItemId): boolean {
+  const r = stall.reserve?.find((x) => x.item === item);
+  if (!r || r.count <= 0) return false;
+  r.count--;
+  return true;
+}
+
+/** Puts one `item` back into the stall's back stock (a refill he didn't finish). */
+export function returnReserve(stall: Stall, item: ItemId): void {
+  const r = stall.reserve?.find((x) => x.item === item);
+  if (r) r.count++;
+  else (stall.reserve ??= []).push({ item, count: 1 });
+}
+
+/** Puts `item` into an empty slot (the merchant's refill lands); emits `stallChanged`. */
+export function fillSlot(ctx: StepContext, stall: Stall, slot: number, item: ItemId): boolean {
+  const sl = stall.slots.find((x) => x.slot === slot);
+  if (!sl || sl.item !== null) return false;
+  sl.item = item;
+  sl.stocked = item;
+  sl.restockAt = null;
+  ctx.emit({ ch: 'tv', e: 'stallChanged', stall: stall.id });
+  return true;
+}
+
+/**
+ * Timed restock is gone since TF8-fix-1: the merchant refills from back stock (SPEC §6.5, §6.6). Kept
+ * as a no-op so the frozen export stays.
+ */
+export function restock(_ctx: StepContext): void {}
 
 // ---- the private stall view (SPEC §6.7, §6.17) -------------------------------------------------
 
@@ -165,16 +211,16 @@ export const stalls: StallsApi = {
   take(ctx, stall, slot) {
     const sl = findStall(ctx.world, stall)?.slots.find((x) => x.slot === slot);
     if (!sl || sl.item === null) return;
-    const def = itemDef(ctx.content, sl.item);
+    sl.stocked = sl.item;
     sl.item = null;
     sl.heldBy = null;
-    // An item the merchant left out goes back to being a shelf spot (it restocks there, SPEC §6.6).
+    // An item the merchant left out goes back to being a shelf spot (refilled there, SPEC §6.6).
     if (sl.forward) {
       sl.forward = false;
       sl.row = 'shelf';
     }
-    const ms = def ? restockMs(def, ctx.content) : null;
-    sl.restockAt = ms === null ? null : ctx.world.tick + ctx.ticks(ms);
+    // The slot stays empty until the merchant refills it from back stock (TF8-fix-1).
+    sl.restockAt = null;
     ctx.emit({ ch: 'tv', e: 'stallChanged', stall });
   },
 

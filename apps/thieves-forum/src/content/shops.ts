@@ -1,15 +1,10 @@
-// The 10 shops (SPEC §6.3, §6.5, §12.4): name, canopy color by brand token name, stock slots and
-// restock rules. The pawnbroker buys only (§6.4) and stocks nothing. Slot counts follow the stall art
-// (`art/forum/stalls/`, ART_NOTES: four counter and four shelf item spots); restock times come from
-// balance.stock. Which shops open in a match is the §6.3 rule (match/, TF10).
+// The 10 shops (SPEC §6.3, §6.5, §12.4): name, canopy color by brand token name and stock slots. The
+// pawnbroker buys only (§6.4) and stocks nothing. Slot counts follow the stall art
+// (`art/forum/stalls/`, ART_NOTES: four counter and four shelf item spots); how many of each item a
+// stall has is balance.stock.perItem (no timed restock since TF8-fix-1: the merchant refills, §6.6).
+// Which shops open in a match is the §6.3 rule (match/, TF10).
 import { balance } from './balance';
-import type { RestockRule, ShopDef, ShopId } from './types';
-
-const restock: RestockRule = {
-  commonMs: balance.stock.commonRestockMs,
-  uncommonMs: balance.stock.uncommonRestockMs,
-  rareMs: null,
-};
+import type { ShopDef, ShopId } from './types';
 
 const stocked = (id: ShopId, name: string): ShopDef => ({
   id,
@@ -18,7 +13,6 @@ const stocked = (id: ShopId, name: string): ShopDef => ({
   sells: true,
   slots: { counter: 4, shelf: 4 },
   raresPerRound: balance.stock.raresPerStall,
-  restock,
 });
 
 export const SHOPS = {
@@ -29,7 +23,6 @@ export const SHOPS = {
     sells: false,
     slots: { counter: 0, shelf: 0 },
     raresPerRound: 0,
-    restock,
   },
   bakery: stocked('bakery', 'Bakery'),
   pottery: stocked('pottery', 'Pottery'),

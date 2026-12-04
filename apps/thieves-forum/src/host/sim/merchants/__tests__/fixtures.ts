@@ -51,6 +51,8 @@ export interface Rig {
   /** Puts player `i` at `stall`'s counter and taps BROWSE. */
   browse(i: number, stall: number, at?: number): SimEvent[];
   hold(i: number, on: boolean): void;
+  /** Run before every step (tests pin state, e.g. an NPC kept browsing). */
+  pins: (() => void)[];
 }
 
 export function rig(players = 2, content: Content = CONTENT): Rig {
@@ -62,7 +64,9 @@ export function rig(players = 2, content: Content = CONTENT): Rig {
   const r: Rig = {
     sim,
     input,
+    pins: [],
     step(commands = []) {
+      for (const pin of r.pins) pin();
       sim.step(input, commands);
       return [...sim.events()];
     },
@@ -89,6 +93,45 @@ export function rig(players = 2, content: Content = CONTENT): Rig {
   };
   r.step(); // stocks the stalls and creates the merchants
   return r;
+}
+
+/**
+ * Turns character `i` into an NPC customer browsing `stall` (at a fraction along its customer line) for
+ * a long while: its mind stays in `browsing` until the test is done.
+ */
+export function npcAt(r: Rig, i: number, stall: number, at = 0.5): Character {
+  const d = r.sim.content.layout.stalls[stall]!.customer;
+  const c = r.player(i);
+  c.control = { k: 'npc' };
+  c.side = null;
+  c.x = d.x0 + (d.x1 - d.x0) * at;
+  c.y = d.y;
+  c.vx = 0;
+  c.vy = 0;
+  c.activity = { k: 'browsing', stall };
+  c.npc.state = 'browsing';
+  c.npc.until = 1e9;
+  if (c.npc.nav) {
+    c.npc.nav.stall = stall;
+    c.npc.nav.path = [];
+  }
+  // Keep it browsing (the mind's stand-still cap would walk it off).
+  r.pins.push(() => {
+    if (c.npc.nav) c.npc.nav.still = 0;
+  });
+  return c;
+}
+
+/** Steps until `done` (at most `max` steps); returns every event on the way. */
+export function until(r: Rig, done: () => boolean, max = 2000): SimEvent[] {
+  const out: SimEvent[] = [];
+  for (let i = 0; i < max && !done(); i++) out.push(...r.step());
+  return out;
+}
+
+/** Steps until the merchant has opened the dialog for his current customer. */
+export function untilDialog(r: Rig, m: Merchant): void {
+  until(r, () => m.desk!.task.k === 'serve' && m.desk!.task.dialog, 600);
 }
 
 /** No glances until a test asks for one. */

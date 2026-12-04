@@ -14,8 +14,12 @@ export type TvEvent = { ch: 'tv' } & (
   | { e: 'phase'; phase: 'opening' | 'play' | 'handsUp' | 'rush' | 'ended' }
   | { e: 'gate'; open: boolean }
   | { e: 'stallChanged'; stall: StallId }
-  | { e: 'glanceWindup'; by: EntityId } // merchant or NPC head turn (swoosh)
-  | { e: 'glanceLook'; by: EntityId }
+  /**
+   * Merchant or NPC head turn (swoosh). `toward` (TF8-fix-1, additive): a merchant's glance is aimed
+   * at a spot on the ground (the target's position), never a player id, so the scene turns his head.
+   */
+  | { e: 'glanceWindup'; by: EntityId; toward?: Vec2 }
+  | { e: 'glanceLook'; by: EntityId; toward?: Vec2 }
   | { e: 'shout'; by: EntityId; at: EntityId } // point-and-shout "THIEF!"
   | { e: 'guardSpot'; guard: EntityId; at: EntityId } // cone red + "!"
   | { e: 'guardGiveUp'; guard: EntityId }
@@ -32,6 +36,8 @@ export type TvEvent = { ch: 'tv' } & (
   | { e: 'stocksOut'; character: EntityId }
   | { e: 'enter'; character: EntityId } // walked on from an entry (NPC or walk-on, identical)
   | { e: 'exit'; character: EntityId } // walked off the map (NPC or leaver, identical)
+  /** TF8-fix-1: an idle merchant starts calling out to the crowd (shout + wave, no text, §6.6). */
+  | { e: 'merchantCallOut'; by: EntityId }
 );
 
 /** Phone events: private to one player, never shown on the TV (SPEC §6.11, §6.17). */
@@ -65,6 +71,8 @@ export type PhoneEvent = { ch: 'phone'; player: PlayerId } & (
   | { e: 'pawnSheet'; open: boolean }
   | { e: 'context' } // the main button's context may have changed
   | { e: 'handOff' } // walk-on: "Your turn!"
+  /** TF8-fix-1: the merchant's reply to "Just browsing" (§6.6, §6.17), shown ~4 s on the phone. */
+  | { e: 'merchantReply'; stall: StallId; line: string }
 );
 
 export type SimEvent = TvEvent | PhoneEvent;

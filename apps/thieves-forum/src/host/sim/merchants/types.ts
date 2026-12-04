@@ -1,7 +1,7 @@
 // Merchant API (SPEC §6.6, §6.7, §6.9): attention, glance with wind-up, suspicion, dialog, fetch and
 // bring forward, coin pick-up, merchant catches.
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only.
-import type { Vec2 } from '../../../content/types';
+import type { ItemId, Vec2 } from '../../../content/types';
 import type { StepContext } from '../systems';
 import type { EntityId, Merchant, Tick } from '../types';
 
@@ -43,7 +43,31 @@ export type MerchantTask =
       back: Vec2[];
       until: Tick;
       waiting: boolean;
-    };
+    }
+  // ---- TF8-fix-1 (C2): the nod, the idle cycle and refilling (pose names in brackets) ----
+  /** The short nod that ends serving `customer` ("just browsing", an NPC done) [`nod`]. */
+  | { k: 'nod'; customer: EntityId; until: Tick }
+  /** Idle: standing behind the counter, waiting for customers [`idle`]. */
+  | { k: 'wait'; until: Tick }
+  /** Idle: calling out to the crowd, shout and wave (no text) [`callOut`]; pulls NPCs in. */
+  | { k: 'callOut'; until: Tick }
+  /**
+   * Idle: turns, walks to the back shelf and stays until `until` [`shelfCheck`], moving the item in
+   * shelf slot `from` to slot `to` halfway through (`moved`; a swap when `to` is full).
+   */
+  | {
+      k: 'shelfCheck';
+      from: number;
+      to: number;
+      until: Tick;
+      arrived: boolean;
+      moved: boolean;
+    }
+  /**
+   * Refilling empty `slot` from back stock (SPEC §6.5): `fetch` walks to the back shelf and takes
+   * `item` there until `until` [`fetch`], `carry` walks it to the slot [`carry`] and puts it down.
+   */
+  | { k: 'refill'; phase: 'fetch' | 'carry'; slot: number; item: ItemId; until: Tick };
 
 export interface MerchantDesk {
   /** Customers at his counter (browsing or mid-grab at his stall), in arrival order. */

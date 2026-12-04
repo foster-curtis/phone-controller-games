@@ -133,10 +133,10 @@ describe('merchant catches (SPEC §6.6)', () => {
     press(r, 1, BAKERY, sl.slot);
     m.nextGlanceAt = r.sim.world.tick;
     const ev = r.step();
-    expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'glanceWindup', by: m.id });
+    expect(tv(ev)).toContainEqual(expect.objectContaining({ e: 'glanceWindup', by: m.id }));
     r.hold(1, false);
     ev.push(...r.run(ticks(b.merchants.windupMs + b.merchants.lookMs) + 2));
-    expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'glanceLook', by: m.id });
+    expect(tv(ev)).toContainEqual(expect.objectContaining({ e: 'glanceLook', by: m.id }));
     expect(tv(ev).filter((e) => e.e === 'shout')).toEqual([]);
     expect(phone(ev)).toContainEqual(
       expect.objectContaining({ e: 'holdEnd', result: 'cancelled' }),
