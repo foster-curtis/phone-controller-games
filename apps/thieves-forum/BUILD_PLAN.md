@@ -791,7 +791,7 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
   wind-up, catch → point-and-shout + "THIEF!" + `raiseAlert`; NPC purses; tip-off: snapshot of the
   live canvas at tap time + hot set recorded, sent via TF4, phone picks, pays fee, SEND → lands if hot
   at snapshot or send time → nearest free guard jogs and catches (no escape), activation, tipper +¼ pot
-  toast; miss → fee lost, nothing on TV; NPC tips always miss; snapshot TTL from balance.
+  toast; miss → fee lost, nothing on TV; NPC tips always miss; snapshot TTL from balance. NPC glance follows the [C2] wind-up decision in §8 (targeted at the pickpocket, `citizen.glanceShoulder`, 700 ms wind-up from balance), with a unit test that the target is always the character in reach and an e2e check that the TV plays the directional glance.
 - **Acceptance:**
   - TF checks.
   - Unit tests per rule (incl.: hot at snapshot but not at send still lands; cold at both misses; the
@@ -1338,6 +1338,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF9-fix-1] decision: the marching guard's gait comes from `gaitFor(escortSpeed)` (`brisk` at 2.4, clip rate 1.25) instead of a fixed `walk`, and the thief's already follows his speed, so both walk cycles keep up with the faster feet with no scene change, because the scene drives clip rate from gait.
 - [TF9-fix-1] decision: the 20 s march give-up (`GUARD_TUNING.marchMaxMs`) is unchanged, because the brief leaves other guard behavior alone; marches now finish on foot more often before it.
 - [TF9-fix-1] decision: `src/content/__tests__/content.test.ts` (outside the brief's folders) gains the `Guard escort speed` row, because it checks every SPEC §7 row against `balance.ts` and the brief asks for the §7 value.
+- [C2] decision: NPC glances (SPEC §6.8, pickpocketing) get the same wind-up as merchants (user, 2026-12-04): aimed at one specific character (the pickpocket in reach), never at empty space; staged over-the-shoulder look (head snap toward the target, near arm lift, directional swoosh arc, then whole-body turn) via `citizen.glanceShoulder` (TF1-fix-3); wind-up 700 ms to match merchants (tuning, `npcGlance` in balance); scene timing read from balance only. TF14 implements the sim side and wires it, because pickpocketing is built there.
 
 ## 9. Final handoff (and early setup)
 
