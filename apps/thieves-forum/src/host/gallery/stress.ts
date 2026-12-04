@@ -78,16 +78,21 @@ export function runStress(kit: PageKit): { fps(): number; parts(): number } {
   };
   add('citizen', STRESS.citizens);
   add('guard', STRESS.guards);
+  // FPS over wall-clock windows (TF1-fix-4): the tick's dt is clamped to 100 ms, so slow frames
+  // under load undercounted elapsed time and the first sample needed ≥ 5 frames to appear.
   let frames = 0;
-  let acc = 0;
+  let since = -1;
   let fps = 0;
   kit.tick((dt) => {
-    frames++;
-    acc += dt;
-    if (acc >= 500) {
-      fps = (frames * 1000) / acc;
-      frames = 0;
-      acc = 0;
+    const now = performance.now();
+    if (since < 0) since = now;
+    else {
+      frames++;
+      if (now - since >= 500) {
+        fps = (frames * 1000) / (now - since);
+        frames = 0;
+        since = now;
+      }
     }
     for (const w of walkers) {
       const dx = w.tx - w.x;

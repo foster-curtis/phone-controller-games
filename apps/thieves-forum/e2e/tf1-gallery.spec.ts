@@ -69,7 +69,13 @@ for (const page of PAGES) {
     if (page === 'stress') {
       // 8 players + their planned NPCs (from balance), 4 guards, 10 merchants.
       expect(probe.rigs).toBe(8 + plannedNpcs(8, balance) + 4 + 10);
-      expect(probe.fps ?? 0).toBeGreaterThan(0);
+      // TF1-fix-4: under CPU load the first 500 ms FPS window can land after the fixed wait.
+      await expect
+        .poll(
+          () => tab.evaluate(() => (window as { __pcgGallery?: Probe }).__pcgGallery?.fps ?? 0),
+          { timeout: 20_000 },
+        )
+        .toBeGreaterThan(0);
     }
     // Fonts are blocked offline; their failed requests are not app errors.
     expect(errors.filter((e) => !/fonts\.(googleapis|gstatic)|ERR_FAILED/.test(e))).toEqual([]);
