@@ -1092,8 +1092,8 @@ Rules:
   - [x] Handler registry, private routing, stall view, hold events
   - [x] Scene: merchants, guard cone, bubbles, catches, stocks; HUD; hands up; plain reveal
   - [x] Slice e2e + disguise-events test
-  - [ ] Merged to `thieves-forum` and pushed
-  - [ ] User approved C2 (slice, 3 players, iOS + Android)
+  - [x] Merged to `thieves-forum` and pushed
+  - [x] User approved C2 (slice, 3 players, iOS + Android)
 - **TF13**
   - [ ] Rolls, buy, pawnbroker, NPC selling, NPC buying + tests
   - [ ] Coin toss handler + scene + tests
