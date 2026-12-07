@@ -1095,9 +1095,9 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] User approved C2 (slice, 3 players, iOS + Android)
 - **TF13**
-  - [ ] Rolls, buy, pawnbroker, NPC selling, NPC buying + tests
-  - [ ] Coin toss handler + scene + tests
-  - [ ] Economy e2e
+  - [x] Rolls, buy, pawnbroker, NPC selling, NPC buying + tests
+  - [x] Coin toss handler + scene + tests
+  - [x] Economy e2e
   - [ ] Merged to `thieves-forum` and pushed
 - **TF14**
   - [x] Pickpocket + NPC glance/shout + tests
@@ -1140,6 +1140,19 @@ Rules:
 ## 7. Blockers
 
 - [TF15] 2026-12-07: (non-blocking) How to play does not yet open on the room's first Start: `src/host/game.ts:150` passes `rulesOnFirstStart: false` (TF12), and game.ts is outside TF15's Owns. Needed from the integrator: delete that line (default is true) and update `tf7-spike.spec.ts`, which starts straight into the round, to press Next/Skip first. The lobby How to play flow works without it.
+- [TF13] 2026-12-07: four TF13 pieces need small edits to files outside TF13's Owns (TF12's wiring and
+  TF2's movement; editing them was refused), so they are not done: (1) `src/host/net/phone.ts`
+  `context()` sends `tossReadyInMs: 0`, so the phone's Toss coin button shows no cooldown (the host
+  still refuses tosses inside the 8 s); needs `tossReadyInMs` from `character.tossReadyAt − tick` (wall
+  ms) with the tick, not the ms, in the resend signature; (2) its `sold` toast text is `+N` for a
+  lucky sale too (kind `lucky`, gold edge); SPEC §6.4 wants "Lucky! +N"; (3) `src/host/sim/movement.ts`
+  `poseFor` has no `case 'tossing': return 'throw'`, so the TV shows no throw (SPEC §6.9 "the throw is
+  a tell"), and `merchants/index.ts` `autoBrowse` would need to skip `tossing` like `holding` before a
+  browsing thrower can take the throw pose (TF13 leaves a browsing thrower browsing); (4) the dialog's
+  Buy… rows can't show "Too heavy" (the host refuses the buy): needs an additive `PriceRow.weight?`
+  (`messages.ts`, filled by `phone.ts` `dialog()`) and the controller's `dialogSheet` (`screens/sheets.ts`,
+  TF13's `screens/dialog.ts` was planned for it) greying rows over the cap. Needed from the
+  orchestrator: assign these edits (a TF13-fix with those files in its Owns, or TF16/TF18).
 
 Format: `- [TF#] YYYY-MM-DD: what's blocked, what was tried, what's needed from whom.`
 
@@ -1391,6 +1404,49 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF14] decision: `phone.ts` context `tip` is `live && activity free` (one line, was `false`), and `controller/main.ts` passes `createTipViewerFactory(client)` to `createApp` (TF5 seam), because the Tip guard button and the viewer need them; the adapter hides TF4's own bar (the TF5 sheet has fee, SEND, Cancel).
 - [TF14] decision: `tipSnapshot.endsInMs` is `snapshotTtlMs` (not divided by `timeScale`) and a reconnecting phone isn't re-sent an open sheet (it expires with no fee), because both are debug/edge paths.
 - [TF14] decision: environment only: the installed Playwright wanted `chromium_headless_shell-1248` and the download was blocked, so `/opt/pw-browsers/chromium_headless_shell-1248` was symlinked to `-1243` (not in the repo).
+- [TF13] decision: SELL shows at the pawnbroker's counter (his browse zone, any pack) and beside an NPC
+  shopper (within 1.5 tiles, not walking on or off) only when it wants an item in your pack, because
+  SELL > PICKPOCKET and "beside any shopper" would hide PICKPOCKET behind almost every NPC.
+- [TF13] decision: the SELL tap (`browse`) is handled by `net/handlers/pawn.ts` (the registry keys by tag;
+  `browse.ts` is retired) and the handler sends the pawnbroker or sell sheet straight to that phone from
+  the world and `THEFT_HOOKS.ledger` (`net/context/sell.ts` builds both), because routing sheet events in
+  `net/phone.ts` is outside TF13's Owns; the sheet's `endsInMs` is sim ms (wall ms unless the debug
+  `timeScale` is on). The phone redraws an open sheet from each `bag`; a re-rolled rate shows on the next
+  SELL tap (the sale itself always pays the current rate). A shopper's sheet closes after its sale.
+- [TF13] decision: Buy… buys from the stall the phone is browsing (counter spot first, else the shelf;
+  never a held one), needs the price in the bag and the weight under the cap, empties the spot
+  (`stallChanged` only) and ends the merchant's service (`endService`), because the dialog has no stall id
+  and buying is instant; no ledger (headless runs) refuses.
+- [TF13] decision: an NPC that buys a player's item drops it from its `wants` and pays from its purse
+  (never below 0) without capping the price, because SPEC §6.4 fixes the price at its rate; its sale rate
+  never changes.
+- [TF13] decision: NPC purchases (`npc/buying.ts`, set as `NPC_HOOKS.buy` by the economy module) take one
+  random affordable non-rare item from the stall's rows (counter or shelf) on the round's `npcBuy`
+  stream, so uncommon stock runs out through the merchant's refills; rares stay the thieves' prize.
+- [TF13] decision: "Lucky!" = a pawnbroker rate or an NPC sale rate in the top quarter of its range
+  (`ECONOMY_TUNING.luckyFrom` 0.75), sent on the existing `sold.lucky`.
+- [TF13] decision: coin toss: aim = the stick if longer than 0.1, else the facing; lands `toss.range`
+  ahead, kept on the walkable area out of stall footprints (`collide`); a free thrower stands for 600 ms
+  (`tossing`), a browsing one stays browsing (see §7). On landing the nearest merchant within
+  `toss.merchantRange` who isn't out, shouting or already after a coin gets `merchant.coin` +
+  `callAway(…, 'coin')` ("?", back shelf reachable, he picks it up and returns: TF8); NPCs within 4 tiles
+  that are wandering, approaching or browsing chase it with `npcs.coinChaseChance` (`coins` stream). A
+  coin nobody claimed is pocketed by a chasing NPC within 0.5 tiles, else by whoever is nearest after 6 s
+  (`coinPicked`), so it never lies forever. Build values in `sim/distractions/tuning.ts` and
+  `sim/economy/tuning.ts`, to move into `balance.ts` when its owner next edits it.
+- [TF13] decision: the TV coin is drawn by `scene/coinToss.ts` from the tv events alone (`WorldView.coins`
+  stays empty; `views.ts` isn't TF13's): a flipping arc to 85% of the throw, one small bounce, then the
+  flat coin with a glint every 1.4 s until `coinPicked`.
+- [TF13] decision: no new `SimEvent`s: purchases and sales use the existing `bought`/`sold`/`tossed`
+  phone events, and "biggest haul item" (SPEC §6.17) is a theft stat that `grabbed` already carries.
+- [TF13] decision: TF5's `screens/sheets.ts` already draws the dialog, pawnbroker, sell and pack sheets
+  that `play.ts` imports, so TF13 adds no `screens/{pawnbroker,sell,pack,dialog}.ts` (splitting them out
+  means editing `sheets.ts` and `play.ts`); the "Too heavy" Buy… row is in §7.
+- [TF13] decision: `net/__tests__/registry.test.ts` now expects the `browse` handler (it asserted TF13's
+  absence). Vitest's `fsModuleCache` keeps a stale `import.meta.glob` after a new handler or context file
+  is added: run `npx vitest --clearCache` once.
+- [TF13] decision: e2e hooks in `debugHooks/economy.ts` (`pawnRate`, `give`, `pinBuyer`/`unpinBuyer`,
+  `coins`, `tossReadyIn`) and helpers in `e2e/helpers-tf13.ts`.
 
 ## 9. Final handoff (and early setup)
 

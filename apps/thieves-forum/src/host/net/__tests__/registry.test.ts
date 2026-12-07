@@ -14,8 +14,8 @@ describe('handler registry', () => {
     const h = loadHandlers();
     for (const t of ['join', 'input', 'grab', 'dialog', 'color', 'ready', 'leader'])
       expect(h.get(t as never)?.t, t).toBe(t);
-    // TF12-fix-1: no BROWSE tap (walking up browses); `browse` waits for TF13's SELL.
-    expect(h.has('browse')).toBe(false);
+    // TF12-fix-1: no BROWSE tap (walking up browses); since TF13 `browse` is the SELL tap.
+    expect(h.get('browse')?.t).toBe('browse');
   });
 
   it('refuses two handlers for one tag', () => {
