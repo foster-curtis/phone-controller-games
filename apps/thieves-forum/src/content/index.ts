@@ -14,3 +14,4 @@ export { MERCHANT_LINES } from './merchantLines';
 export * from './types';
 
 export const CONTENT: Content = { balance, items: ITEMS, shops: SHOPS, layout: LAYOUT };
+export { RULES_COPY, RULES_COPY_STATUS, type RulesCopy } from './rules';

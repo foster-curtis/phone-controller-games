@@ -1105,7 +1105,7 @@ Rules:
   - [ ] Tip-off e2e
   - [ ] Merged to `thieves-forum` and pushed
 - **TF15**
-  - [ ] Seven cards + illustrations + DRAFT copy + tests + e2e
+  - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
   - [ ] Merged to `thieves-forum` and pushed
   - [ ] User approved C3 (How to play copy)
 - **TF16**
@@ -1139,7 +1139,7 @@ Rules:
 
 ## 7. Blockers
 
-_None._
+- [TF15] 2026-12-07: (non-blocking) How to play does not yet open on the room's first Start: `src/host/game.ts:150` passes `rulesOnFirstStart: false` (TF12), and game.ts is outside TF15's Owns. Needed from the integrator: delete that line (default is true) and update `tf7-spike.spec.ts`, which starts straight into the round, to press Next/Skip first. The lobby How to play flow works without it.
 
 Format: `- [TF#] YYYY-MM-DD: what's blocked, what was tried, what's needed from whom.`
 
@@ -1464,3 +1464,7 @@ monorepo. You run in an ephemeral cloud sandbox: anything not pushed is lost.
 
 {Optional: "Checkpoint approved: C1. Preview URL: https://…" / "C2 notes: …" / "Audio delivered" / "Cut approved: …"}
 ```
+- [TF15] decision: copy lives in `src/content/rules.ts` as plain data (`RULES_COPY`, art names as strings); `src/host/ui/rules/cards.ts` composes the `RulesCard`s and illustrations, so content never imports host code. All copy is DRAFT (`RULES_COPY_STATUS`) until C3.
+- [TF15] decision: `placeholder.ts` now re-exports the real cards as `PLACEHOLDER_CARDS`, because `tvUi.ts` (TF6's, not TF15's) imports its default cards from there; no wiring change needed for `?ui=rules` or the match.
+- [TF15] decision: each illustration is a row of three delivered SVGs (characters, effects, items, stall) laid out with inline flex styles, because `tv.css` is outside TF15's Owns and has no row class; no colors or fonts are set inline.
+- [TF15] decision: no card uses a `note` yet, because the §6.19 outline has none; the field is wired through for C3 edits.
