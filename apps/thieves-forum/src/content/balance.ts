@@ -129,7 +129,7 @@ export const balance = {
     chance: 0.25, // §7 NPC pickpocket glance chance (§6.8)
     robbedChance: 0.5, // build value: "higher if recently robbed"
     robbedMs: 30_000, // build value: "for a while"
-    windupMs: 500, // build value: head-turn wind-up
+    windupMs: 700, // build value: head-turn wind-up, as the merchant's (500 → 700 at TF14, C2)
     lookMs: 800, // build value
   },
   stock: {

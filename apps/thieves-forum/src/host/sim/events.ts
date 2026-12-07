@@ -73,6 +73,18 @@ export type PhoneEvent = { ch: 'phone'; player: PlayerId } & (
   | { e: 'handOff' } // walk-on: "Your turn!"
   /** TF8-fix-1: the merchant's reply to "Just browsing" (§6.6, §6.17), shown ~4 s on the phone. */
   | { e: 'merchantReply'; stall: StallId; line: string }
+  /**
+   * TF14: an NPC victim's look caught this player mid-pickpocket (SPEC §6.8): nothing taken, the NPC
+   * shouts. A pickpocket failure for the match stats (§6.17 "Times caught"); success is `pickpocketed`.
+   */
+  | { e: 'pickpocketFailed' }
+  /**
+   * TF14: a close call for the match stats (SPEC §6.17): the player released a hold during a glance
+   * wind-up aimed at them and wasn't caught. `npcGlance` from TF14; TF16 may emit the other causes.
+   */
+  | { e: 'closeCall'; cause: 'npcGlance' | 'merchantGlance' | 'guardEscape' }
+  /** TF14: a tip-off sent and its fee paid, landed or missed (SPEC §6.17 "Tip-offs paid"). */
+  | { e: 'tipPaid'; tip: number; fee: number; landed: boolean }
 );
 
 export type SimEvent = TvEvent | PhoneEvent;

@@ -96,7 +96,19 @@ export function offMapAllowed(c: Character): boolean {
   return c.activity.k === 'entering' || c.activity.k === 'leaving';
 }
 
+/**
+ * Pose overrides later subsystems register (TF14 contract+): the first non-null wins over the speed →
+ * pose rule, so a pose a subsystem sets (an NPC's glance or point-and-shout, a pickpocket's reach) isn't
+ * overwritten here. Each reads only the character, so a player and an NPC doing the same thing look
+ * the same (SPEC §6.11).
+ */
+export const POSE_OVERRIDES: ((c: Character) => PoseId | null)[] = [];
+
 function poseFor(c: Character, speed: number): PoseId {
+  for (const o of POSE_OVERRIDES) {
+    const p = o(c);
+    if (p !== null) return p;
+  }
   switch (c.activity.k) {
     case 'browsing':
       return 'browse';
