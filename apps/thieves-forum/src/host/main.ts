@@ -23,6 +23,7 @@ import { createSfx, installUnlock } from './audio';
 import { cuesBetween, cuesFor, panOf } from './audio/cues';
 import { createRuntime } from './game';
 import { createRelayClient } from './net';
+import { TIP_SNAPSHOT } from './net/snapshot';
 import { createMarketGame, type MarketScene } from './scene/market';
 import type { SceneOverlay } from './scene/types';
 import { createTvUi } from './ui/tvUi';
@@ -63,6 +64,11 @@ async function bootGame(): Promise<void> {
     ...(overlay ? { overlay } : {}),
     onReady: (s) => {
       scene = s;
+      // TF14: tip-off snapshots read the live canvas through Phaser (WebGL-safe, TF4 risk).
+      TIP_SNAPSHOT.capture = () =>
+        new Promise((resolve) =>
+          s.game.renderer.snapshot((img) => resolve(img as HTMLImageElement)),
+        );
       // Scene probe for e2e (TF12-fix-1): the last glance a stall's merchant started on the TV.
       dbg?.registerDebug('glanceProbe', (stall: number) => s.glanceProbe(stall));
     },

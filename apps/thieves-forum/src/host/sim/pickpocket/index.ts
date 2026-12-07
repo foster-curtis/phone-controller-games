@@ -44,12 +44,14 @@ interface Book {
   plans: Map<number, { victim: EntityId; at: Tick | null }>;
   /** An NPC's activity before it pointed and shouted, restored after. */
   before: Map<EntityId, Activity>;
+  /** A winding-up NPC's body facing: only the head turns until the look (SPEC §6.8, [C2]). */
+  facing: Map<EntityId, number>;
 }
 const books = new WeakMap<World, Book>();
 function book(world: World): Book {
   let b = books.get(world);
   if (!b) {
-    b = { plans: new Map(), before: new Map() };
+    b = { plans: new Map(), before: new Map(), facing: new Map() };
     books.set(world, b);
   }
   return b;
@@ -165,8 +167,7 @@ function npcCatch(ctx: StepContext, npc: Character, thief: Character): void {
   npc.npc.glance = null;
   const until = w.tick + ctx.ticks(T.shoutMs);
   const bk = book(w);
-  if (!bk.before.has(npc.id) && npc.activity.k !== 'pointing')
-    bk.before.set(npc.id, npc.activity);
+  if (!bk.before.has(npc.id) && npc.activity.k !== 'pointing') bk.before.set(npc.id, npc.activity);
   npc.activity = { k: 'pointing', at: thief.id, until };
   face(npc, thief);
   standStill(npc, until);
@@ -189,6 +190,7 @@ function stepGlances(ctx: StepContext): void {
     const thief = h ? charOf(w, h.actor) : null;
     if (!h || !v || !thief || v.npc.glance || v.activity.k === 'pointing') continue;
     v.npc.glance = { stage: 'windup', at: thief.id, until: w.tick + ctx.ticks(b.windupMs) };
+    bk.facing.set(v.id, v.facing);
     standStill(v, v.npc.glance.until + ctx.ticks(b.lookMs));
     // Aimed at the pickpocket's spot: the scene turns the head and swoosh arc there (C2).
     ctx.emit({ ch: 'tv', e: 'glanceWindup', by: v.id, toward: { x: thief.x, y: thief.y } });
@@ -201,7 +203,9 @@ function stepGlances(ctx: StepContext): void {
     c.vx = 0;
     c.vy = 0;
     if (g.stage === 'windup') {
+      c.facing = bk.facing.get(c.id) ?? c.facing; // its mind's look-around doesn't turn the body
       if (w.tick < g.until) continue;
+      bk.facing.delete(c.id);
       g.stage = 'look';
       g.until = w.tick + ctx.ticks(b.lookMs);
       if (target) face(c, target);

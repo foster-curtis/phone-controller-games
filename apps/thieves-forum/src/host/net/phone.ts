@@ -156,7 +156,7 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
       t: 'context',
       main,
       tossReadyInMs: 0, // coin toss is TF13
-      tip: false, // tip-offs are TF14
+      tip: live && c.activity.k === 'free', // TF14: Tip guard while free to act (SPEC §6.13)
       catch: live && !NO_CATCH.has(c.activity.k),
     };
     const sig = JSON.stringify(msg);

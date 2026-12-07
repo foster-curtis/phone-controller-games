@@ -1100,9 +1100,9 @@ Rules:
   - [ ] Economy e2e
   - [ ] Merged to `thieves-forum` and pushed
 - **TF14**
-  - [ ] Pickpocket + NPC glance/shout + tests
-  - [ ] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
-  - [ ] Tip-off e2e
+  - [x] Pickpocket + NPC glance/shout + tests
+  - [x] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
+  - [x] Tip-off e2e
   - [ ] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1376,6 +1376,21 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF12-fix-1] decision: e2e hooks in `debugHooks/merchants.ts` (`merchant`, `stallStock`, `stallZone`, `browsing`, `takeSlot`, `glanceAt`) plus `glanceProbe` (the TV scene's last planned glance per stall, registered by main.ts once the scene is up); `glanceOnHold` now aims at the grabbing player; the stall sheet carries `data-stall`. `tf12-slice.spec.ts` browses by walking up and answers "Just browsing" (then re-calms the merchant, since the answer raises his suspicion).
 - [TF12-fix-1] decision: `tf12-slice.spec.ts` hardening (it raced the sim under load): B's merchant-catch beat runs at `timeScale` 0.25 until B is placed out of sight (the alerted guard closes 5 tiles in about a second), presses retry until the host's hold runs (`pressUntilHolding`), `logHas` and the chase poll use 20 ms intervals, and C's Catch! is pressed by pointer events because C, standing at the counter, now has the stall view and dialog over the right-hand buttons.
 - [TF12-fix-1] bundle: `check:bundle thieves-forum` play.html 32.5 KB gzipped JS (limit 40 KB), no Phaser.
+- [TF14] contract+: `src/host/sim/events.ts` appends phone events `pickpocketFailed`, `closeCall {cause: 'npcGlance' | 'merchantGlance' | 'guardEscape'}` and `tipPaid {tip, fee, landed}` (success is the existing `pickpocketed {amount, lucky}`), for the SPEC §6.15/§6.17 match stats; none is a `tv` event. SPEC §12 contracts row updated.
+- [TF14] contract+: `src/host/sim/movement.ts` exports `POSE_OVERRIDES` (a list of `(c) => PoseId | null`, first non-null wins, consulted before `poseFor`'s own rules), because the NPC wind-up/look, the pointing shout and the pickpocket reach are poses only the pickpocket system knows; SPEC §12 contracts row updated.
+- [TF14] contract+: `net/handlers/blobAck.ts` (registry file, append-only) routes the phone's TF4 `blobAck` to the host's blob sender; `net/context/pickpocket.ts` provides PICKPOCKET; debug hooks group `debugHooks/tf14.ts` (`tipSheet`, `standNpc`, `npcState`, `npcGlanceOnHold`); SPEC §12 net row updated.
+- [TF14] decision: `balance.npcGlance.windupMs` 500 → 700 (value only), because [C2] set the NPC wind-up to match the merchant's 700 ms.
+- [TF14] decision: the low-weighted take uses a local `lowRoll` (`pickpocket/roll.ts`, `min + (max − min)·r^skew`, floored), because TF13's roll helpers live in `sim/economy/**` (not TF14's); swap for TF13's `lowRoll` after both merge. "Lucky" is a full roll in the top quarter of 8–20 d.
+- [TF14] decision: `PICKPOCKET_TUNING` (`pickpocket/tuning.ts`: glance wind-up start window 15% of the hold to hold − wind-up − 10%, `shoutMs` 2500) stays local, because those are timing shapes the spec doesn't name in balance; chance and wind-up come from `balance.npcGlance`.
+- [TF14] decision: tip commands (`tipOpen`/`tipSend`/`tipCancel`) and sheet expiry are applied at the start of the pickpocket step, not a step of their own, because STEP_ORDER is frozen and the step runs before catches (a landed tip's `guards.collect` is then seen the same tick).
+- [TF14] decision: a player victim's "Your purse feels lighter… −N" toast is sent when the take lands (no delay), because the victim gets no warning during the hold and the TV shows nothing that ties the toast to the thief.
+- [TF14] decision: NPC glances don't use the `NpcState` 'glancing' value: the glance is `npc.glance` bookkeeping in the pickpocket system plus `nav.pauseUntil`, and the body facing is locked during the wind-up (the brain's stand-look would drift it), because only the head turns over the shoulder until the look.
+- [TF14] decision: only the look (not the wind-up) catches; releasing during the wind-up aimed at you sends a `closeCall` (`npcGlance`) to your phone.
+- [TF14] decision: a sheet's hit-area `targetId`s are 1… in screen order (x, then y, then id) and never entity ids; characters entering or leaving and the tipper are left out.
+- [TF14] decision: the TV capture is Phaser's `renderer.snapshot` registered by `host/main.ts` as `TIP_SNAPSHOT.capture` (one additive block), because the WebGL canvas reads blank without `preserveDrawingBuffer` (TF4 risk). The sheet is recorded in the sim before the capture, so the hot set is the tap-time one.
+- [TF14] decision: `phone.ts` context `tip` is `live && activity free` (one line, was `false`), and `controller/main.ts` passes `createTipViewerFactory(client)` to `createApp` (TF5 seam), because the Tip guard button and the viewer need them; the adapter hides TF4's own bar (the TF5 sheet has fee, SEND, Cancel).
+- [TF14] decision: `tipSnapshot.endsInMs` is `snapshotTtlMs` (not divided by `timeScale`) and a reconnecting phone isn't re-sent an open sheet (it expires with no fee), because both are debug/edge paths.
+- [TF14] decision: environment only: the installed Playwright wanted `chromium_headless_shell-1248` and the download was blocked, so `/opt/pw-browsers/chromium_headless_shell-1248` was symlinked to `-1243` (not in the repo).
 
 ## 9. Final handoff (and early setup)
 

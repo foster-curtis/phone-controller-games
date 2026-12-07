@@ -108,7 +108,9 @@ describe('the hold and the take (SPEC §6.8)', () => {
 
   it('the low-weighted roll stays in [8, 20) and bunches low (median near a quarter up)', () => {
     const rng = rngStream(7, 'loot');
-    const rolls = Array.from({ length: 4000 }, () => lowRoll(rng, [8, 20], 2)).sort((x, y) => x - y);
+    const rolls = Array.from({ length: 4000 }, () => lowRoll(rng, [8, 20], 2)).sort(
+      (x, y) => x - y,
+    );
     expect(rolls[0]).toBeGreaterThanOrEqual(8);
     expect(rolls.at(-1)).toBeLessThan(20);
     expect(rolls[2000]).toBeGreaterThanOrEqual(10);

@@ -68,8 +68,7 @@ export const tipoff: TipoffApi = {
     close(w, tip);
     const tipper = tipperOf(w, player);
     const ledger = ledgerOf(w);
-    const fee =
-      ledger && tipper?.side ? chargeTipFee(ledger, tipper.side, ctx.content.balance) : 0;
+    const fee = ledger && tipper?.side ? chargeTipFee(ledger, tipper.side, ctx.content.balance) : 0;
     const character = tip.targets.find((t) => t.targetId === target)?.character;
     const landed = character !== undefined && tipoff.judge(ctx, tip, character);
     // A landed tip: the guard collects (activation, locked-in catch). A miss: nothing on the TV.
@@ -108,6 +107,13 @@ export function expireTips(ctx: StepContext): void {
   const w = ctx.world;
   for (const t of w.tips.filter((x) => w.tick >= x.expiresAt)) {
     close(w, t);
-    ctx.emit({ ch: 'phone', player: t.tipper, e: 'tipResult', tip: t.id, result: 'expired', fee: 0 });
+    ctx.emit({
+      ch: 'phone',
+      player: t.tipper,
+      e: 'tipResult',
+      tip: t.id,
+      result: 'expired',
+      fee: 0,
+    });
   }
 }

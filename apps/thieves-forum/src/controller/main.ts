@@ -12,6 +12,7 @@ import '../styles/brand.css';
 import '../styles/controller.css';
 import { createApp } from './app';
 import { createHoldEstimator } from './hold';
+import { createTipViewerFactory } from './tipoff/sheet';
 
 const root = document.getElementById('app') ?? document.body;
 mountVersionTag();
@@ -31,7 +32,15 @@ function boot(): void {
     playerKey: getPlayerKey(code, undefined, GAME_ID),
   });
   // TF3's estimator: the hold bar runs locally and the host's hold events correct it (SPEC §3).
-  createApp({ root, client, code, goToRoom, estimator: createHoldEstimator() });
+  // TF14: the real tip-off viewer, fed by blob transfer on this connection (SPEC §6.13, §12.6).
+  createApp({
+    root,
+    client,
+    code,
+    goToRoom,
+    estimator: createHoldEstimator(),
+    tipViewer: createTipViewerFactory(client),
+  });
   if (debugEnabled(import.meta.env.DEV)) {
     // `send` lets e2e act as this phone for messages that have no button yet (debug only).
     installDebug({

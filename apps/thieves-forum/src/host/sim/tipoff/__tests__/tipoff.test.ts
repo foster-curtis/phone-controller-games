@@ -119,9 +119,9 @@ describe('tip-offs (SPEC §6.13)', () => {
       toThief = dThief;
     }
     expect(thief.activity.k).toBe('caught');
-    expect(h.sim.world.guards.every((x) => !('thief' in x.mode) || x.mode.thief !== tipper.id)).toBe(
-      true,
-    );
+    expect(
+      h.sim.world.guards.every((x) => !('thief' in x.mode) || x.mode.thief !== tipper.id),
+    ).toBe(true);
     const pot = Math.floor(80 * b.catch.potShare);
     const cut = Math.floor(pot * b.tip.share);
     expect(phoneOf(all, TIPPER).find((e) => e.e === 'tipPayout')).toMatchObject({ amount: cut });
