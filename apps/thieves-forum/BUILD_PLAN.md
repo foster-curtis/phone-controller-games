@@ -1099,16 +1099,16 @@ Rules:
   - [x] Rolls, buy, pawnbroker, NPC selling, NPC buying + tests
   - [x] Coin toss handler + scene + tests
   - [x] Economy e2e
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Merged to `thieves-forum` and pushed
 - **TF14**
   - [x] Pickpocket + NPC glance/shout + tests
   - [x] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
   - [x] Tip-off e2e
   - [x] TF14-fix-1: registry unit tests (stale Vitest transform cache) and the NPC-glance e2e (NPC not yet arrived / still turning) fixed
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Merged to `thieves-forum` and pushed
   - [ ] User approved C3 (How to play copy)
 - **TF16**
   - [ ] Walk-on joins, takeover, leave, waiting joins + tests
