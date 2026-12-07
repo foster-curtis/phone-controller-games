@@ -104,13 +104,30 @@ test('an NPC victim glances toward the pickpocket, then points and shouts', asyn
   const [a, b] = ids as [string, string];
   await pcg(tv, 'place', b, 4, 30, 0);
   const aId = (await charOf(tv, a)).id;
-  await expect
-    .poll(async () => (await pcg<{ liveNpcs: number }>(tv, 'debug')).liveNpcs, { timeout: 20_000 })
-    .toBeGreaterThan(0);
+  // `liveNpcs` counts NPCs still walking in, which `standNpc` skips (it takes a free, arrived one), so
+  // poll the stand itself until the first NPC has entered.
   await pcg(tv, 'shoo', SPOT.x, SPOT.y, 3);
-  const npc = (await pcg<number | null>(tv, 'standNpc', SPOT.x, SPOT.y, 0))!;
-  expect(npc).not.toBeNull();
-  await pcg(tv, 'place', a, SPOT.x - 0.8, SPOT.y, 0);
+  let npc: number | null = null;
+  await expect
+    .poll(async () => (npc = await pcg<number | null>(tv, 'standNpc', SPOT.x, SPOT.y, 0)), {
+      timeout: 20_000,
+    })
+    .not.toBeNull();
+  // `standNpc` leaves a look-around already under way (its mind turns the body back to the heading it
+  // had), so wait for the body to settle and stand A behind whichever way it ends up facing.
+  const facingOf = async () => (await pcg<{ facing: number }>(tv, 'npcState', npc))!.facing;
+  let f = await facingOf();
+  await expect
+    .poll(
+      async () => {
+        const prev = f;
+        f = await facingOf();
+        return Math.abs(f - prev) < 1e-6;
+      },
+      { timeout: 10_000, intervals: [800] },
+    )
+    .toBe(true);
+  await pcg(tv, 'place', a, SPOT.x - 0.8 * Math.cos(f), SPOT.y - 0.8 * Math.sin(f), f);
   await pcg(tv, 'npcGlanceOnHold', a);
   // Half speed for this beat, so the 700 ms wind-up is easy to read back from the view.
   await pcg(tv, 'setTimeScale', 0.5);
@@ -131,7 +148,7 @@ test('an NPC victim glances toward the pickpocket, then points and shouts', asyn
   const winding = await pose();
   expect(winding.pose).toBe('glanceWindup');
   // Only the head turns: the body keeps its facing (away from A, who stands behind it).
-  expect(Math.cos(winding.facing)).toBeGreaterThan(0);
+  expect(Math.cos(winding.facing - f)).toBeGreaterThan(0);
   await tv.waitForTimeout(150);
   const still = await pose();
   if (still.pose === 'glanceWindup') expect(still.facing).toBe(winding.facing);
@@ -140,8 +157,8 @@ test('an NPC victim glances toward the pickpocket, then points and shouts', asyn
   await A.page.mouse.up();
   const shouting = await pose();
   expect(shouting.pose).toBe('point');
-  // Facing A, who stands behind it (to its left on screen).
-  expect(Math.cos(shouting.facing)).toBeLessThan(-0.9);
+  // Turned right round to face A, who stood behind it.
+  expect(Math.cos(shouting.facing - f)).toBeLessThan(-0.9);
   expect((await tvLog(tv)).some((e) => e.e === 'glanceWindup' && e.by === npc && !e.toward)).toBe(
     false,
   );

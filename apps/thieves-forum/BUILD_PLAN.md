@@ -1103,6 +1103,7 @@ Rules:
   - [x] Pickpocket + NPC glance/shout + tests
   - [x] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
   - [x] Tip-off e2e
+  - [x] TF14-fix-1: registry unit tests (stale Vitest transform cache) and the NPC-glance e2e (NPC not yet arrived / still turning) fixed
   - [ ] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1153,6 +1154,7 @@ Rules:
   (`messages.ts`, filled by `phone.ts` `dialog()`) and the controller's `dialogSheet` (`screens/sheets.ts`,
   TF13's `screens/dialog.ts` was planned for it) greying rows over the cap. Needed from the
   orchestrator: assign these edits (a TF13-fix with those files in its Owns, or TF16/TF18).
+- [TF14-fix-1] 2026-12-07: (non-blocking) the `standNpc` debug hook (`src/host/debugHooks/tf14.ts`, outside TF14-fix-1's Owns) stands an NPC but leaves a look-around already under way (`nav.faceTo`, `nav.looks`, `nav.moment`), so the NPC's mind turns it back to its old heading after the hook sets `facing`. `tf14-tipoff.spec.ts` now works around it (waits for the body to settle, stands the pickpocket behind that facing). Needed from the integrator: in `standNpc`, also set `nav.faceTo = null; nav.looks = 0; nav.moment = 'none'` so the requested facing holds.
 
 Format: `- [TF#] YYYY-MM-DD: what's blocked, what was tried, what's needed from whom.`
 
@@ -1447,6 +1449,8 @@ Format: `- [TF#] decision: one line, with the reason.`
   is added: run `npx vitest --clearCache` once.
 - [TF13] decision: e2e hooks in `debugHooks/economy.ts` (`pawnRate`, `give`, `pinBuyer`/`unpinBuyer`,
   `coins`, `tossReadyIn`) and helpers in `e2e/helpers-tf13.ts`.
+- [TF14-fix-1] decision: `vitest.config.ts` sets `fsModuleCache: false`, because Vitest 5's on-disk transform cache (`node_modules/.vitest-cache` at the workspace root, on by default; deleting `node_modules/.vite` doesn't clear it) keys a module on its own source only, and an `import.meta.glob` registry (`net/registry.ts`, `debug.ts`) doesn't change when a milestone adds a file to `handlers/` or `context/`. The main checkout had a TF12-era `registry.ts` transform cached (7 handlers), so TF13's and TF14's handlers and providers were missing there (5 failures) while fresh worktree caches passed. Cold unit runs cost a few seconds more.
+- [TF14-fix-1] decision: the NPC-glance e2e polls `standNpc` itself instead of `liveNpcs` (which counts NPCs still walking in, which `standNpc` skips, so it returned null early in the round), then waits for the NPC's facing to settle and stands the pickpocket behind that facing, checking the wind-up and shout facings relative to it (see the §7 note on `standNpc`).
 
 ## 9. Final handoff (and early setup)
 
