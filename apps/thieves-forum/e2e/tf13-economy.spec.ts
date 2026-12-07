@@ -41,7 +41,8 @@ test('buy, sell to the pawnbroker, sell to an NPC, toss a coin', async ({ browse
   );
   const cheap = rows.reduce((x, y) => (y.price < x.price ? y : x));
   expect(cheap.price).toBeLessThanOrEqual(start);
-  await dialog.locator(`button[data-item="${cheap.item}"]`).click();
+  // A stall can list the same item twice (counter and shelf): either row buys one.
+  await dialog.locator(`button[data-item="${cheap.item}"]`).first().click();
   await expect.poll(async () => (await bagOf(tv, a)).items).toContain(cheap.item);
   expect((await bagOf(tv, a)).purse).toBe(start - cheap.price);
   // Buying is instant and ends the dialog; the coin pill shows the new bag on A only.
