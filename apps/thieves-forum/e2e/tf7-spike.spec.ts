@@ -3,7 +3,7 @@
 // non-leader has no Start; each phone's stick moves its own character in the stick direction (`__pcg.world()`);
 // the TV logs no console errors; the live NPC count stays within tolerance for 20 s at timeScale 2.
 // Also: `?stress=1&debug=1` runs the 8-bot crowd and reports FPS and step time (logged, BUILD_PLAN §8).
-import { closeContexts, expect, joinPhone, test, type Phone } from './helpers';
+import { closeContexts, expect, joinPhone, skipRules, test, type Phone } from './helpers';
 import { balance } from '../src/content';
 import { plannedNpcs } from '../src/host/sim/npc/churn';
 import { holdStick, openSpikeHost, phoneId, type W } from './helpers-tf7';
@@ -47,6 +47,9 @@ test('three phones drive their characters through the spike round', async ({ bro
   for (const p of phones.slice(1))
     await expect(lobby(p).locator('[data-action=start]')).toHaveCount(0);
   await start.click();
+  // The room's first Start opens How to play on the TV (SPEC §6.19); the leader skips it.
+  await expect(tv.locator('.tv-rules')).toBeVisible();
+  await skipRules(phones[0]!.page);
   await expect(tv.locator('[data-tv=roundStart]')).toBeVisible();
   for (const p of phones) await expect(p.page.locator('[data-screen=roundStart]')).toBeVisible();
 

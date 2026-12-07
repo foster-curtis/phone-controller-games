@@ -118,6 +118,8 @@ function poseFor(c: Character, speed: number): PoseId {
       return 'stocks';
     case 'caught':
       return 'caught';
+    case 'tossing':
+      return 'throw'; // the throw is a tell on the TV (SPEC §6.9)
     default:
       if (speed < TUNING.idleSpeed) return 'idle';
       return c.gait === 'jog' || c.gait === 'run' ? 'run' : 'walk';

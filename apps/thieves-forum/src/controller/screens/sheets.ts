@@ -31,17 +31,26 @@ export function dialogSheet(
       // No Leave (SPEC §6.6, user C2): walking away ends the dialog.
     );
   } else if (mode === 'buy') {
-    for (const r of d.buy)
-      body.append(
-        row(
-          itemIcon(r.item),
-          el('span', { class: 'label grow', text: r.name }),
-          el('b', { class: 'money', text: money(r.price) }),
-          btn('Buy', 'primary coin-edge', () => ctx.send({ t: 'buy', item: r.item }), {
-            'data-item': r.item,
-          }),
-        ),
+    const { weight, cap } = ctx.state;
+    for (const r of d.buy) {
+      // Over the pack cap: greyed and labelled "Too heavy" (SPEC §6.6 pack full; the host refuses too).
+      const heavy = r.weight !== undefined && cap > 0 && weight + r.weight > cap;
+      const buy = btn('Buy', 'primary coin-edge', () => ctx.send({ t: 'buy', item: r.item }), {
+        'data-item': r.item,
+      });
+      buy.disabled = heavy;
+      const line = row(
+        itemIcon(r.item),
+        el('span', { class: 'label grow', text: r.name }),
+        heavy
+          ? el('span', { class: 'caption', 'data-role': 'too-heavy', text: 'Too heavy' })
+          : null,
+        el('b', { class: 'money', text: money(r.price) }),
+        buy,
       );
+      if (heavy) line.classList.add('grey');
+      body.append(line);
+    }
     body.append(btn('Back', 'quiet', () => setMode('main')));
   } else {
     for (const r of d.ask)

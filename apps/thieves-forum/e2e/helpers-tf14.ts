@@ -2,7 +2,7 @@
 // hold the main button, read the TV event log, and tap a suspect in the phone's tip-off snapshot at a
 // snapshot pixel. Host hooks are `window.__pcg` (debugHooks/slice.ts, debugHooks/tf14.ts).
 import type { Browser, Page } from '@playwright/test';
-import { expect, joinPhone, pcg, type Phone } from './helpers';
+import { expect, joinPhone, pcg, skipRules, type Phone } from './helpers';
 import { openSpikeHost, phoneId, type SpikeHost } from './helpers-tf7';
 
 export interface TvEv {
@@ -47,6 +47,7 @@ export async function startMatch(browser: Browser, names: string[]): Promise<Mat
   const start = lobby(phones[0]!).locator('[data-action=start]');
   await expect(start).toBeEnabled();
   await start.click();
+  await skipRules(phones[0]!.page); // first Start: How to play (SPEC §6.19, TF12-fix-2)
   await expect.poll(() => pcg(tv, 'matchPhase'), { timeout: 20_000 }).toBe('play');
   for (const p of phones) await expect(p.page.locator('[data-screen=play]')).toBeVisible();
   const ids = await Promise.all(phones.map(phoneId));

@@ -178,4 +178,31 @@ describe('coin toss (SPEC §6.9)', () => {
     r.run(ticks(700));
     expect(c.activity.k).toBe('free');
   });
+
+  it('the TV shows the throw pose while he tosses (SPEC §6.9: the throw is a tell)', () => {
+    const r = rig(1);
+    ledger();
+    const c = thrower(r);
+    toss(r);
+    expect(c.pose).toBe('throw');
+    r.run(ticks(700));
+    expect(c.pose).not.toBe('throw');
+  });
+
+  it('a browsing thrower throws too, keeps his stall view open, then browses again (TF12-fix-2)', () => {
+    const r = rig(1);
+    ledger();
+    for (const m of r.sim.world.merchants) m.nextGlanceAt = 1e9;
+    r.browse(1, BAKERY);
+    const c = r.player(1);
+    expect(c.activity).toEqual({ k: 'browsing', stall: BAKERY });
+    const ev = toss(r);
+    expect(c.activity.k).toBe('tossing');
+    expect(c.pose).toBe('throw');
+    expect(c.browseAt).toBe(BAKERY);
+    const after = r.run(ticks(700));
+    const closed = [...ev, ...after].filter((e) => e.e === 'stallView' && e.stall === null);
+    expect(closed).toEqual([]);
+    expect(c.activity).toEqual({ k: 'browsing', stall: BAKERY });
+  });
 });

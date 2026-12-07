@@ -20,12 +20,11 @@ import { POSE_OVERRIDES } from '../movement';
 import type { StepContext } from '../systems';
 import { applyTipCommands, expireTips } from '../tipoff';
 import type { Activity, Character, EntityId, Hold, Npc, Tick, World } from '../types';
-import { isLuckyRoll, lowRoll } from './roll';
+import { isLucky, lowRoll } from '../economy/rolls';
 import { PICKPOCKET_TUNING as T } from './tuning';
 import type { PickpocketApi } from './types';
 
 export type { PickpocketApi } from './types';
-export { isLuckyRoll, lowRoll } from './roll';
 export { PICKPOCKET_TUNING } from './tuning';
 
 /** Characters that can't be pickpocketed or pickpocket (SPEC §6.13 stocks, §6.14, §6.18). */
@@ -249,7 +248,8 @@ function complete(ctx: StepContext, h: Hold & { target: { k: 'pocket'; victim: E
   const victim = charOf(w, h.target.victim);
   if (!actor || !victim || actor.side === null) return;
   const ledger = ledgerOf(w);
-  const roll = lowRoll(ctx.rng('loot'), b.pickpocket.amount, b.luck.skew);
+  const [min, max] = b.pickpocket.amount;
+  const roll = Math.floor(lowRoll(ctx.rng('loot'), min, max, b.luck.skew)); // money rounds down
   const has = victim.side ? (ledger?.account(victim.side)?.purse ?? 0) : victim.npc.purse;
   let take = Math.max(0, Math.min(roll, has));
   if (victim.side) take = ledger ? ledger.debit(victim.side, take, actor.side) : 0;
@@ -263,7 +263,7 @@ function complete(ctx: StepContext, h: Hold & { target: { k: 'pocket'; victim: E
   // Phone only (SPEC §6.11): no `tv` event for a successful pickpocket.
   if (actor.control.k !== 'npc') {
     const player = actor.control.playerId;
-    const lucky = take === roll && isLuckyRoll(roll, b.pickpocket.amount);
+    const lucky = take === roll && isLucky(roll, b.pickpocket.amount);
     ctx.emit({ ch: 'phone', player, e: 'pickpocketed', amount: take, lucky });
     ctx.emit({ ch: 'phone', player, e: 'bagChanged' });
   }

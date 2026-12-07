@@ -32,7 +32,8 @@ export interface HoldInfo {
 }
 
 export interface DialogState {
-  buy: { item: string; name: string; price: number }[];
+  /** Buy… rows; `weight` (TF12-fix-2) marks rows over the pack cap "Too heavy". */
+  buy: { item: string; name: string; price: number; weight?: number }[];
   ask: { slot: number; item: string; name: string }[];
 }
 

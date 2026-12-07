@@ -93,6 +93,10 @@ test('buy, sell to the pawnbroker, sell to an NPC, toss a coin', async ({ browse
   await A.page.locator('[data-role=toss]').click();
   await expect.poll(async () => (await bagOf(tv, a)).purse).toBe(purse0 - 1);
   expect(await pcg<number>(tv, 'tossReadyIn', a)).toBeGreaterThan(0);
+  // The phone's Toss coin button shows the cooldown (SPEC §6.17; TF12-fix-2 sends the real one).
+  const tossBtn = A.page.locator('[data-role=toss]');
+  await expect(tossBtn).toBeDisabled();
+  await expect(tossBtn).toHaveText(/^Toss coin \d+$/);
   const fresh = async () => (await pcg<TvEv[]>(tv, 'tvLog')).filter((e) => e.seq > seq0);
   await expect.poll(async () => (await fresh()).map((e) => e.e)).toContain('coinToss');
   await expect.poll(async () => (await fresh()).map((e) => e.e)).toContain('coinLanded');

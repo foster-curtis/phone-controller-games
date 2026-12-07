@@ -6,7 +6,8 @@ import { rngStream } from '@pcg/game-kit';
 import { describe, expect, it } from 'vitest';
 import { CONTENT } from '../../../../content';
 import { spawnPatrolGuard } from '../../guards';
-import { forceGlance, glanceChance, isBehind, lowRoll, pickpocket } from '../index';
+import { lowRoll } from '../../economy/rolls';
+import { forceGlance, glanceChance, isBehind, pickpocket } from '../index';
 import { harness, holdIn, phoneOf, tvOf, UPPER_Y } from './fixtures';
 
 const b = CONTENT.balance;
@@ -106,9 +107,9 @@ describe('the hold and the take (SPEC §6.8)', () => {
     expect(phoneOf(ev, A).some((e) => e.e === 'pickpocketed')).toBe(false);
   });
 
-  it('the low-weighted roll stays in [8, 20) and bunches low (median near a quarter up)', () => {
+  it('the take uses the economy lowRoll (TF12-fix-2): floored, in [8, 20), median near a quarter up', () => {
     const rng = rngStream(7, 'loot');
-    const rolls = Array.from({ length: 4000 }, () => lowRoll(rng, [8, 20], 2)).sort(
+    const rolls = Array.from({ length: 4000 }, () => Math.floor(lowRoll(rng, 8, 20, 2))).sort(
       (x, y) => x - y,
     );
     expect(rolls[0]).toBeGreaterThanOrEqual(8);

@@ -125,10 +125,9 @@ export const coinToss: DistractionHandler = {
     w.coins.push(coin);
     c.tossReadyAt = w.tick + ctx.ticks(b.cooldownMs);
     c.facing = Math.atan2(aim.y, aim.x);
-    // He stands for the throw. A browsing thrower already stands, and stays browsing: `tossing` would
-    // end his auto-browse and close his stall view (merchants step), BUILD_PLAN §7 [TF13].
-    if (c.activity.k === 'free')
-      c.activity = { k: 'tossing', until: w.tick + ctx.ticks(T.throwMs) };
+    // He stands for the throw (the TV's `throw` pose, a tell). A browsing thrower keeps his stall
+    // view: auto-browse skips `tossing` and resumes browsing after it (TF12-fix-2).
+    c.activity = { k: 'tossing', until: w.tick + ctx.ticks(T.throwMs) };
     ctx.emit({ ch: 'tv', e: 'coinToss', by: c.id, coin: coin.id, from, to: { ...coin.to } });
     const p = c.control.k === 'player' ? c.control.playerId : null;
     if (p) {

@@ -6,7 +6,7 @@
 // phone) and the TV reveals the cards lowest haul → highest. Host debug hooks (`?debug=1`,
 // debugHooks/slice.ts) place characters and guards and quiet the merchants so each beat is staged.
 import type { Page } from '@playwright/test';
-import { closeContexts, expect, joinPhone, pcg, test, type Phone } from './helpers';
+import { closeContexts, expect, joinPhone, pcg, skipRules, test, type Phone } from './helpers';
 import { openSpikeHost, phoneId } from './helpers-tf7';
 
 test.afterEach(closeContexts);
@@ -144,6 +144,7 @@ test('one round of the slice on three phones', async ({ browser }) => {
   const start = lobby(A).locator('[data-action=start]');
   await expect(start).toBeEnabled();
   await start.click();
+  await skipRules(A.page); // first Start: How to play (SPEC §6.19)
   for (const p of phones) await expect(p.page.locator('[data-screen=roundStart]')).toBeVisible();
   await expect.poll(() => pcg(tv, 'matchPhase'), { timeout: 15_000 }).toBe('play');
   for (const p of phones) await expect(p.page.locator('[data-screen=play]')).toBeVisible();

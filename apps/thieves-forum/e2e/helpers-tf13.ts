@@ -2,7 +2,7 @@
 // phones, guards off duty and merchants calm, standing a player somewhere, and reading a phone's bag.
 // Host hooks: debugHooks/slice.ts, debugHooks/merchants.ts, debugHooks/economy.ts (`?debug=1`).
 import type { Browser, Page } from '@playwright/test';
-import { expect, joinPhone, pcg, type Phone } from './helpers';
+import { expect, joinPhone, pcg, skipRules, type Phone } from './helpers';
 import { openSpikeHost, phoneId, type SpikeHost } from './helpers-tf7';
 
 export interface StallSpot {
@@ -32,6 +32,7 @@ export async function economyRound(browser: Browser): Promise<Round> {
   for (const p of [A, B]) await lobby(p).locator('[data-action=ready]').click();
   await expect(lobby(A).locator('[data-action=start]')).toBeEnabled();
   await lobby(A).locator('[data-action=start]').click();
+  await skipRules(A.page); // first Start: How to play (SPEC §6.19, TF12-fix-2)
   await expect.poll(() => pcg(tv, 'matchPhase'), { timeout: 15_000 }).toBe('play');
   for (const p of [A, B]) await expect(p.page.locator('[data-screen=play]')).toBeVisible();
   await pcg(tv, 'setTimeScale', 1);

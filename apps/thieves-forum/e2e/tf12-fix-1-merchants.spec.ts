@@ -6,7 +6,7 @@
 // a release during the wind-up is safe; (d) an emptied counter spot is refilled from back stock;
 // (e) the dialog has no Leave. Host debug hooks: debugHooks/slice.ts and debugHooks/merchants.ts.
 import type { Browser, Page } from '@playwright/test';
-import { closeContexts, expect, joinPhone, pcg, test, type Phone } from './helpers';
+import { closeContexts, expect, joinPhone, pcg, skipRules, test, type Phone } from './helpers';
 import { openSpikeHost, phoneId } from './helpers-tf7';
 
 test.afterEach(closeContexts);
@@ -60,6 +60,7 @@ async function round(browser: Browser) {
   for (const p of [A, B]) await lobby(p).locator('[data-action=ready]').click();
   await expect(lobby(A).locator('[data-action=start]')).toBeEnabled();
   await lobby(A).locator('[data-action=start]').click();
+  await skipRules(A.page); // first Start: How to play (SPEC §6.19)
   await expect.poll(() => pcg(tv, 'matchPhase'), { timeout: 15_000 }).toBe('play');
   for (const p of [A, B]) await expect(p.page.locator('[data-screen=play]')).toBeVisible();
   await pcg(tv, 'setTimeScale', 1);

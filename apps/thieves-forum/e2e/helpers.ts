@@ -126,3 +126,15 @@ export function pcg<T = unknown>(page: Page, name: string, ...args: unknown[]): 
     [name, args] as const,
   ) as Promise<T>;
 }
+
+// ---- TF12-fix-2 (additive) ----
+
+/**
+ * The room's first Start opens How to play (SPEC §6.19): waits for the leader's rules screen and taps
+ * Skip, which goes on to the round.
+ */
+export async function skipRules(leader: Page): Promise<void> {
+  const rules = leader.locator('[data-screen=rules]');
+  await expect(rules).toBeVisible();
+  await rules.locator('[data-action=skip]').click();
+}

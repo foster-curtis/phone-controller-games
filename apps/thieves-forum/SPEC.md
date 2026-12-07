@@ -851,7 +851,8 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
   handshake, as in Say Cheese).
 - **Private events (host → phone, only to that player):** `stallView { view | null }`, `holdStart`,
   `holdEnd { result: complete | cancelled | caught }`, `toast`, `bag`, `outfit`, `context` (the main
-  button's label, toss cooldown, whether Tip guard and Catch! are live), `dialog`, `merchantReply
+  button's label, toss cooldown, whether Tip guard and Catch! are live), `dialog` (Buy… rows with price and
+  weight, Ask about… rows), `merchantReply
   { stall, line }` (the answer to "Just browsing", TF12-fix-1), `sellSheet`, `pawnSheet`, `caught`,
   `tipSnapshot` (header + hit areas, §12.6), `tipResult`, and blob `chunk`s. The stall view opens and
   closes with `stallView` as the character enters and leaves a stall's browse zone (§6.6).
@@ -956,7 +957,7 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 
 | File | Holds |
 | --- | --- |
-| `src/shared/messages.ts` | `GAME_ID`, `PROTOCOL_VERSION`, phone → host input and events, host → phone screens and private events, guards; additive at TF12-fix-1: host → phone `merchantReply { stall, line }` (`browse` and the `leave` pick stay accepted, unused) |
+| `src/shared/messages.ts` | `GAME_ID`, `PROTOCOL_VERSION`, phone → host input and events, host → phone screens and private events, guards; additive at TF12-fix-1: host → phone `merchantReply { stall, line }` (`browse` and the `leave` pick stay accepted, unused); additive at TF12-fix-2: `PriceRow.weight?` (the dialog's Buy… rows carry each item's pack weight, so the phone marks rows over the cap "Too heavy") |
 | `src/shared/hold.ts` | `HoldKind`, `holdStart` / `holdEnd`, `HoldEstimator` |
 | `src/shared/viewer/types.ts`, `src/shared/blob-transfer/types.ts` | `StallView`, `TipSnapshot`, `HitArea`; `Chunk`, `Ack`, limits |
 | `src/shared/sfx.ts`, `src/shared/audio/types.ts` | `SfxCue`, `Sfx`, `noopSfx`; `AudioMap` |

@@ -133,6 +133,8 @@ export interface PriceRow {
   item: ItemId;
   name: string;
   price: number;
+  /** Pack weight, on the dialog's Buy… rows: the phone marks rows over the cap "Too heavy" (TF12-fix-2). */
+  weight?: number;
 }
 
 export interface SellSheet {
@@ -217,7 +219,11 @@ const isOutfit = (v: unknown): v is Outfit =>
 const isPackItem = (v: unknown): v is PackItem =>
   isObj(v) && isStr(v.item) && isStr(v.name) && isNat(v.value) && isNat(v.weight);
 const isPriceRow = (v: unknown): v is PriceRow =>
-  isObj(v) && isStr(v.item) && isStr(v.name) && isNat(v.price);
+  isObj(v) &&
+  isStr(v.item) &&
+  isStr(v.name) &&
+  isNat(v.price) &&
+  (v.weight === undefined || isNat(v.weight));
 const isLobbyPlayer = (v: unknown): v is LobbyPlayer =>
   isObj(v) &&
   isStr(v.name) &&

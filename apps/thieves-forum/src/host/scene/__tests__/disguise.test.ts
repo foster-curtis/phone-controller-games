@@ -73,6 +73,7 @@ describe('scene disguise', () => {
     fake.join('p2', 'Marcus');
     for (const id of ['p1', 'p2']) fake.msg(id, { t: 'ready', ready: true });
     expect(rt.start('p1')).toBe(true);
+    rt.control('skip'); // first Start: How to play (SPEC §6.19)
     for (let i = 0; i < 400; i++) rt.tick(16);
     const f = rt.frame(16)!;
     expect(f.view.characters.length).toBeGreaterThanOrEqual(2);

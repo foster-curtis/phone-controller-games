@@ -850,7 +850,8 @@ function autoBrowse(ctx: StepContext): void {
       stopBrowsing(ctx, c); // disconnected (takeover): the mind drives now
       continue;
     }
-    if (c.activity.k === 'holding') continue; // a grab keeps him at the stall
+    // A grab keeps him at the stall; a coin throw (SPEC §6.9) keeps his view open until he's done.
+    if (c.activity.k === 'holding' || c.activity.k === 'tossing') continue;
     const cur = c.browseAt ?? null;
     const free = c.activity.k === 'free' || c.activity.k === 'browsing';
     const next = free ? browseZoneStall(ctx.world, ctx.content, c.x, c.y, cur) : null;

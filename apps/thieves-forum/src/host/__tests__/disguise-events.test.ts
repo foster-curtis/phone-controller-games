@@ -65,6 +65,7 @@ function setup() {
   for (const p of PLAYERS) fake.join(p.id, p.name);
   for (const p of PLAYERS) fake.msg(p.id, { t: 'ready', ready: true });
   expect(rt.start(A.id)).toBe(true);
+  rt.control('skip'); // first Start: How to play (SPEC §6.19)
   tick(Math.ceil(4300 / 16));
   expect(rt.matchPhase()).toBe('play');
   const sim = rt.sim()!;

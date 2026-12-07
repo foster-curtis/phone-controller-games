@@ -54,6 +54,10 @@ describe('spike runtime', () => {
     fake.msg('p2', { t: 'leader', action: 'start' });
     expect(rt.phase()).toBe('lobby');
     fake.msg('p1', { t: 'leader', action: 'start' });
+    // The room's first Start opens How to play (SPEC §6.19, TF12-fix-2); the leader skips it.
+    expect(rt.matchPhase()).toBe('rules');
+    expect(screensTo(fake, 'p1').at(-1)).toBe('rules');
+    fake.msg('p1', { t: 'leader', action: 'skip' });
     expect(rt.phase()).toBe('opening');
     expect(screensTo(fake, 'p1').at(-1)).toBe('roundStart');
   });
@@ -93,6 +97,7 @@ describe('spike runtime', () => {
     fake.join('p2', 'Marcus');
     ready('p1', 'p2');
     expect(rt.start()).toBe(true);
+    rt.control('skip'); // first Start: How to play (SPEC §6.19)
     run(4200);
     expect(rt.phase()).toBe('play');
     expect(rt.tvView().phase).toBe('play');
@@ -115,6 +120,7 @@ describe('spike runtime', () => {
       s.fake.join('p2', 'B');
       s.ready('p1', 'p2');
       s.rt.start();
+      s.rt.control('skip'); // first Start: How to play (SPEC §6.19)
     }
     b.rt.setTimeScale(2);
     a.run(1000);

@@ -263,6 +263,34 @@ describe('sheets', () => {
     expect(rig.q('[data-sheet=dialog]')).toBeNull();
   });
 
+  it('Buy… rows over the pack cap are greyed and say "Too heavy" (TF12-fix-2)', () => {
+    const rig = mountApp();
+    rig.sample('dialog');
+    rig.emit({ t: 'bag', bag: 20, pack: [], weight: 13, cap: 15 });
+    rig.emit({
+      t: 'dialog',
+      open: true,
+      buy: [
+        { item: 'loaf-of-bread', name: 'Loaf of bread', price: 2, weight: 1 },
+        { item: 'honey-jar', name: 'Honey jar', price: 8, weight: 3 },
+      ],
+      ask: [],
+    });
+    rig.q('[data-pick=buy]').click();
+    const light = rig.q<HTMLButtonElement>('[data-sheet=dialog] [data-item=loaf-of-bread]');
+    const heavy = rig.q<HTMLButtonElement>('[data-sheet=dialog] [data-item=honey-jar]');
+    expect(light.disabled).toBe(false);
+    expect(heavy.disabled).toBe(true);
+    expect(heavy.closest('.row')!.classList.contains('grey')).toBe(true);
+    expect(heavy.closest('.row')!.textContent).toContain('Too heavy');
+    expect(light.closest('.row')!.textContent).not.toContain('Too heavy');
+    // Selling frees room: the sheet redraws from the bag.
+    rig.emit({ t: 'bag', bag: 20, pack: [], weight: 10, cap: 15 });
+    expect(rig.q<HTMLButtonElement>('[data-sheet=dialog] [data-item=honey-jar]').disabled).toBe(
+      false,
+    );
+  });
+
   it('merchant dialog has no Leave (TF12-fix-1)', () => {
     const rig = mountApp();
     rig.sample('dialog');

@@ -147,7 +147,6 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     rng: rngStream(opts.seed ?? Math.floor(Math.random() * 0x7fffffff), 'match'),
     now: () => gameMs,
     content,
-    rulesOnFirstStart: false,
   });
 
   function makeLoop() {

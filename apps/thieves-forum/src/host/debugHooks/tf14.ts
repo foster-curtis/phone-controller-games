@@ -53,6 +53,10 @@ const tf14: HookGroup = (rt, register) => {
       nav.path = [];
       nav.alley = -1;
       nav.pauseUntil = w.tick + Math.round(ms / (1000 / 60));
+      // Drop a look-around under way, so the mind doesn't turn him back (BUILD_PLAN §7 [TF14-fix-1]).
+      nav.faceTo = null;
+      nav.looks = 0;
+      nav.moment = 'none';
     }
     return best.id;
   });

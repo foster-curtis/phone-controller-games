@@ -131,7 +131,9 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
       stallPane = null;
     }
 
-    const dsig = st.dialog ? `${dialogMode}|${JSON.stringify(st.dialog)}` : '';
+    const dsig = st.dialog
+      ? `${dialogMode}|${st.weight}/${st.cap}|${JSON.stringify(st.dialog)}`
+      : '';
     if (dsig !== dialogSig) {
       dialogSig = dsig;
       drop(dialogEl);

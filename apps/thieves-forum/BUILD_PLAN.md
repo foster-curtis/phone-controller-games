@@ -1094,6 +1094,7 @@ Rules:
   - [x] Slice e2e + disguise-events test
   - [x] Merged to `thieves-forum` and pushed
   - [x] User approved C2 (slice, 3 players, iOS + Android)
+  - [x] TF12-fix-2: S5 integration wiring (rules on first Start, toss cooldown, Lucky toast, throw pose, Too heavy, standNpc, lowRoll)
 - **TF13**
   - [x] Rolls, buy, pawnbroker, NPC selling, NPC buying + tests
   - [x] Coin toss handler + scene + tests
@@ -1140,21 +1141,7 @@ Rules:
 
 ## 7. Blockers
 
-- [TF15] 2026-12-07: (non-blocking) How to play does not yet open on the room's first Start: `src/host/game.ts:150` passes `rulesOnFirstStart: false` (TF12), and game.ts is outside TF15's Owns. Needed from the integrator: delete that line (default is true) and update `tf7-spike.spec.ts`, which starts straight into the round, to press Next/Skip first. The lobby How to play flow works without it.
-- [TF13] 2026-12-07: four TF13 pieces need small edits to files outside TF13's Owns (TF12's wiring and
-  TF2's movement; editing them was refused), so they are not done: (1) `src/host/net/phone.ts`
-  `context()` sends `tossReadyInMs: 0`, so the phone's Toss coin button shows no cooldown (the host
-  still refuses tosses inside the 8 s); needs `tossReadyInMs` from `character.tossReadyAt − tick` (wall
-  ms) with the tick, not the ms, in the resend signature; (2) its `sold` toast text is `+N` for a
-  lucky sale too (kind `lucky`, gold edge); SPEC §6.4 wants "Lucky! +N"; (3) `src/host/sim/movement.ts`
-  `poseFor` has no `case 'tossing': return 'throw'`, so the TV shows no throw (SPEC §6.9 "the throw is
-  a tell"), and `merchants/index.ts` `autoBrowse` would need to skip `tossing` like `holding` before a
-  browsing thrower can take the throw pose (TF13 leaves a browsing thrower browsing); (4) the dialog's
-  Buy… rows can't show "Too heavy" (the host refuses the buy): needs an additive `PriceRow.weight?`
-  (`messages.ts`, filled by `phone.ts` `dialog()`) and the controller's `dialogSheet` (`screens/sheets.ts`,
-  TF13's `screens/dialog.ts` was planned for it) greying rows over the cap. Needed from the
-  orchestrator: assign these edits (a TF13-fix with those files in its Owns, or TF16/TF18).
-- [TF14-fix-1] 2026-12-07: (non-blocking) the `standNpc` debug hook (`src/host/debugHooks/tf14.ts`, outside TF14-fix-1's Owns) stands an NPC but leaves a look-around already under way (`nav.faceTo`, `nav.looks`, `nav.moment`), so the NPC's mind turns it back to its old heading after the hook sets `facing`. `tf14-tipoff.spec.ts` now works around it (waits for the body to settle, stands the pickpocket behind that facing). Needed from the integrator: in `standNpc`, also set `nav.faceTo = null; nav.looks = 0; nav.moment = 'none'` so the requested facing holds.
+_None._
 
 Format: `- [TF#] YYYY-MM-DD: what's blocked, what was tried, what's needed from whom.`
 
@@ -1451,6 +1438,19 @@ Format: `- [TF#] decision: one line, with the reason.`
   `coins`, `tossReadyIn`) and helpers in `e2e/helpers-tf13.ts`.
 - [TF14-fix-1] decision: `vitest.config.ts` sets `fsModuleCache: false`, because Vitest 5's on-disk transform cache (`node_modules/.vitest-cache` at the workspace root, on by default; deleting `node_modules/.vite` doesn't clear it) keys a module on its own source only, and an `import.meta.glob` registry (`net/registry.ts`, `debug.ts`) doesn't change when a milestone adds a file to `handlers/` or `context/`. The main checkout had a TF12-era `registry.ts` transform cached (7 handlers), so TF13's and TF14's handlers and providers were missing there (5 failures) while fresh worktree caches passed. Cold unit runs cost a few seconds more.
 - [TF14-fix-1] decision: the NPC-glance e2e polls `standNpc` itself instead of `liveNpcs` (which counts NPCs still walking in, which `standNpc` skips, so it returned null early in the round), then waits for the NPC's facing to settle and stands the pickpocket behind that facing, checking the wind-up and shout facings relative to it (see the §7 note on `standNpc`).
+- [TF15] decision: copy lives in `src/content/rules.ts` as plain data (`RULES_COPY`, art names as strings); `src/host/ui/rules/cards.ts` composes the `RulesCard`s and illustrations, so content never imports host code. All copy is DRAFT (`RULES_COPY_STATUS`) until C3.
+- [TF15] decision: `placeholder.ts` now re-exports the real cards as `PLACEHOLDER_CARDS`, because `tvUi.ts` (TF6's, not TF15's) imports its default cards from there; no wiring change needed for `?ui=rules` or the match.
+- [TF15] decision: each illustration is a row of three delivered SVGs (characters, effects, items, stall) laid out with inline flex styles, because `tv.css` is outside TF15's Owns and has no row class; no colors or fonts are set inline.
+- [TF15] decision: no card uses a `note` yet, because the §6.19 outline has none; the field is wired through for C3 edits.
+- [TF12-fix-2] decision: resolved the S5 §7 integration items ([TF15] How to play on the room's first Start: `game.ts` no longer passes `rulesOnFirstStart: false`; [TF13] real `tossReadyInMs`, "Lucky! +N", the `throw` pose, "Too heavy" Buy… rows; [TF14-fix-1] `standNpc` clears the look-around; TF14's local roll swapped for TF13's `lowRoll`).
+- [TF12-fix-2] contract+: `src/shared/messages.ts` `PriceRow.weight?` (guarded in `isPriceRow`), filled on the dialog's Buy… rows by `net/phone.ts` `dialog()`; SPEC §12.5 and §12.11 updated.
+- [TF12-fix-2] decision: the context's resend signature is `[main, tossReadyAt tick, tip, catch]` and the message carries `tossReadyInMs = (tossReadyAt − tick) × STEP_MS ÷ timeScale`, because the ms left changes every step while the ready tick doesn't; the phone counts down from receipt.
+- [TF12-fix-2] decision: a lucky pickpocket toast also reads "Lucky! +N" (not only a sale), because SPEC §6.4 gives the flourish to both.
+- [TF12-fix-2] decision: every coin toss (free or browsing) sets `tossing` for the throw; auto-browse skips `tossing` like `holding`, so `browseAt` and the stall view stay and he browses again when the throw ends, because the throw must show on the TV (SPEC §6.9) without closing the phone's stall view.
+- [TF12-fix-2] decision: "Too heavy" lives in `screens/sheets.ts` `dialogSheet` (TF13 never split out `screens/dialog.ts`): a Buy… row whose `weight` would pass the cap is greyed (`.row.grey`), labelled and its Buy disabled; the play screen's dialog signature now includes the bag's weight/cap so the sheet redraws when the pack changes. No `weight` (an old host) means no check.
+- [TF12-fix-2] decision: the pickpocket take is `Math.floor(lowRoll(rng, min, max, skew))` from `sim/economy/rolls.ts` and "Lucky" is economy's `isLucky` (same formula, one draw, top quarter), so seeded results are unchanged; `pickpocket/roll.ts` and its re-export from `pickpocket/index.ts` (TF14's, used only by its test) are gone.
+- [TF12-fix-2] decision: specs that Start a round (`tf7-spike`, `tf12-slice`, `tf12-fix-1-merchants`, and the TF13/TF14 start helpers in `helpers-tf13.ts`/`helpers-tf14.ts`) tap Skip on the leader's rules screen via `skipRules` (`e2e/helpers.ts`); the runtime and disguise unit tests send `control('skip')` after Start.
+- [TF12-fix-2] decision: moved the four [TF15] decision lines from the end of the file (after §10, a merge slip) into §8.
 
 ## 9. Final handoff (and early setup)
 
@@ -1539,7 +1539,3 @@ monorepo. You run in an ephemeral cloud sandbox: anything not pushed is lost.
 
 {Optional: "Checkpoint approved: C1. Preview URL: https://…" / "C2 notes: …" / "Audio delivered" / "Cut approved: …"}
 ```
-- [TF15] decision: copy lives in `src/content/rules.ts` as plain data (`RULES_COPY`, art names as strings); `src/host/ui/rules/cards.ts` composes the `RulesCard`s and illustrations, so content never imports host code. All copy is DRAFT (`RULES_COPY_STATUS`) until C3.
-- [TF15] decision: `placeholder.ts` now re-exports the real cards as `PLACEHOLDER_CARDS`, because `tvUi.ts` (TF6's, not TF15's) imports its default cards from there; no wiring change needed for `?ui=rules` or the match.
-- [TF15] decision: each illustration is a row of three delivered SVGs (characters, effects, items, stall) laid out with inline flex styles, because `tv.css` is outside TF15's Owns and has no row class; no colors or fonts are set inline.
-- [TF15] decision: no card uses a `note` yet, because the §6.19 outline has none; the field is wired through for C3 edits.

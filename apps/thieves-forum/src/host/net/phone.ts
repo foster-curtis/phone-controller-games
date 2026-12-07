@@ -138,7 +138,8 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
       if (sl.item === null) continue;
       const def = o.content.items.find((i) => i.id === sl.item);
       if (!def) continue;
-      buy.push({ item: def.id, name: def.name, price: def.value });
+      // `weight` lets the phone mark rows over the pack cap "Too heavy" (SPEC §6.6, §6.17).
+      buy.push({ item: def.id, name: def.name, price: def.value, weight: def.weight });
       if (sl.row === 'shelf' && !sl.forward)
         ask.push({ slot: sl.slot, item: def.id, name: def.name });
     }
@@ -152,18 +153,17 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
     const main = live
       ? mainAction(o.providers, { world: w, character: c, content: o.content })
       : null;
-    const msg: HostMsg = {
-      t: 'context',
-      main,
-      tossReadyInMs: 0, // coin toss is TF13
-      tip: live && c.activity.k === 'free', // TF14: Tip guard while free to act (SPEC §6.13)
-      catch: live && !NO_CATCH.has(c.activity.k),
-    };
-    const sig = JSON.stringify(msg);
+    const tip = live && c.activity.k === 'free'; // TF14: Tip guard while free to act (SPEC §6.13)
+    const canCatch = live && !NO_CATCH.has(c.activity.k);
+    // Toss coin cooldown (SPEC §6.9, §6.17): the signature carries the ready tick, not the ms left, so
+    // a cooldown doesn't resend every step; the phone counts the wall ms down itself.
+    const readyAt = live ? c.tossReadyAt : 0;
+    const sig = JSON.stringify([main, readyAt, tip, canCatch]);
     const s = slot(player);
     if (!force && sig === s.context) return;
     s.context = sig;
-    o.send(msg, player);
+    const tossReadyInMs = live ? wall(Math.max(0, (readyAt - w.tick) * STEP_MS)) : 0;
+    o.send({ t: 'context', main, tossReadyInMs, tip, catch: canCatch }, player);
   }
 
   function toast(
@@ -200,7 +200,8 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
         toast(p, 'gain', `+${e.value} ${itemName(e.item)}`, e.value);
         return;
       case 'pickpocketed':
-        toast(p, e.lucky ? 'lucky' : 'gain', `+${e.amount}`, e.amount);
+        // A top-quarter roll gets the gold-edged "Lucky! +N" (SPEC §6.4).
+        toast(p, e.lucky ? 'lucky' : 'gain', `${e.lucky ? 'Lucky! ' : ''}+${e.amount}`, e.amount);
         return;
       case 'robbed':
         toast(p, 'loss', `Your purse feels lighter… −${e.amount}`, -e.amount);
@@ -209,7 +210,7 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
         toast(p, 'info', `${itemName(e.item)} −${e.price}`, -e.price);
         return;
       case 'sold':
-        toast(p, e.lucky ? 'lucky' : 'gain', `+${e.price}`, e.price);
+        toast(p, e.lucky ? 'lucky' : 'gain', `${e.lucky ? 'Lucky! ' : ''}+${e.price}`, e.price);
         return;
       case 'wrongGrab':
         toast(p, 'loss', `Wrong grab −${e.penalty}`, -e.penalty);
