@@ -6,7 +6,6 @@
 // that fall inside the frame, and redraws the cones, coins, labels and panel. Reduced motion (or the
 // debug `seek`) replays the script up to one time in small steps and stops: a still key frame, the
 // same picture the loop shows at that moment. The game is destroyed with the card (no leaks).
-import { debugEnabled } from '@pcg/game-kit';
 import * as Phaser from 'phaser';
 import { theme } from '../../../shared/theme';
 import { ATLASES } from '../../render/assets';
@@ -480,7 +479,9 @@ export function mountRulesScene(
     game.canvas.dataset.rulesScene = script.id;
     game.canvas.setAttribute('aria-hidden', 'true');
   });
-  const debug = debugEnabled(import.meta.env.DEV);
+  const debug =
+    import.meta.env.DEV ||
+    new URLSearchParams(globalThis.location?.search ?? '').get('debug') === '1';
   const probe = { id: script.id, stillMs: script.stillMs, seek: (ms: number) => scene?.seek(ms) };
   if (debug) (window as unknown as { __pcgRules?: typeof probe }).__pcgRules = probe;
 

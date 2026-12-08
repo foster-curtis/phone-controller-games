@@ -139,7 +139,7 @@ export interface DecorDef {
 export interface ControlsState {
   /** `play`: the controller; `stall`: the stall view (GRAB on a tile); `dialog`: the merchant's sheet. */
   mode: 'play' | 'stall' | 'dialog';
-  /** The control the card is about (pulsing outline). */
+  /** The widget the card is about (pulsing outline). */
   highlight: Highlight;
   /** Control held down now (pressed look, finger dot). */
   press: Highlight | null;
@@ -161,7 +161,7 @@ export interface RulesScript {
   id: string;
   /** Loop length, ms, including the hold at the end. Every cue ends before it. */
   loopMs: number;
-  /** The key frame shown under reduced motion: mid-action, the control visible. */
+  /** The key frame shown under reduced motion: mid-action, the widget visible. */
   stillMs: number;
   actors: readonly ActorDef[];
   stalls: readonly StallDef[];
@@ -182,7 +182,7 @@ export function stepAt(steps: readonly ActorStep[], t: number): number {
   return i;
 }
 
-/** Every control a phone panel highlights over a loop (a card that names an action must have one). */
+/** Every widget a phone panel highlights over a loop (a card that names an action must have one). */
 export function highlightsOf(def: PhoneDef, loopMs: number, stepMs = 50): Set<Highlight> {
   const out = new Set<Highlight>();
   for (let t = 0; t < loopMs; t += stepMs) out.add(def.state(t).highlight);

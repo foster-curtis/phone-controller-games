@@ -1,11 +1,11 @@
 // The phone-controls panel on a How to play card (SPEC §6.19, §6.17): a landscape phone drawn in the
 // controller's real layout (floating joystick on the left; on the right the round main button with its
 // hold bar above it and the Toss / Tip / Catch! row below; the stall view's grab tiles; the merchant's
-// dialog sheet). The control the card is about pulses in the accent color; a held control looks
+// dialog sheet). The widget the card is about pulses in the accent color; a held widget looks
 // pressed, with a fingertip dot. Colors and fonts come from `shared/theme.ts` only (it mirrors
 // brand.css), shapes from the controller's CSS (`controller.css`: `.btn`, `.main`, `.hold-bar`).
 // Everything redraws from a `ControlsState` and the loop time, so the panel scrubs with the scene.
-import * as Phaser from 'phaser';
+import type * as Phaser from 'phaser';
 import { theme } from '../../../shared/theme';
 import {
   addPiece,
@@ -335,7 +335,7 @@ export class PhonePanel {
 
   // ---- drawing helpers --------------------------------------------------------------------------
 
-  /** The pulsing accent outline around the control the card is about. */
+  /** The pulsing accent outline around the widget the card is about. */
   private glow(cx: number, cy: number, r: number, pulse: number, w = 0, h = 0, radius = 0): void {
     const g = this.g;
     g.lineStyle(4, theme.color.accent.num, 0.45 + 0.55 * pulse);
@@ -343,7 +343,7 @@ export class PhonePanel {
     else g.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, radius);
   }
 
-  /** A fingertip on a held control. */
+  /** A fingertip on a held widget. */
   private finger(x: number, y: number): void {
     this.g.fillStyle(theme.color.brandPaper.num, 0.28).fillCircle(x, y, 13);
     this.g.lineStyle(2, theme.color.brandPaper.num, 0.7).strokeCircle(x, y, 13);
