@@ -416,12 +416,13 @@ describe('round start', () => {
     ]);
   });
 
-  it('a join after Start waits for the next round start', () => {
+  it('a join during the reveal waits for the next round start (TF16: earlier joins walk on)', () => {
     const s = started(2);
+    playRound(s, [0, 0]);
+    // playRound ends in the transition; a reveal join is the same rule (SPEC §6.18).
     s.m.dispatch({ type: 'join', id: 'late', name: 'Late' });
     expect(s.m.screenFor('late')).toEqual({ s: 'waiting', reason: 'nextRound' });
     expect(s.m.state().players[2]).toMatchObject({ waiting: true, joinedRound: 2 });
-    playRound(s, [0, 0]);
     const fx = s.advance(T.transitionMs);
     const e = fx.find((x) => x.k === 'roundStart');
     expect(e?.k === 'roundStart' && e.start.players.map((p) => p.id)).toEqual(['p0', 'p1', 'late']);
@@ -501,6 +502,7 @@ describe('reveal and podium', () => {
       total: 12,
       tied: true,
       leader: false,
+      stats: expect.objectContaining({ theftsSucceeded: 0, pickpocketAvg: null, biggest: null }),
     });
     for (let step = 1; step <= 3; step++) {
       s.advance(T.podiumStepMs);

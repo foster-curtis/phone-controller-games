@@ -2,7 +2,10 @@
 // Start only) → round start → play → hands up → reveal → transition, three times, → podium → lobby with
 // the same players. Events in, effects out: the host wiring (TF12) turns effects into relay messages,
 // round sims and TV renders. Time comes from the `now` option, randomness from the `rng` option, so the
-// machine runs headless. Mid-round joins, disconnect takeover and the guard rush are TF16's.
+// machine runs headless. TF16: mid-round joins walk on (the wiring spawns them and reports back), a
+// disconnect or reconnect in a round asks for a takeover or reclaim, the transition names the top
+// earners for the guard rush, the private per-player match stats ride on each phone's match-end
+// screen, and each player's last-round outfit is kept for the podium (SPEC §6.15, §6.17, §6.18).
 import {
   openRulesOverview,
   rngStream,
@@ -13,7 +16,7 @@ import {
 } from '@pcg/game-kit';
 import { minPlayers } from '../../../game.meta';
 import { CONTENT } from '../../content';
-import type { Content, Outfit } from '../../content/types';
+import type { Content, EntryId, Outfit } from '../../content/types';
 import {
   cleanName,
   MAX_PLAYERS,
@@ -24,14 +27,16 @@ import {
 } from '../../shared/messages';
 import { PLAYER_COLOR_IDS, type PlayerColorId } from '../../shared/theme';
 import { resolveLeader } from '../party';
+import type { SimEvent } from '../sim/events';
 import { assignOutfit, OUTFIT_STREAM } from '../sim/outfits';
 import type { RevealView } from '../sim/snapshot';
 import type { EntityId, PlayerId, RoundStart } from '../sim/types';
 import type { TvControl, TvView } from '../ui/types';
 import { pickOpenStalls } from './openStalls';
 import { matchTotals, revealOrder, topEarners } from './results';
+import { createStatsTally } from './stats';
 import { MATCH_TUNING, type MatchTuning } from './tuning';
-import type { MatchPlayer, MatchState, MatchTotal, RoundHaul, RoundResult } from './types';
+import type { MatchPlayer, MatchState, MatchTotal, RoundHaul, RoundResult, Side } from './types';
 
 export interface MatchOptions {
   /** Draws each match's seed (open stalls and round seeds derive from it). */
@@ -73,7 +78,23 @@ export type MatchEvent =
       characters: Readonly<Record<PlayerId, EntityId>>;
     }
   /** Advances phase deadlines against `now()`. */
-  | { type: 'tick' };
+  | { type: 'tick' }
+  /**
+   * TF16: a mid-round joiner's character is on its way in (SPEC §6.18): the walk-on screen shows the
+   * outfit and the entry, and the phone takes over at `handOffAt` (host ms).
+   */
+  | {
+      type: 'walkedOn';
+      id: PlayerId;
+      outfit: Outfit;
+      entry: EntryId;
+      label: string;
+      handOffAt: number;
+    }
+  /** TF16: the walk-on's phone has control ("Your turn!"). */
+  | { type: 'handOff'; id: PlayerId }
+  /** TF16: one sim step's events, for the per-player match stats (SPEC §6.17). */
+  | { type: 'events'; events: readonly SimEvent[] };
 
 export type Effect =
   /** `tvView()` changed. */
@@ -87,12 +108,21 @@ export type Effect =
   /** Time up: freeze controls and answer with a `hauls` event (SPEC §6.14). */
   | { k: 'handsUp'; round: number }
   | { k: 'reveal'; round: number }
-  /** Round transition (guard rush, fade); the round sim ends with it. */
-  | { k: 'transition'; round: number }
+  /**
+   * Round transition (guard rush, fade); the round sim ends with it. `top` (TF16): the top earners'
+   * characters, whom the main guard charges (SPEC §6.14).
+   */
+  | { k: 'transition'; round: number; top: EntityId[] }
   | { k: 'podium'; totals: MatchTotal[] }
   /** Back in the lobby (Play again, or the end of a lobby How to play). */
   | { k: 'lobby' }
-  | { k: 'left'; id: PlayerId };
+  | { k: 'left'; id: PlayerId }
+  /** TF16: a player joined mid-round: walk them on (SPEC §6.18); report back with `walkedOn`. */
+  | { k: 'walkOn'; id: PlayerId; side: Side }
+  /** TF16: a player's phone dropped: NPC behavior takes their character over (SPEC §6.18). */
+  | { k: 'takeover'; id: PlayerId }
+  /** TF16: a dropped phone is back: it reclaims its character. */
+  | { k: 'reclaim'; id: PlayerId };
 
 export interface Match {
   dispatch(event: MatchEvent): Effect[];
@@ -135,6 +165,12 @@ export function createMatch(opts: MatchOptions): Match {
   let revealStep = 0;
   let podiumStep = 0;
   let totals: MatchTotal[] = [];
+  const stats = createStatsTally(content);
+  /** Mid-round joiners walking on: null until the wiring reports where (SPEC §6.18). */
+  const walking = new Map<
+    PlayerId,
+    { outfit: Outfit; entry: EntryId; label: string; handOffAt: number } | null
+  >();
 
   const now = () => opts.now();
   const find = (id: PlayerId) => st.players.find((p) => p.id === id);
@@ -179,7 +215,10 @@ export function createMatch(opts: MatchOptions): Match {
   function enterRoundStart(round: number): Effect[] {
     for (const p of st.players) if (p.waiting && p.joinedRound <= round) p.waiting = false;
     const players = active();
+    walking.clear();
+    stats.round();
     if (round === 1) {
+      stats.reset();
       st.results = [];
       st.openStalls = pickOpenStalls(st.seed, players.length, content.layout, b);
     }
@@ -201,7 +240,7 @@ export function createMatch(opts: MatchOptions): Match {
     // Same stream and order as the sim's player outfits (sim/world.ts), so the phone card matches.
     const rng = rngStream(seed, OUTFIT_STREAM);
     outfits = {};
-    for (const p of players) outfits[p.id] = assignOutfit(rng, b.outfit);
+    for (const p of players) p.outfit = outfits[p.id] = assignOutfit(rng, b.outfit);
     st.phaseEndsAt = now() + b.match.openingMs;
     return everyone({ k: 'roundStart', start, outfits: { ...outfits } });
   }
@@ -215,6 +254,7 @@ export function createMatch(opts: MatchOptions): Match {
   function enterHandsUp(): Effect[] {
     st.phase = 'handsUp';
     st.phaseEndsAt = now() + tune.handsUpMs;
+    walking.clear();
     // Phones get their tiles when the `hauls` event brings them.
     return [{ k: 'handsUp', round: st.round }, { k: 'tv' }];
   }
@@ -232,7 +272,8 @@ export function createMatch(opts: MatchOptions): Match {
   function enterTransition(): Effect[] {
     st.phase = 'transition';
     st.phaseEndsAt = now() + tune.transitionMs;
-    return [{ k: 'transition', round: st.round }, { k: 'tv' }];
+    const top = (reveal?.entries ?? []).filter((e) => e.top).map((e) => e.character);
+    return [{ k: 'transition', round: st.round, top }, { k: 'tv' }];
   }
 
   function enterPodium(): Effect[] {
@@ -353,29 +394,36 @@ export function createMatch(opts: MatchOptions): Match {
     if (!name) return [];
     const existing = find(id);
     if (existing) {
+      const back: Effect[] = existing.connected ? [] : [{ k: 'reclaim', id }];
       existing.name = name;
       existing.connected = true;
       syncLeader();
-      return inLobbyish() || st.phase === 'podium' ? everyone() : screenTo(id);
+      return [...back, ...(inLobbyish() || st.phase === 'podium' ? everyone() : screenTo(id))];
     }
     if (st.players.length >= MAX_PLAYERS) {
       return [{ k: 'screen', to: id, screen: { s: 'waiting', reason: 'full' } }];
     }
     const used = new Set(st.players.map((p) => p.color));
     const lobbyish = inLobbyish();
+    // During round start or play the joiner walks on (SPEC §6.18); later beats wait for the next round.
+    const walkOn = st.phase === 'roundStart' || st.phase === 'play';
+    const side: Side = { kind: 'player', id };
     st.players.push({
       id,
-      side: { kind: 'player', id },
+      side,
       name,
       color: PLAYER_COLOR_IDS.find((c) => !used.has(c)) ?? PLAYER_COLOR_IDS[0],
       ready: false,
       leader: false,
       connected: true,
-      // Joins after Start wait for the next round start (SPEC §6.18); TF16 adds the mid-round walk-on.
-      joinedRound: lobbyish ? 0 : st.round + 1,
-      waiting: !lobbyish,
+      joinedRound: lobbyish ? 0 : walkOn ? st.round : st.round + 1,
+      waiting: !lobbyish && !walkOn,
     });
     syncLeader();
+    if (walkOn) {
+      walking.set(id, null);
+      return [{ k: 'tv' }, { k: 'walkOn', id, side: { ...side } }, ...screenTo(id)];
+    }
     return lobbyish ? everyone() : [{ k: 'tv' }, ...screenTo(id)];
   }
 
@@ -384,7 +432,8 @@ export function createMatch(opts: MatchOptions): Match {
     if (!p || p.connected === connected) return [];
     p.connected = connected;
     syncLeader();
-    return everyone();
+    // The wiring hands the character to NPC behavior, or back to the phone (SPEC §6.18).
+    return [{ k: connected ? 'reclaim' : 'takeover', id }, ...everyone()];
   }
 
   function leave(id: PlayerId): Effect[] {
@@ -392,6 +441,8 @@ export function createMatch(opts: MatchOptions): Match {
     if (i < 0) return [];
     st.players.splice(i, 1);
     delete outfits[id];
+    walking.delete(id);
+    stats.forget(id);
     totals = totals.filter((t) => t.side.id !== id);
     syncLeader();
     return everyone({ k: 'left', id });
@@ -433,6 +484,20 @@ export function createMatch(opts: MatchOptions): Match {
         return onHauls(e.round, e.hauls, e.characters);
       case 'tick':
         return tick();
+      case 'walkedOn': {
+        const p = find(e.id);
+        if (!p || !walking.has(e.id) || st.phase !== 'play') return [];
+        const { outfit, entry, label, handOffAt } = e;
+        walking.set(e.id, { outfit: { ...outfit }, entry, label, handOffAt });
+        p.outfit = outfits[e.id] = { ...outfit };
+        return screenTo(e.id);
+      }
+      case 'handOff':
+        if (!walking.delete(e.id) || !find(e.id)) return [];
+        return screenTo(e.id);
+      case 'events':
+        stats.step(e.events);
+        return [];
       default:
         return [];
     }
@@ -457,6 +522,18 @@ export function createMatch(opts: MatchOptions): Match {
     if (!p) return null;
     const leader = p.id === leaderId;
     if (p.waiting) return { s: 'waiting', reason: 'nextRound' };
+    const walk = walking.get(id);
+    if (walk !== undefined && (st.phase === 'roundStart' || st.phase === 'play')) {
+      // Placed once the wiring has picked the entry (play has begun).
+      if (walk === null || st.phase !== 'play') return { s: 'joining' };
+      return {
+        s: 'walkOn',
+        outfit: walk.outfit,
+        entry: walk.entry,
+        label: walk.label,
+        endsInMs: Math.max(0, Math.round(walk.handOffAt - now())),
+      };
+    }
     switch (st.phase) {
       case 'lobby': {
         const players: LobbyPlayer[] = st.players.map((q) => ({
@@ -500,7 +577,14 @@ export function createMatch(opts: MatchOptions): Match {
       case 'podium': {
         const t = totals.find((x) => x.side.id === p.id);
         if (!t) return { s: 'waiting', reason: 'nextRound' };
-        return { s: 'matchEnd', place: t.place, total: t.total, tied: t.tied, leader };
+        return {
+          s: 'matchEnd',
+          place: t.place,
+          total: t.total,
+          tied: t.tied,
+          leader,
+          stats: stats.view(p.id),
+        };
       }
     }
   }
@@ -543,7 +627,9 @@ export function createMatch(opts: MatchOptions): Match {
           phase: 'podium',
           rows: totals.map((t) => {
             const p = find(t.side.id)!;
-            return { name: p.name, color: p.color, total: t.total, place: t.place };
+            // The last-round outfit for the podium character (TF18; SPEC §6.15).
+            const outfit = p.outfit ? { outfit: { ...p.outfit } } : {};
+            return { name: p.name, color: p.color, total: t.total, place: t.place, ...outfit };
           }),
           feedbackUrl,
           step: podiumStep,

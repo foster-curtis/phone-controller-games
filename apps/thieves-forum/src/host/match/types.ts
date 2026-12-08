@@ -2,7 +2,7 @@
 // open stalls (decided once per match, SPEC §11 #24) and the per-side round results. Plain TS: no
 // Phaser, no net-client, no DOM (lint). TF10 implements the machine.
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only.
-import type { StallId } from '../../content/types';
+import type { Outfit, StallId } from '../../content/types';
 import type { PlayerColorId } from '../../shared/theme';
 import type { RoundHaul, Side } from '../sim/ledger/types';
 import type { PlayerId } from '../sim/types';
@@ -34,6 +34,11 @@ export interface MatchPlayer {
   joinedRound: number;
   /** Joined during reveal, transition or podium: waits for the next round start (SPEC §6.18). */
   waiting: boolean;
+  /**
+   * TF16 (additive): the outfit of the last round this player played (round start or walk-on), kept
+   * at match end for the podium characters (SPEC §6.15, C2; TF18). Absent before their first round.
+   */
+  outfit?: Outfit;
 }
 
 /** One round's results, by side (SPEC §6.14): this round's haul only. */

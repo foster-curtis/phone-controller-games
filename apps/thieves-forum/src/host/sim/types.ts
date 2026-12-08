@@ -10,6 +10,7 @@ import type { HoldMachineState } from './holds/types';
 import type { MerchantDesk } from './merchants/types';
 import type { Side } from './ledger/types';
 import type { CrowdState, NpcNav } from './npc/types';
+import type { LifecycleState } from './lifecycle/types';
 
 export type { SimEvent } from './events';
 export type { Outfit, StallId, Vec2 } from '../../content/types';
@@ -346,6 +347,8 @@ export interface World {
   events: SimEvent[];
   /** The hold machine's arms and hold-id counter (TF3); absent until the first arm. */
   holdMachine?: HoldMachineState;
+  /** Walk-ons, leavers and the end-of-round rush (TF16 contract+; kept by the lifecycle step). */
+  lifecycle?: LifecycleState;
 }
 
 // ---- input, commands, round start --------------------------------------------------------------

@@ -16,6 +16,7 @@ import type { MatchPhase } from './match/types';
 import { createInputStore } from './net/inputs';
 import { createPhoneRouter } from './net/phone';
 import { dispatchPhone, loadContextProviders, loadHandlers } from './net/registry';
+import { createSession } from './net/session';
 import type { HandlerCtx } from './net/types';
 import { attachLedger } from './sim/catches';
 import { isTvEvent, type TvEvent } from './sim/events';
@@ -159,7 +160,8 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   const changed = () => {
     for (const cb of listeners) cb();
   };
-  const send = (msg: HostMsg, to: PlayerId) => client?.send(msg, to);
+  // A late rejoin keeps its match id; the session maps it to the relay id (TF16).
+  const send = (msg: HostMsg, to: PlayerId) => client?.send(msg, session.outbound(to));
   const wall = (gms: number) => Math.max(0, Math.round(gms / timeScale));
 
   function character(id: PlayerId): Character | null {
@@ -180,6 +182,19 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
       const s = match.screenFor(p);
       if (s) sendScreen(p, s);
     },
+  });
+
+  // Walk-ons, takeover, leave, the guard rush and the match stats (TF16, SPEC §6.14, §6.17, §6.18).
+  const session = createSession({
+    content,
+    sim: () => sim,
+    ledger: () => ledger,
+    players: () => match.state().players,
+    command: (cmd) => void commands.push(cmd),
+    dispatch: (e) => dispatch(e),
+    send: (msg, to) => send(msg, to),
+    now: () => gameMs,
+    rng: rngStream(opts.seed ?? Math.floor(Math.random() * 0x7fffffff), 'walkOn'),
   });
 
   // ---- screens -------------------------------------------------------------------------------
@@ -272,6 +287,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
         default:
           break; // play, reveal, transition: the sim, scene and audio follow the TV view
       }
+      session.effect(f);
     }
     if (tv) changed();
   }
@@ -280,7 +296,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
 
   // ---- the step ------------------------------------------------------------------------------
 
-  const stepping = () => !!sim && (sim.world.phase === 'opening' || sim.world.phase === 'play');
+  const stepping = () => !!sim && session.steps(sim.world.phase);
 
   function stepOnce() {
     if (!sim || !stepping()) return;
@@ -289,11 +305,13 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     for (const c of w.characters) prev.set(c.id, { x: c.x, y: c.y });
     const t = wallNow();
     const sample = opts.bots ? opts.bots.inputs(t) : inputs.sample(t);
+    session.beforeStep();
     const cmds = commands;
     commands = [];
     const t0 = performance.now();
     sim.step(sample, cmds);
     times[stepCount++ % STEP_WINDOW] = performance.now() - t0;
+    if (!opts.bots) session.afterStep(sim.events());
     const tvEvents: TvEvent[] = [];
     for (const e of sim.events()) {
       if (isTvEvent(e)) tvEvents.push(e);
@@ -326,18 +344,17 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
 
   if (client) {
     client.onMessage((from, data) => {
-      if (isPhoneMsg(data)) dispatchPhone(handlers, data, from, hctx);
+      if (isPhoneMsg(data)) dispatchPhone(handlers, data, session.inbound(from), hctx);
     });
     client.onPeer((change) => {
+      session.peer(change);
       if (change.event !== 'left') return;
-      inputs.forget(change.playerId);
-      // A drop mid-match keeps the spot (SPEC §6.18; takeover is TF16); in the lobby it's a leave.
+      const id = session.inbound(change.playerId);
+      inputs.forget(id);
+      // A drop mid-match keeps the spot and NPC behavior takes over (SPEC §6.18, TF16); in the
+      // lobby it's a leave.
       const inMatch = IN_ROUND.has(match.state().phase);
-      dispatch(
-        inMatch
-          ? { type: 'disconnect', id: change.playerId }
-          : { type: 'leave', id: change.playerId },
-      );
+      dispatch(inMatch ? { type: 'disconnect', id } : { type: 'leave', id });
     });
     client.onRoom(() => syncRoom());
     client.onStatus(() => {

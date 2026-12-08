@@ -5,6 +5,7 @@ import type { Screen } from '../../shared/messages';
 import type { Ctx, View } from '../ctx';
 import { outfitCard } from '../outfit';
 import { btn, el, itemIcon, money, ordinal, secs, setText } from '../ui';
+import { matchEndColumns, matchStatsPanel } from './matchStats';
 
 type Of<K extends Screen['s']> = Extract<Screen, { s: K }>;
 
@@ -32,30 +33,8 @@ export function roundStartView(ctx: Ctx, first: Of<'roundStart'>): View {
   };
 }
 
-export function walkOnView(ctx: Ctx, first: Of<'walkOn'>): View {
-  const root = el('section', { class: 'screen walk-on', 'data-screen': 'walkOn' });
-  const line = el('h1', { class: 'banner' });
-  let until = 0;
-  let label = '';
-  const render = (s: Of<'walkOn'>) => {
-    until = ctx.now() + s.endsInMs;
-    label = s.label;
-    root.replaceChildren(outfitCard(s.outfit), el('div', { class: 'walk-text' }, line));
-    tick(ctx.now());
-  };
-  const tick = (now: number) => {
-    const over = now >= until;
-    root.dataset.phase = over ? 'go' : 'wait';
-    setText(line, over ? 'Your turn!' : `You're walking in at the ${label}`);
-  };
-  render(first);
-  return {
-    el: root,
-    update: (s) => s.s === 'walkOn' && render(s),
-    tick,
-    destroy: () => root.remove(),
-  };
-}
+// The walk-on screen lives in its own file since TF16 (SPEC §6.18).
+export { walkOnView } from './walkOn';
 
 const tile = (label: string, value: string, cls = '') =>
   el(
@@ -133,7 +112,7 @@ export function matchEndView(ctx: Ctx, first: Of<'matchEnd'>): View {
       'data-action': 'feedback',
       text: 'Give feedback',
     });
-    root.replaceChildren(
+    const main = [
       el('p', { class: 'caption', text: 'Final place' }),
       el('h1', { class: 'banner amber', text: place }),
       tile('Total', money(s.total), 'total primary coin-edge'),
@@ -152,7 +131,9 @@ export function matchEndView(ctx: Ctx, first: Of<'matchEnd'>): View {
             )
           : null,
       ),
-    );
+    ];
+    // TF16: the private "Your match" panel beside the place and total (SPEC §6.17).
+    root.replaceChildren(...(s.stats ? matchEndColumns(main, matchStatsPanel(s.stats)) : main));
   };
   render(first);
   return { el: root, update: (s) => s.s === 'matchEnd' && render(s), destroy: () => root.remove() };

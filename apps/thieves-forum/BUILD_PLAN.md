@@ -1113,10 +1113,10 @@ Rules:
   - [x] TF15-fix-2: rules scenes at the counter front, stall and merchant to scale (C3)
   - [x] User approved C3 (How to play copy)
 - **TF16**
-  - [ ] Walk-on joins, takeover, leave, waiting joins + tests
-  - [ ] Round transition + 3 rounds + podium + Play again
-  - [ ] Match e2e
-  - [ ] Match stats tally + phone stats panel + tests
+  - [x] Walk-on joins, takeover, leave, waiting joins + tests
+  - [x] Round transition + 3 rounds + podium + Play again
+  - [x] Match e2e
+  - [x] Match stats tally + phone stats panel + tests
   - [ ] Merged to `thieves-forum` and pushed
 - **TF17**
   - [x] Bots + `economy` script + determinism test
@@ -1472,6 +1472,20 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17] decision: the §7 rule's "thief earnings" = grabs (full item value) + pickpocket takes − coin tosses − pots lost, per minute of play, mean over bots with any grab/pickpocket/toss weight; tip fee = round(17.5 s of it), wrong grab = fee + max(1, round(fee × 0.2)) (the current 12-over-10 margin), pickpocket range = current 8–20 d × proposed fee ÷ current fee, because the rule names the window but not the formula.
 - [TF17] decision: the report's JSON is a fenced block at the end of `docs/economy-report.md` (the only report file TF17 owns); `--json <path>` writes it alone. The script runs Prettier on the Markdown so `format:check` passes. The Gini is taken over match totals + 3 starting purses (a total can be negative; a round haul is never below −20).
 - [TF17] decision: no changeset: bots, harness and report are used only by `scripts/economy.ts` and tests (nothing in the shipped entries imports `sim/bots`), per §2 "scripts-only changes need none".
+- [TF16] contract+: `src/shared/messages.ts` gains `MatchStats` and the `matchEnd` screen's optional `stats` (with `isStats` in the guard); SPEC §12.11 row updated.
+- [TF16] contract+: `src/host/sim/types.ts` `World.lifecycle?: LifecycleState` (`sim/lifecycle/types.ts`: `WalkOnRecord`, `FleeRecord`, `RushState`, `LifecycleState`); SPEC §12.11 row updated.
+- [TF16] contract+: `src/host/match/types.ts` `MatchPlayer.outfit?` (the last-round outfit); the match's `tvView` fills TF18's `TvPodiumRow.outfit` from it. The podium rows are built in `match.ts` (TF16's), so the "one line in `game.ts`" TF18 named was not needed there.
+- [TF16] contract+: match events `walkedOn`, `handOff`, `events`; effects `walkOn`, `takeover`, `reclaim`, and `transition` gains `top` (the top earners' characters). New handler `net/handlers/leave.ts` (append-only registry); SPEC §12.11 row updated.
+- [TF16] decision: the wiring lives in `net/session.ts`. `game.ts` (not TF16's) got only seam edits: create the session, call `session.effect` per effect, `beforeStep`/`afterStep` around the step, `steps(phase)` for stepping, `inbound`/`outbound` id mapping, and `session.peer` in `onPeer`, because the brief allows a minimal seam and these keep game.ts's logic untouched.
+- [TF16] decision: `walkOnView` moved from `controller/screens/round.ts` (TF5) to `walkOn.ts`, and `round.ts` re-exports it; `matchEndView` adds the stats panel in a second column when `stats` is present, because the screen registry imports from `round.ts`.
+- [TF16] decision: the close calls TF8/TF9 lacked (a grab released during a merchant glance aimed at its thief; a guard chase where every chaser gave up) are emitted as phone `closeCall` events by `sim/lifecycle`, because lifecycle runs after guards and catches, and the brief puts those events with TF16.
+- [TF16] decision: match stats count a failed theft as a grab hold ending `caught` with no in-person or guard `caught` for that player in the same step (the merchant's look), count the biggest haul item at the moment of theft (`grabbed` value), and round the average pickpocket to whole coins, because SPEC §6.17 doesn't say more and these use only existing events.
+- [TF16] decision: a walk-on lowers `plannedNpcs` by one, and if the NPCs not already leaving now exceed it, the free or browsing NPC nearest an exit leaves early (one per join), because churn only adds NPCs and the crowd plus walk-ons must stay in the band; a walk-on who leaves gives the place back.
+- [TF16] decision: a joiner during round start walks on once play begins (the phone shows `joining` until then); joins in hands up, reveal, transition or podium wait with `joinedRound = round + 1`. TF10's join-after-start test now covers the reveal case, and its podium test expects `stats`.
+- [TF16] decision: a taken-over character never walks off (its mind is reset when it starts to leave and its wish list refilled with open shops), is pinned while guards or the stocks own the body, and a leaver keeps `takeover` control while it walks off; a leaver in the stocks walks off once released.
+- [TF16] decision: the rush runs in `sim/lifecycle` (the guards step is inert outside play): the lowest-id guard (or one from the gate) spots and charges the top earner, three reinforcements from the gate are staggered 1.2 tiles apart and target the other players round-robin, and players in the stocks stay put. Runners flee after 400 ms at run speed.
+- [TF16] decision: the fade's timings are mirrored in `scene/transition.ts` (the scene may import only `sim/snapshot`); `scene/__tests__/transition.test.ts` checks they equal `MATCH_TUNING.transitionMs` and `STEP_MS`. It is timed in sim ticks, so it follows `timeScale`.
+- [TF16] decision: a late rejoin (new relay id, same player key, the old player still away) is aliased to the old player in `net/session.ts`, because the relay gives a new id once its window runs out and the match keys players by id.
 
 ## 9. Final handoff (and early setup)
 

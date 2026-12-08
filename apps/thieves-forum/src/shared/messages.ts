@@ -116,11 +116,46 @@ export type Screen =
   | { s: 'stocks'; pot: number; endsInMs: number }
   /** Mid-round join (SPEC §6.18): "You're walking in at the {label}"; control after `endsInMs`. */
   | { s: 'walkOn'; outfit: Outfit; entry: EntryId; label: string; endsInMs: number }
-  /** Final place and total (SPEC §6.15); the leader gets Play again. */
-  | { s: 'matchEnd'; place: number; total: number; tied: boolean; leader: boolean }
+  /**
+   * Final place and total (SPEC §6.15); the leader gets Play again. `stats` (TF16, additive): this
+   * player's private "Your match" panel (SPEC §6.17), sent only to that phone, never to the TV.
+   */
+  | {
+      s: 'matchEnd';
+      place: number;
+      total: number;
+      tied: boolean;
+      leader: boolean;
+      stats?: MatchStats;
+    }
   /** Joined during the reveal, transition or podium, or the game is full (SPEC §6.18). */
   | { s: 'waiting'; reason: 'nextRound' | 'full' };
 export type ScreenKind = Screen['s'];
+
+/**
+ * One player's whole-match stats (SPEC §6.17 "Your match", C2; TF16 additive), counted over all three
+ * rounds from the round sims' `phone` events. Private to that player's phone at match end.
+ */
+export interface MatchStats {
+  /** Stall grabs that completed into the pack (§6.7). */
+  theftsSucceeded: number;
+  /** Stall grabs ended by a merchant catch mid-grab (§6.6). */
+  theftsFailed: number;
+  /** Pickpocket holds that completed and took coins (§6.8). */
+  pickpockets: number;
+  /** Coins taken per pickpocket, rounded; null ("—") when there were none. */
+  pickpocketAvg: number | null;
+  /** Every catch of this player: merchant, NPC glance, guard and in-person (§6.13). */
+  timesCaught: number;
+  /** Released during a glance wind-up, or escaped a guard chase, and weren't caught. */
+  closeCalls: number;
+  /** Right in-person Catch!es made on other players (§6.13). */
+  catches: number;
+  /** Tip-offs sent that cost the fee, landed or missed (§6.13). */
+  tipOffs: number;
+  /** The most valuable single item stolen from a stall; null ("—") when none. */
+  biggest: { item: ItemId; name: string; value: number } | null;
+}
 
 export const TOAST_KINDS = ['gain', 'lucky', 'loss', 'info'] as const;
 /** `lucky` = the gold-edged top-quarter roll (SPEC §6.4). */
@@ -256,6 +291,18 @@ const isSnapshot = (v: unknown): v is TipSnapshot =>
   isNat(v.h) &&
   oneOf(['image/jpeg', 'image/webp'] as const)(v.mime) &&
   isNat(v.bytes);
+const isStats = (v: unknown): v is MatchStats =>
+  isObj(v) &&
+  isNat(v.theftsSucceeded) &&
+  isNat(v.theftsFailed) &&
+  isNat(v.pickpockets) &&
+  (v.pickpocketAvg === null || isNat(v.pickpocketAvg)) &&
+  isNat(v.timesCaught) &&
+  isNat(v.closeCalls) &&
+  isNat(v.catches) &&
+  isNat(v.tipOffs) &&
+  (v.biggest === null ||
+    (isObj(v.biggest) && isStr(v.biggest.item) && isStr(v.biggest.name) && isNat(v.biggest.value)));
 const isEntry = oneOf(['upperLeft', 'upperRight', 'lowerLeft', 'lowerRight'] as const);
 
 function isScreen(v: unknown): v is Screen {
@@ -280,7 +327,13 @@ function isScreen(v: unknown): v is Screen {
     case 'walkOn':
       return isOutfit(v.outfit) && isEntry(v.entry) && isStr(v.label) && isNat(v.endsInMs);
     case 'matchEnd':
-      return isNat(v.place) && isInt(v.total) && isBool(v.tied) && isBool(v.leader);
+      return (
+        isNat(v.place) &&
+        isInt(v.total) &&
+        isBool(v.tied) &&
+        isBool(v.leader) &&
+        (v.stats === undefined || isStats(v.stats))
+      );
     case 'waiting':
       return v.reason === 'nextRound' || v.reason === 'full';
     default:
