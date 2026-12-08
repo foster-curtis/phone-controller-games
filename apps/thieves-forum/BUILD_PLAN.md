@@ -1119,8 +1119,8 @@ Rules:
   - [ ] Match stats tally + phone stats panel + tests
   - [ ] Merged to `thieves-forum` and pushed
 - **TF17**
-  - [ ] Bots + `economy` script + determinism test
-  - [ ] `docs/economy-report.md`
+  - [x] Bots + `economy` script + determinism test
+  - [x] `docs/economy-report.md`
   - [ ] Merged to `thieves-forum` and pushed
   - [ ] User approved C4 (report + §7 values)
 - **TF18**
@@ -1466,6 +1466,12 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF15-fix-2] decision: the scene box is now 1088 × 612 (was 720 × 405) at live scale, zoomed uniformly into the 960 × 540 slot (about 0.88), so a stall is 312 px wide against 108 px characters as in the world scene; label sizes and card 1's layout scale by `UI_K`; the phone panel sits lower right (x ≥ 670, y ≥ 380) under the customers' row.
 - [TF15-fix-2] decision: card 6 uses layout slots 6 and 7, which have a real one-person alley between them, as the hiding place (top-row stalls touch), with cone blockers cut at the counter front.
 - [TF15-fix-2] decision: root cause of the scene rendering smaller than its grey slot: the slot sits inside the TV frame's CSS `scale(--tv-scale)`, and Phaser's `Scale.RESIZE` measures its parent with `getBoundingClientRect` (post-transform), then the canvas is scaled again, so it was `scale²` of the slot at any window other than 1920 × 1080. Now `Scale.NONE`: the canvas is 100% of the slot in CSS, its pixel size is the slot's layout size × frame scale × devicePixelRatio (max 3), kept in step by a ResizeObserver and window `resize`; e2e checks the boxes at 1920 × 1080, 1280 × 720, after a resize and at DPR 2.
+- [TF17] decision: the harness (`sim/bots/harness.ts`) runs each round as a real `createSim` with a TF10 ledger attached the way `game.ts` does (`attachLedger` + `THEFT_HOOKS.ledger`), the match's `pickOpenStalls` and `startingGuards`, and round seeds drawn from the match seed's `economy:rounds` stream, not through `host/match` (TF16's, in flight), because only the round economy is measured; three rounds are three such sims.
+- [TF17] decision: bot memory lives in a per-policy `WeakMap<World, …>` and `BOT_POLICIES` holds one policy per preset (`balanced`, `thief`, `pickpocket`, `trader`, `watcher`; skill 0.5); `createBotPolicy(spec)` makes others, because the frozen `BotPolicy.decide(world, player, rng)` carries no state. Bots act only through `PlayerInput` and `SimCommand`s and read the whole world; the tip sheet's targets are every other character (targetId = entity id).
+- [TF17] decision: a person's play is modelled with build values in `sim/bots/tuning.ts` (reaction to a wind-up 950–250 ms by skill ± 150 ms; noticing a grab 0.05 + 0.25 × skill, a pickpocket 0.15 + 0.45 × skill; wrong suspicions 0.03/s × (1 − skill); Catch! within 3.5 tiles, else Tip guard), shown in the report as its inputs, because the SPEC gives none.
+- [TF17] decision: the §7 rule's "thief earnings" = grabs (full item value) + pickpocket takes − coin tosses − pots lost, per minute of play, mean over bots with any grab/pickpocket/toss weight; tip fee = round(17.5 s of it), wrong grab = fee + max(1, round(fee × 0.2)) (the current 12-over-10 margin), pickpocket range = current 8–20 d × proposed fee ÷ current fee, because the rule names the window but not the formula.
+- [TF17] decision: the report's JSON is a fenced block at the end of `docs/economy-report.md` (the only report file TF17 owns); `--json <path>` writes it alone. The script runs Prettier on the Markdown so `format:check` passes. The Gini is taken over match totals + 3 starting purses (a total can be negative; a round haul is never below −20).
+- [TF17] decision: no changeset: bots, harness and report are used only by `scripts/economy.ts` and tests (nothing in the shipped entries imports `sim/bots`), per §2 "scripts-only changes need none".
 
 ## 9. Final handoff (and early setup)
 
