@@ -1111,7 +1111,7 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF15-fix-1: How to play as scripted Phaser scenes + controls panel (C3)
   - [x] TF15-fix-2: rules scenes at the counter front, stall and merchant to scale (C3)
-  - [ ] User approved C3 (How to play copy)
+  - [x] User approved C3 (How to play copy)
 - **TF16**
   - [ ] Walk-on joins, takeover, leave, waiting joins + tests
   - [ ] Round transition + 3 rounds + podium + Play again
