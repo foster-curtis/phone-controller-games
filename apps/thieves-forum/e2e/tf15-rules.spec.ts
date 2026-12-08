@@ -1,7 +1,14 @@
 // How to play (BUILD_PLAN TF15; SPEC §6.19): the leader opens How to play from the lobby on their
 // phone, steps through the seven cards with Next (the TV follows), and lands back in the lobby.
 // The room's first Start opens How to play too (TF12-fix-2); Skip goes on to the round.
+import { mkdirSync } from 'node:fs';
 import { closeContexts, expect, joinPhone, openHost, skipRules, test } from './helpers';
+import { collectErrors, openHdHost, sceneSlot, seekStill } from './helpers-tf15';
+
+/** Where the review screenshots go (outside the repo). */
+const SHOTS = '/tmp/claude-0/s/194181648214/scratchpad/rules';
+/** Cards that perform an action show the phone-controls panel; the first two are scene only. */
+const CONTROLS = ['', '', 'grab', 'stick main', 'toss ask', 'stick', 'catch tip'];
 
 test.afterEach(closeContexts);
 
@@ -9,6 +16,7 @@ test('leader opens How to play, Nexts through 7 cards, and is back in the lobby'
   browser,
 }) => {
   const host = await openHost(browser);
+  const errors = collectErrors(host.page);
   const leader = await joinPhone(browser, host.code, 'Ada');
   const how = leader.page.locator('[data-action=howToPlay]');
   await expect(how).toBeVisible();
@@ -19,13 +27,42 @@ test('leader opens How to play, Nexts through 7 cards, and is back in the lobby'
   for (let i = 0; i < 7; i++) {
     await expect(tv).toHaveAttribute('data-card', String(i));
     await expect(phone).toBeVisible();
-    await expect(tv.locator('img').first()).toBeVisible();
-    if (i === 0) await host.page.screenshot({ path: 'e2e/__screens__/tf15-card-1.png' });
+    // A running scene canvas: its clock advances, and only this card's scene is mounted.
+    const slot = sceneSlot(host.page);
+    await expect(slot.locator('canvas')).toBeVisible();
+    await expect(slot).toHaveAttribute('data-rules-mode', 'loop');
+    await expect(slot).toHaveAttribute('data-rules-controls', CONTROLS[i]!);
+    await expect(host.page.locator('.tv-rules canvas')).toHaveCount(1);
+    const clock = () => slot.locator('canvas').getAttribute('data-t');
+    await expect.poll(async () => (await clock()) !== null).toBe(true);
+    const first = Number(await clock());
+    await expect.poll(async () => Number(await clock()) !== first).toBe(true);
     await leader.page.locator('[data-action=next]').click();
   }
   await expect(host.page.locator('[data-tv=lobby]')).toBeVisible();
   await expect(host.page.locator('.tv-rules')).toHaveCount(0);
   await expect(how).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// Review screenshots (1920 × 1080, scale 1): each card's scene frozen mid-action with its control lit.
+test('each How to play card draws its scene; screenshots for review', async ({ browser }) => {
+  mkdirSync(SHOTS, { recursive: true });
+  const host = await openHdHost(browser);
+  const errors = collectErrors(host.page);
+  const leader = await joinPhone(browser, host.code, 'Ada');
+  await leader.page.locator('[data-action=howToPlay]').click();
+  const tv = host.page.locator('.tv-rules');
+  for (let i = 0; i < 7; i++) {
+    await expect(tv).toHaveAttribute('data-card', String(i));
+    await expect(sceneSlot(host.page).locator('canvas')).toBeVisible();
+    await seekStill(host.page);
+    await host.page.waitForTimeout(250);
+    await host.page.screenshot({ path: `${SHOTS}/card-${i + 1}.png` });
+    await leader.page.locator('[data-action=next]').click();
+  }
+  await expect(host.page.locator('[data-tv=lobby]')).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test("the room's first Start opens How to play; Skip goes on to the round", async ({ browser }) => {

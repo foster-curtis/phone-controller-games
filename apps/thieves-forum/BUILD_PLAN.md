@@ -1109,6 +1109,7 @@ Rules:
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
   - [x] Merged to `thieves-forum` and pushed
+  - [x] TF15-fix-1: How to play as scripted Phaser scenes + controls panel (C3)
   - [ ] User approved C3 (How to play copy)
 - **TF16**
   - [ ] Walk-on joins, takeover, leave, waiting joins + tests
@@ -1451,6 +1452,15 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF12-fix-2] decision: the pickpocket take is `Math.floor(lowRoll(rng, min, max, skew))` from `sim/economy/rolls.ts` and "Lucky" is economy's `isLucky` (same formula, one draw, top quarter), so seeded results are unchanged; `pickpocket/roll.ts` and its re-export from `pickpocket/index.ts` (TF14's, used only by its test) are gone.
 - [TF12-fix-2] decision: specs that Start a round (`tf7-spike`, `tf12-slice`, `tf12-fix-1-merchants`, and the TF13/TF14 start helpers in `helpers-tf13.ts`/`helpers-tf14.ts`) tap Skip on the leader's rules screen via `skipRules` (`e2e/helpers.ts`); the runtime and disguise unit tests send `control('skip')` after Start.
 - [TF12-fix-2] decision: moved the four [TF15] decision lines from the end of the file (after §10, a merge slip) into §8.
+- [TF15-fix-1] decision: each How to play card is a scripted, looping Phaser scene (`src/host/scene/rules/`: pure `scripts.ts` + `types.ts`, Phaser `runner.ts` and `phone.ts`), replacing the three static SVGs per card (user C3 note: they "don't really make sense"; SPEC §6.19, decision #38). It follows Sunny Side Slam's How to play (scripts are pure functions of loop time, a runner applies them, reduced motion draws a still), with the real TF1 rigs, stalls, glance choreography (`render/glance.ts`) and effects.
+- [TF15-fix-1] decision: each card mounts its own small Phaser game inside the shell's slot (`Scale.RESIZE`, destroyed with the card), not a scene on the market's game, because the `?ui=rules` preview and the lobby have no market game and one game per card cannot leak across Next. The runner loads on demand (`import()` in `ui/rules/cards.ts`), so the card list stays plain data for tests.
+- [TF15-fix-1] decision: the shell's slot is set to 16:9, 540 px high and 960 px wide (inline `--pcg-rules-slot-*` vars and style in `ui/rules/host.ts`), because the kit default (16:7, 380 px) is too small for a scene plus a phone panel; `tv.css` is untouched.
+- [TF15-fix-1] decision: the phone panel is drawn in the same Phaser canvas (`phone.ts`), mirroring the controller's real layout (joystick left; round main button with its hold bar above and the Toss / Tip / Catch! row below; the stall view's GRAB tiles; the merchant dialog's Ask about…), from `shared/theme.ts` tokens, so it stays in sync with the scene by construction. Card 3 shows the stall view, not the round button, because that is where GRAB lives (SPEC §6.17); PICKPOCKET (card 4) is the round main button.
+- [TF15-fix-1] decision: `RulesCopy` swaps `art` (SVG names) for `controls` (the phone controls the card is about, empty = no panel); a unit test pins each scene's highlighted controls to it. Cards 1 and 2 (no action to perform) show scene only; card 6 highlights the joystick (breaking line of sight is moving).
+- [TF15-fix-1] decision: copy is unchanged (DRAFT, bodies ≤ 160), because the scenes act out the existing wording; the scene labels ("LET GO!", "BUY CHEAP", …) are scene captions, not card copy, and ride along with the C3 review.
+- [TF15-fix-1] decision: debug seam `window.__pcgRules` (`id`, `stillMs`, `seek(ms)`; on in dev or with `?debug=1`), `?rulesT=<ms>` (freezes every scene at a loop time) and `data-rules-*` attributes on the slot and `data-t` on the canvas, so e2e can screenshot each card mid-action; `seek` replays the script in 20 ms steps, so the still equals what the loop shows at that moment.
+- [TF15-fix-1] extraction candidate: `src/host/scene/rules/timeline.ts` is copied unchanged from Sunny Side Slam (`apps/sunny-side/src/host/howToPlay/timeline.ts`; header names the source). Sunny Side's `stage.ts` / `overlay.ts` / `phoneArt.ts` patterns were rewritten here for the TF1 renderer, not copied. A shared `@pcg/game-kit` scripted-scene runner is worth proposing once a third game needs one (PLATFORM decisions #1, #4).
+- [TF15-fix-1] contract+: new `src/host/scene/rules/types.ts` (`RulesScript` and friends, a new file, not frozen yet); `src/content/rules.ts` `RulesCopy.controls` / `RulesControl` replace `art`; SPEC §12.11 row added.
 
 ## 9. Final handoff (and early setup)
 

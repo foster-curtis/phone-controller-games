@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // How to play cards (SPEC §6.19): seven cards, each with a title and a body of at most 160 characters,
-// and an illustration that mounts delivered art and cleans up.
+// every card backed by a scripted scene, and an illustration that mounts and cleans up.
 import { describe, expect, it } from 'vitest';
-import { RULES_COPY } from '../../../../content/rules';
-import { artUrl, RULES_CARDS } from '../cards';
+import { RULES_COPY, RULES_COPY_STATUS } from '../../../../content/rules';
+import { RULES_CARDS, sceneFor } from '../cards';
 
 describe('How to play cards', () => {
   it('has seven cards with a title and a body of at most 160 characters', () => {
@@ -16,14 +16,18 @@ describe('How to play cards', () => {
     }
   });
 
-  it('every art name resolves to a delivered SVG', () => {
-    for (const c of RULES_COPY) for (const a of c.art) expect(artUrl(a), a).not.toBeNull();
+  it('stays marked DRAFT until C3 approves the wording', () => {
+    expect(RULES_COPY_STATUS).toBe('DRAFT');
   });
 
-  it('mounts images and destroys them', () => {
+  it('every card has a scene script of the same id', () => {
+    for (const c of RULES_COPY) expect(sceneFor(c.id).id).toBe(c.id);
+  });
+
+  it('destroying a card before its scene loads leaves nothing in the slot', () => {
     const slot = document.createElement('div');
     const h = RULES_CARDS[0]!.illustration.mount(slot, { reducedMotion: false });
-    expect(slot.querySelectorAll('img').length).toBe(RULES_COPY[0]!.art.length);
+    h.destroy();
     h.destroy();
     expect(slot.children.length).toBe(0);
   });

@@ -1,42 +1,37 @@
-// How to play cards (SPEC §6.19): `src/content/rules.ts` copy plus an illustration per card, composed
-// from the delivered `art/forum/**` SVGs (used as-is). Fed to the kit shell by `createTvUi`.
+// How to play cards (SPEC §6.19): `src/content/rules.ts` copy plus a scripted, looping Phaser scene
+// per card (`src/host/scene/rules/`, C3 note: no more still images). Fed to the kit shell by
+// `createTvUi`. The scene's game loads on demand (the shell mounts a card, and destroys it on the
+// next one), so the card list itself stays plain data for tests and the lobby.
 import type { RulesCard, RulesIllustration } from '@pcg/game-kit';
 import { RULES_COPY, type RulesCopy } from '../../../content/rules';
+import { RULES_SCRIPTS } from '../../scene/rules/scripts';
+import type { RulesSceneHandle } from '../../scene/rules/runner';
 
-const URLS = import.meta.glob<string>(
-  [
-    '../../../../art/forum/characters/*/*.svg',
-    '../../../../art/forum/effects/*.svg',
-    '../../../../art/forum/items/*/*.svg',
-    '../../../../art/forum/stalls/*.svg',
-  ],
-  { query: '?url', import: 'default', eager: true },
-);
-
-/** URL of a delivered SVG named "<folder>/<file>" (no extension), or null when it is missing. */
-export function artUrl(name: string): string | null {
-  return URLS[`../../../../art/forum/${name}.svg`] ?? null;
+/** The scripted scene for the card with this `id`; throws on a copy entry with no scene. */
+export function sceneFor(id: string) {
+  const s = RULES_SCRIPTS.find((x) => x.id === id);
+  if (!s) throw new Error(`How to play: no scene script for card "${id}"`);
+  return s;
 }
 
-function illustrate(art: readonly string[]): RulesIllustration {
+function illustrate(id: string): RulesIllustration {
+  const script = sceneFor(id);
   return {
-    mount(slot) {
-      const row = document.createElement('div');
-      row.className = 'tv-rules-row';
-      row.style.cssText =
-        'display:flex;align-items:center;justify-content:center;gap:4%;height:100%';
-      for (const name of art) {
-        const url = artUrl(name);
-        if (!url) continue; // dev-only gap: a missing piece just leaves the row shorter
-        const img = document.createElement('img');
-        img.className = 'tv-rules-art';
-        img.style.cssText = 'flex:1 1 0;min-width:0;width:auto;max-width:30%';
-        img.src = url;
-        img.alt = '';
-        row.append(img);
-      }
-      slot.append(row);
-      return { destroy: () => row.remove() };
+    mount(slot, opts) {
+      let handle: RulesSceneHandle | null = null;
+      let dead = false;
+      import('../../scene/rules/runner')
+        .then((m) => {
+          if (!dead) handle = m.mountRulesScene(script, slot, opts);
+        })
+        .catch((e) => console.error('How to play scene failed to load', e));
+      return {
+        destroy() {
+          dead = true;
+          handle?.destroy();
+          handle = null;
+        },
+      };
     },
   };
 }
@@ -45,7 +40,7 @@ export const toCard = (c: RulesCopy): RulesCard => ({
   title: c.title,
   body: c.body,
   ...(c.note ? { note: c.note } : {}),
-  illustration: illustrate(c.art),
+  illustration: illustrate(c.id),
 });
 
 export const RULES_CARDS: readonly RulesCard[] = RULES_COPY.map(toCard);
