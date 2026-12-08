@@ -9,9 +9,14 @@ import type { Outfit, ShopId } from '../../../content/types';
 import type { EffectKind, EffectOptions, RigId, Tints, ViewId } from '../../render/types';
 import type { Point } from './timeline';
 
-/** The scene's world box, px. The runner's camera fits it into the card's slot (letterboxed). */
-export const BOX_W = 720;
-export const BOX_H = 405;
+/**
+ * The scene's world box, px, at the live game's scale (stall ~3 px per unit, citizens 1.8 per rig
+ * unit). The runner's camera fits it into the card's 16:9 slot, zooming everything uniformly.
+ */
+export const BOX_W = 1088;
+export const BOX_H = 612;
+/** The first-draft 720 × 405 box's scale to this one: label sizes and the card-1 layout use it. */
+export const UI_K = BOX_W / 720;
 
 export type Pt = Point;
 export interface Box {
@@ -58,9 +63,11 @@ export interface ActorDef {
 export interface StallDef {
   id: string;
   shop: ShopId;
+  /** The layout slot this stall is (its scale and counter position come from there; `stage.ts`). */
+  slot: number;
   x: number;
   y: number;
-  /** Screen px per stall unit (3 = the market's size). */
+  /** Screen px per stall unit: the live game's for `slot` (`stage.ts`). */
   unit: number;
   counter: readonly (string | null)[];
   shelf: readonly (string | null)[];

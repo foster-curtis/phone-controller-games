@@ -3,7 +3,7 @@
 // The room's first Start opens How to play too (TF12-fix-2); Skip goes on to the round.
 import { mkdirSync } from 'node:fs';
 import { closeContexts, expect, joinPhone, openHost, skipRules, test } from './helpers';
-import { collectErrors, openHdHost, sceneSlot, seekStill } from './helpers-tf15';
+import { canvasVsSlot, collectErrors, openHdHost, sceneSlot, seekStill } from './helpers-tf15';
 
 /** Where the review screenshots go (outside the repo). */
 const SHOTS = '/tmp/claude-0/s/194181648214/scratchpad/rules';
@@ -79,4 +79,54 @@ test("the room's first Start opens How to play; Skip goes on to the round", asyn
   await skipRules(A.page);
   await expect(host.page.locator('.tv-rules')).toHaveCount(0);
   for (const p of [A, B]) await expect(p.page.locator('[data-screen=roundStart]')).toBeVisible();
+});
+
+// TF15-fix-2 root cause: Phaser's RESIZE mode measured the slot after the TV frame's CSS scale, so
+// the canvas was drawn smaller than the slot in any window but 1920 x 1080. It must fill the slot.
+const SIZES = [
+  { name: '1920x1080', viewport: { width: 1920, height: 1080 }, dpr: 1 },
+  { name: '1280x720', viewport: { width: 1280, height: 720 }, dpr: 1 },
+  { name: 'dpr2', viewport: { width: 1280, height: 720 }, dpr: 2 },
+];
+
+for (const size of SIZES) {
+  test(`the scene canvas fills its slot at ${size.name}`, async ({ browser }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const host = await openHdHost(browser, size.viewport, size.dpr);
+    const leader = await joinPhone(browser, host.code, 'Ada');
+    await leader.page.locator('[data-action=howToPlay]').click();
+    await expect(host.page.locator('.tv-rules')).toHaveAttribute('data-card', '0');
+    for (let i = 0; i < 7; i++) {
+      await expect(sceneSlot(host.page).locator('canvas')).toBeVisible();
+      await seekStill(host.page);
+      await host.page.waitForTimeout(200);
+      const { slot, canvas } = await canvasVsSlot(host.page);
+      for (const k of ['x', 'y', 'w', 'h'] as const)
+        expect(Math.abs(slot[k] - canvas[k]), `card ${i + 1} ${k}`).toBeLessThanOrEqual(2);
+      if (size.name !== '1920x1080' && (i === 2 || i === 5))
+        await host.page.screenshot({ path: `${SHOTS}/card-${i + 1}-${size.name}.png` });
+      await leader.page.locator('[data-action=next]').click();
+    }
+  });
+}
+
+test('the scene canvas follows a window resize', async ({ browser }) => {
+  const host = await openHdHost(browser);
+  const leader = await joinPhone(browser, host.code, 'Ada');
+  await leader.page.locator('[data-action=howToPlay]').click();
+  await expect(sceneSlot(host.page).locator('canvas')).toBeVisible();
+  for (const viewport of [
+    { width: 1000, height: 600 },
+    { width: 1600, height: 900 },
+  ]) {
+    await host.page.setViewportSize(viewport);
+    await expect
+      .poll(async () => {
+        const { slot, canvas } = await canvasVsSlot(host.page);
+        return Math.max(
+          ...(['x', 'y', 'w', 'h'] as const).map((k) => Math.abs(slot[k] - canvas[k])),
+        );
+      })
+      .toBeLessThanOrEqual(2);
+  }
 });

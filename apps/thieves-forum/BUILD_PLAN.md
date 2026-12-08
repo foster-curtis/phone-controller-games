@@ -1110,6 +1110,7 @@ Rules:
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF15-fix-1: How to play as scripted Phaser scenes + controls panel (C3)
+  - [x] TF15-fix-2: rules scenes at the counter front, stall and merchant to scale (C3)
   - [ ] User approved C3 (How to play copy)
 - **TF16**
   - [ ] Walk-on joins, takeover, leave, waiting joins + tests
@@ -1461,6 +1462,10 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF15-fix-1] decision: debug seam `window.__pcgRules` (`id`, `stillMs`, `seek(ms)`; on in dev or with `?debug=1`), `?rulesT=<ms>` (freezes every scene at a loop time) and `data-rules-*` attributes on the slot and `data-t` on the canvas, so e2e can screenshot each card mid-action; `seek` replays the script in 20 ms steps, so the still equals what the loop shows at that moment.
 - [TF15-fix-1] extraction candidate: `src/host/scene/rules/timeline.ts` is copied unchanged from Sunny Side Slam (`apps/sunny-side/src/host/howToPlay/timeline.ts`; header names the source). Sunny Side's `stage.ts` / `overlay.ts` / `phoneArt.ts` patterns were rewritten here for the TF1 renderer, not copied. A shared `@pcg/game-kit` scripted-scene runner is worth proposing once a third game needs one (PLATFORM decisions #1, #4).
 - [TF15-fix-1] contract+: new `src/host/scene/rules/types.ts` (`RulesScript` and friends, a new file, not frozen yet); `src/content/rules.ts` `RulesCopy.controls` / `RulesControl` replace `art`; SPEC §12.11 row added.
+- [TF15-fix-2] decision: every stall scene places a real layout slot through `src/host/scene/rules/stage.ts`: stall px-per-unit from `placement.stallBox`, merchant scale `unitPx / MAP_UNIT_PX` (as `market.ts`), citizens and guards at the rig's own scale, and browsing characters at `slot.customer` (in front of the counter, facing it), because the user's C3 note said players stood beside the stall and stalls/merchants were too small. Pickpocket's 1.25 character scale is dropped for the same reason.
+- [TF15-fix-2] decision: the scene box is now 1088 × 612 (was 720 × 405) at live scale, zoomed uniformly into the 960 × 540 slot (about 0.88), so a stall is 312 px wide against 108 px characters as in the world scene; label sizes and card 1's layout scale by `UI_K`; the phone panel sits lower right (x ≥ 670, y ≥ 380) under the customers' row.
+- [TF15-fix-2] decision: card 6 uses layout slots 6 and 7, which have a real one-person alley between them, as the hiding place (top-row stalls touch), with cone blockers cut at the counter front.
+- [TF15-fix-2] decision: root cause of the scene rendering smaller than its grey slot: the slot sits inside the TV frame's CSS `scale(--tv-scale)`, and Phaser's `Scale.RESIZE` measures its parent with `getBoundingClientRect` (post-transform), then the canvas is scaled again, so it was `scale²` of the slot at any window other than 1920 × 1080. Now `Scale.NONE`: the canvas is 100% of the slot in CSS, its pixel size is the slot's layout size × frame scale × devicePixelRatio (max 3), kept in step by a ResizeObserver and window `resize`; e2e checks the boxes at 1920 × 1080, 1280 × 720, after a resize and at DPR 2.
 
 ## 9. Final handoff (and early setup)
 

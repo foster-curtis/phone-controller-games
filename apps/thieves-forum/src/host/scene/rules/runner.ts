@@ -42,7 +42,7 @@ const SEEK_STEP = 20;
 const MAX_DT = 50;
 const CHEST_PX = 56;
 /** Phone panel placement: lower right of the box. */
-const PHONE_SCALE = 0.8;
+const PHONE_SCALE = 0.9 * (BOX_W / 960);
 const PHONE_X = BOX_W - PHONE_W * PHONE_SCALE - 8;
 const PHONE_Y = BOX_H - PHONE_H * PHONE_SCALE - 8;
 const CONE_ALPHA = 0.16;
@@ -190,7 +190,7 @@ class RulesScene extends Phaser.Scene {
     this.advance(Math.min(delta, MAX_DT));
   }
 
-  /** Fits the 720 × 405 box into the canvas (the slot is 16:9, so it fills it). */
+  /** Fits the world box into the canvas (the slot is 16:9, so it fills it). */
   private fit() {
     const cam = this.cameras.main;
     const { width, height } = this.scale;
@@ -438,6 +438,17 @@ class RulesScene extends Phaser.Scene {
   }
 }
 
+/** The slot's layout size, px (transforms on ancestors do not change it). */
+function slotSize(slot: HTMLElement): { w: number; h: number } {
+  return { w: slot.clientWidth || 960, h: slot.clientHeight || 540 };
+}
+
+/** How much ancestors' CSS transforms (the TV frame's scale) enlarge the slot on screen. */
+function slotScale(slot: HTMLElement): number {
+  const w = slot.clientWidth;
+  return w > 0 ? slot.getBoundingClientRect().width / w : 1;
+}
+
 /**
  * Starts `script` in a Phaser game that fills `slot`, until the handle is destroyed. Reduced motion
  * (or `?rulesT=`) draws one still frame and starts no loop. In dev or with `?debug=1`,
@@ -465,7 +476,10 @@ export function mountRulesScene(
     type: Phaser.AUTO,
     parent: slot,
     backgroundColor: theme.color.surface.hex,
-    scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+    // Not RESIZE: Phaser measures its parent with getBoundingClientRect, which the TV frame's CSS
+    // scale shrinks, so the canvas came out smaller than the slot at any window but 1920 x 1080
+    // (TF15-fix-2). The canvas is sized from the slot's layout box and `sizeToSlot` below.
+    scale: { mode: Phaser.Scale.NONE, width: slotSize(slot).w, height: slotSize(slot).h },
     banner: false,
     audio: { noAudio: true },
     scene: [
@@ -475,7 +489,26 @@ export function mountRulesScene(
       })),
     ],
   });
+  // The canvas fills the slot in CSS (100%), and its pixel size is the slot's layout size times the
+  // frame's scale and the device pixel ratio, so it stays sharp when the TV is scaled up or on a
+  // high-DPR display. Layout size ignores transforms, so it is right inside the scaled frame.
+  let destroyed = false;
+  const sizeToSlot = () => {
+    if (destroyed || !game.canvas) return;
+    const { w, h } = slotSize(slot);
+    const k = Math.min(slotScale(slot) * (window.devicePixelRatio || 1), 3);
+    const pw = Math.max(2, Math.round(w * k));
+    const ph = Math.max(2, Math.round(h * k));
+    if (game.scale.width !== pw || game.scale.height !== ph) game.scale.resize(pw, ph);
+    game.canvas.style.width = '100%';
+    game.canvas.style.height = '100%';
+    game.canvas.style.display = 'block';
+  };
+  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sizeToSlot);
+  ro?.observe(slot);
+  window.addEventListener('resize', sizeToSlot);
   game.events.once('ready', () => {
+    sizeToSlot();
     game.canvas.dataset.rulesScene = script.id;
     game.canvas.setAttribute('aria-hidden', 'true');
   });
@@ -485,11 +518,12 @@ export function mountRulesScene(
   const probe = { id: script.id, stillMs: script.stillMs, seek: (ms: number) => scene?.seek(ms) };
   if (debug) (window as unknown as { __pcgRules?: typeof probe }).__pcgRules = probe;
 
-  let destroyed = false;
   return {
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      ro?.disconnect();
+      window.removeEventListener('resize', sizeToSlot);
       const w = window as unknown as { __pcgRules?: typeof probe };
       if (w.__pcgRules === probe) delete w.__pcgRules;
       scene = null;

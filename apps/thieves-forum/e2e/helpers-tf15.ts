@@ -7,8 +7,12 @@ import { blockFonts, expect, noFullscreen, type Host } from './helpers';
 export const HD_VIEWPORT = { width: 1920, height: 1080 };
 
 /** Opens the TV at 1920 × 1080, device scale factor 1 (screenshots for review), and waits for its code. */
-export async function openHdHost(browser: Browser): Promise<Host> {
-  const context = await browser.newContext({ viewport: HD_VIEWPORT, deviceScaleFactor: 1 });
+export async function openHdHost(
+  browser: Browser,
+  viewport: { width: number; height: number } = HD_VIEWPORT,
+  deviceScaleFactor = 1,
+): Promise<Host> {
+  const context = await browser.newContext({ viewport, deviceScaleFactor });
   await blockFonts(context);
   await noFullscreen(context);
   const page = await context.newPage();
@@ -62,4 +66,16 @@ export async function seekStill(tv: Page): Promise<string> {
     .poll(async () => Number(await sceneSlot(tv).locator('canvas').getAttribute('data-t')))
     .toBeGreaterThan(stillMs - 30);
   return id;
+}
+
+/** The scene canvas's and the slot's on-screen boxes (TF15-fix-2: the canvas must fill the slot). */
+export async function canvasVsSlot(tv: Page) {
+  return tv.evaluate(() => {
+    const slot = document.querySelector('.tv-rules .pcg-rules__slot')!.getBoundingClientRect();
+    const c = document.querySelector('.tv-rules .pcg-rules__slot canvas')!.getBoundingClientRect();
+    return {
+      slot: { x: slot.x, y: slot.y, w: slot.width, h: slot.height },
+      canvas: { x: c.x, y: c.y, w: c.width, h: c.height },
+    };
+  });
 }
