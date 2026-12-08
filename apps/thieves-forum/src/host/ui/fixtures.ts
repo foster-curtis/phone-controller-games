@@ -2,7 +2,8 @@
 import { feedbackUrl } from '@pcg/catalog';
 import type { RevealEntry } from '../sim/snapshot';
 import { GAME_ID } from '../../shared/messages';
-import type { ItemId } from '../../content/types';
+import type { ItemId, Outfit } from '../../content/types';
+import type { PlayerColorId } from '../../shared/theme';
 import type { TvLobbyPlayer, TvPodiumRow, TvView } from './types';
 
 export const UI_SCREENS = [
@@ -77,7 +78,7 @@ export const PODIUM_ROWS: TvPodiumRow[] = [
 export const PREVIEW_JOIN_URL = 'https://thieves-forum.fostercurtis.dev/play?code=ABCD';
 
 /** The fixture view for a screen; `step` picks the reveal / podium step and rules card. */
-export function fixtureView(screen: UiScreen, step = 1): TvView {
+export function fixtureView(screen: UiScreen, step = 1, opts?: FixtureOptions): TvView {
   switch (screen) {
     case 'title':
       return {
@@ -104,15 +105,87 @@ export function fixtureView(screen: UiScreen, step = 1): TvView {
     case 'handsUp':
       return { phase: 'handsUp', round: 2, rounds: 3 };
     case 'reveal':
-      return { phase: 'reveal', reveal: { round: 2, entries: REVEAL_ENTRIES }, step };
+      return {
+        phase: 'reveal',
+        reveal: { round: 2, entries: opts ? revealEntriesFor(opts) : REVEAL_ENTRIES },
+        step,
+      };
     case 'transition':
       return { phase: 'transition', round: 2, rounds: 3 };
     case 'podium':
       return {
         phase: 'podium',
-        rows: PODIUM_ROWS,
+        rows: opts ? podiumRowsFor(opts) : PODIUM_ROWS,
         feedbackUrl: feedbackUrl(GAME_ID),
         step,
       };
   }
+}
+
+// ---- TF18: eight-player and tied fixtures (`?ui=reveal|podium&players=8&tie=1`, SPEC §6.14, §6.15) ----
+
+export interface FixtureOptions {
+  /** 8 players instead of the default sample. */
+  players?: 8;
+  /** Tie the top two (reveal: two top earners; podium: a shared 1st place). */
+  tie?: boolean;
+}
+
+/** Last-round outfits for the fixture players, one distinct look each (SPEC §6.0 fabrics). */
+const OUTFITS: Outfit[] = [
+  { tunic: 'woad', mantle: 'linen', hair: 1, skin: 2 },
+  { tunic: 'madder', mantle: 'umber', hair: 3, skin: 4 },
+  { tunic: 'olive', mantle: 'sage', hair: 0, skin: 1 },
+  { tunic: 'mulberry', mantle: 'terracotta', hair: 2, skin: 3 },
+  { tunic: 'terracotta', mantle: 'linen', hair: 4, skin: 0 },
+  { tunic: 'sage', mantle: 'woad', hair: 5, skin: 5 },
+  { tunic: 'umber', mantle: 'olive', hair: 1, skin: 4 },
+  { tunic: 'linen', mantle: 'madder', hair: 0, skin: 2 },
+];
+
+const EIGHT: { name: string; color: PlayerColorId }[] = [
+  { name: 'Marcus', color: 'cobalt' },
+  { name: 'Livia', color: 'crimson' },
+  { name: 'Octavia', color: 'jade' },
+  { name: 'Gaius', color: 'berry' },
+  { name: 'Quinta', color: 'sky' },
+  { name: 'Titus', color: 'bone' },
+  { name: 'Aulus', color: 'rose' },
+  { name: 'Flavia', color: 'forest' },
+];
+
+/** Podium rows, best first. A tie shares 1st; ranks then skip (1, 1, 3, 4 …). */
+export function podiumRowsFor(opts: FixtureOptions = {}): TvPodiumRow[] {
+  const base: { name: string; color: PlayerColorId; total: number }[] =
+    opts.players === 8
+      ? EIGHT.map((p, i) => ({ ...p, total: [120, 95, 60, 41, 33, 27, 12, 4][i]! }))
+      : PODIUM_ROWS.map(({ name, color, total }) => ({ name, color, total }));
+  return base.map((r, i) => {
+    const tied = opts.tie === true && i === 1;
+    return {
+      ...r,
+      total: tied ? base[0]!.total : r.total,
+      place: tied ? 1 : i + 1,
+      outfit: OUTFITS[i]!,
+    };
+  });
+}
+
+/** Reveal entries, lowest haul first; `tie` makes the top two earners share the crown. */
+export function revealEntriesFor(opts: FixtureOptions = {}): RevealEntry[] {
+  if (opts.players !== 8) {
+    return opts.tie
+      ? REVEAL_ENTRIES.map((e, i) => (i === 1 ? { ...e, haul: 36, top: true } : e))
+      : REVEAL_ENTRIES;
+  }
+  const hauls = [4, 9, 15, 22, 28, 31, 36, 36];
+  return EIGHT.map((p, i) => ({
+    character: 21 + i,
+    name: p.name,
+    color: p.color,
+    bag: 5 + i * 3,
+    items: i % 3 === 0 ? [{ item: loaf, value: 2 }] : [{ item: honey, value: 8 }],
+    haul: !opts.tie && i === 6 ? 33 : hauls[i]!,
+    top: opts.tie ? i >= 6 : i === 7,
+  })).sort((a, b) => a.haul - b.haul);
 }

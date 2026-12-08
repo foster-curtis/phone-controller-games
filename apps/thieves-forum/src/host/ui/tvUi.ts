@@ -11,8 +11,10 @@ import { createControls, type ControlsEnv } from './controls';
 import { clock, h, qrSvg } from './dom';
 import { createPodium } from './podium';
 import { createRevealLayer, STAGE_H, STAGE_W } from './reveal';
+import { setRevealStage } from './revealStage';
 import { createRulesHost, type RulesHost } from './rules/host';
 import { PLACEHOLDER_CARDS } from './rules/placeholder';
+import type { PodiumProbeEntry } from '../scene/podium';
 import type { TvAnchors, TvControl, TvLobbyPlayer, TvView } from './types';
 
 /** SPEC §6.0 (placeholder, §10 open question 1). */
@@ -32,6 +34,8 @@ export interface TvUi {
   render(view: TvView): void;
   /** Reveal card positions from the scene (1920 x 1080 px above each head). */
   setAnchors(anchors: TvAnchors): void;
+  /** What the podium's character stage drew (debug and e2e); [] off the podium or before it loaded. */
+  podiumProbe(): PodiumProbeEntry[];
   /** Host control events: keyboard, gamepad, and the rules shell's Next / Skip. */
   onControl(cb: (c: TvControl) => void): () => void;
   destroy(): void;
@@ -149,6 +153,8 @@ function playScreen(): { el: HTMLElement; update(v: Extract<TvView, { phase: 'pl
       const frac = Math.min(1, Math.max(0, v.timeLeftMs / total));
       arc.setAttribute('stroke-dashoffset', String(100 - frac * 100));
       time.textContent = clock(v.timeLeftMs);
+      // Last 30 s: the ring and time pulse (HUD polish, no color change: no scores or players here).
+      top.dataset.low = String(v.timeLeftMs > 0 && v.timeLeftMs <= 30_000);
       pill.textContent = roundText(v.round, v.rounds);
       code.textContent = v.code ?? '';
       code.hidden = v.code === null;
@@ -246,6 +252,7 @@ export function createTvUi(parent: HTMLElement, opts: TvUiOptions = {}): TvUi {
     root,
     render(v) {
       view = v;
+      if (v.phase !== 'reveal') setRevealStage(null);
       if (v.phase === 'rules') {
         if (!rules) {
           rules = createRulesHost(opts.rulesCards ?? PLACEHOLDER_CARDS, onRulesAction, opts.env);
@@ -277,6 +284,7 @@ export function createTvUi(parent: HTMLElement, opts: TvUiOptions = {}): TvUi {
           break;
         case 'reveal':
           reveal.update(v.reveal, v.step);
+          setRevealStage({ round: v.reveal.round, entries: v.reveal.entries, step: v.step });
           revealScreen.querySelector('.hud-pill')!.textContent = roundText(
             v.reveal.round,
             balance.match.rounds,
@@ -289,12 +297,15 @@ export function createTvUi(parent: HTMLElement, opts: TvUiOptions = {}): TvUi {
       mount(screens[v.phase], v.phase);
     },
     setAnchors: (a) => reveal.setAnchors(a),
+    podiumProbe: () => podium.probe(),
     onControl(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
     },
     destroy() {
       controls.destroy();
+      setRevealStage(null);
+      podium.destroy();
       window.removeEventListener('resize', fit);
       rules?.destroy();
       rules = null;

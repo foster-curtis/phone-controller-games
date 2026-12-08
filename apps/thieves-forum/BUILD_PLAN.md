@@ -1124,7 +1124,7 @@ Rules:
   - [ ] Merged to `thieves-forum` and pushed
   - [ ] User approved C4 (report + §7 values)
 - **TF18**
-  - [ ] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e
+  - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (done, checks pending TF16: the podium characters' real outfits and the live reveal/podium wiring need TF16's last-round outfit in match state; fixtures and `TvPodiumRow.outfit?` are ready)
   - [ ] Merged to `thieves-forum` and pushed
   - [ ] User approved C5 (full 3-round match, 4+ players)
 - **TF19**
@@ -1554,3 +1554,10 @@ monorepo. You run in an ephemeral cloud sandbox: anything not pushed is lost.
 
 {Optional: "Checkpoint approved: C1. Preview URL: https://…" / "C2 notes: …" / "Audio delivered" / "Cut approved: …"}
 ```
+- [TF18] contract+: `src/host/ui/types.ts` `TvPodiumRow` gains optional `outfit?: Outfit` (the player's last-round outfit, for the podium character, SPEC §6.15); SPEC §12.11 row updated. TF16 fills it from match state in `game.ts`'s podium rows (one line); until then a row without it draws the rig's default look (dev-only fallback).
+- [TF18] decision: the podium characters are drawn by a small transparent Phaser game (`scene/podium.ts` `createPodiumStage`) mounted inside the DOM podium and loaded lazily, with each character standing on a DOM spot the stage reads back (layout px), because the podium is DOM over the canvas (§12.2) and this keeps the market scene, `main.ts` and `game.ts` untouched; jsdom tests never load Phaser.
+- [TF18] decision: the in-world reveal (NPC dim, rings, crowns, confetti) is the `scene/reveal.ts` module reading `ui/revealStage.ts`, which `createTvUi` fills on every reveal render, because `market.ts`, `modules.ts` and `main.ts` are not TF18's files. Players are lit above the dim by raising their rigs' depth, matched by foot position.
+- [TF18] decision: name tags on the reveal are DOM pills under each player's feet (player color), shown from the first reveal frame; a top earner's card rides 44 px higher to clear the crown, because the card anchors come from the scene (above the head) and the spec stacks the tags above the crown.
+- [TF18] decision: sequence timing in the real match stays with the match's `step` (TvView); `ui/motion.ts` timelines only pace the `?ui=reveal|podium&play=1` fixtures (Enter, Space, Esc or the leader's Next skip to the end), because the match owns the pacing and skip (TF16). Animations are CSS keyframes and the stage's rise, all cut under `prefers-reduced-motion` (crown stays still, no fireworks or confetti).
+- [TF18] decision: eight-player and tied fixtures are opt-in (`&players=8`, `&tie=1`), because TF6's specs and unit tests rely on the default 3- and 5-player samples. Debug-only `window.__pcgPodium()` (`?debug=1`) lists what the podium stage drew, for e2e.
+- [TF18] decision: HUD polish is the timer ring and time pulsing in the last 30 s (no color change) and a pop on HANDS UP!; the title coin floats, because SPEC §6.16 allows nothing identifying on the HUD.

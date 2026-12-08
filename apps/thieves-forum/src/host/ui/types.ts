@@ -2,6 +2,7 @@
 // as DOM over the canvas. During `play` the HUD carries no names, scores or player colors (SPEC §6.16).
 // TF6 builds the screens; `?ui=<screen>` previews them with fixtures (ui/preview.ts).
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only.
+import type { Outfit } from '../../content/types';
 import type { PlayerColorId } from '../../shared/theme';
 import type { RevealView } from '../sim/snapshot';
 
@@ -18,6 +19,12 @@ export interface TvPodiumRow {
   total: number;
   /** 1-based; ties share a place. */
   place: number;
+  /**
+   * Additive at TF18 (SPEC §6.15, C2): the outfit the player wore at the end of the last round, for
+   * their podium character. TF16 keeps it in match state; without it the character falls back to the
+   * rig's default look (dev only).
+   */
+  outfit?: Outfit;
 }
 
 export type TvView =

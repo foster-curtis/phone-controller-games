@@ -1,7 +1,10 @@
 // Reveal cards (SPEC §6.14): lowest haul to highest, a card pops above each player (bag, item icons with
 // values, amber coin-edge strip with this round's haul only), then shrinks to a small "+haul" tag as
 // the next card opens. Positions are 1920 x 1080 screen coordinates the scene provides (`TvAnchors`);
-// without an anchor the cards line up in a row. No match totals here (podium only). Animation: TF18.
+// without an anchor the cards line up in a row. No match totals here (podium only).
+// TF18: each player also gets a name tag in their color under the feet (the ring is the scene's,
+// scene/reveal.ts), cards pop and shrink with CSS (tv.css, cut under reduced motion), and a top earner's
+// card rides above the crown. The tags and cards are the first places player colors show on the TV.
 import type { RevealEntry, RevealView } from '../sim/snapshot';
 import { h } from './dom';
 import { itemIconUrl, itemName } from './icons';
@@ -9,6 +12,12 @@ import type { TvAnchors } from './types';
 
 export const STAGE_W = 1920;
 export const STAGE_H = 1080;
+
+/** Anchors are just above the head; the feet are about this far below (108 px characters, scene HEAD_PX). */
+export const HEAD_TO_FOOT_PX = 118;
+/** Where the name tag sits under the feet, and how far a top earner's card rises over the crown. */
+const TAG_BELOW_FOOT_PX = 40;
+const CROWN_CARD_LIFT_PX = 44;
 
 /** Card state for the entry at `index` after `step` cards have popped. */
 export function cardState(index: number, step: number): 'hidden' | 'open' | 'tag' {
@@ -64,6 +73,14 @@ export function createRevealCard(entry: RevealEntry): HTMLElement {
   return card;
 }
 
+/** The player-color name tag under a player's feet (SPEC §6.14), shown from the moment hands go up. */
+export function createNameTag(entry: RevealEntry): HTMLElement {
+  const tag = h('div', 'reveal-nametag name-tv', entry.name);
+  tag.dataset.role = 'reveal-nametag';
+  tag.dataset.color = entry.color;
+  return tag;
+}
+
 export interface RevealLayer {
   readonly el: HTMLElement;
   update(view: RevealView, step: number): void;
@@ -74,18 +91,20 @@ export function createRevealLayer(): RevealLayer {
   const el = h('div', 'reveal-layer');
   let anchors: TvAnchors = {};
   let last: { view: RevealView; step: number } | null = null;
-  let cards: { entry: RevealEntry; card: HTMLElement }[] = [];
+  let cards: { entry: RevealEntry; card: HTMLElement; tag: HTMLElement }[] = [];
   let shown: RevealView | null = null;
 
   const place = (): void => {
     if (!last) return;
     const n = last.view.entries.length;
-    cards.forEach(({ entry, card }, i) => {
+    cards.forEach(({ entry, card, tag }, i) => {
       const a = anchors[entry.character];
       const x = a?.x ?? ((i + 1) / (n + 1)) * STAGE_W;
       const y = a?.y ?? STAGE_H * 0.6;
-      card.style.left = `${(x / STAGE_W) * 100}%`;
-      card.style.top = `${(y / STAGE_H) * 100}%`;
+      const cardY = y - (entry.top ? CROWN_CARD_LIFT_PX : 0);
+      card.style.left = tag.style.left = `${(x / STAGE_W) * 100}%`;
+      card.style.top = `${(cardY / STAGE_H) * 100}%`;
+      tag.style.top = `${((y + HEAD_TO_FOOT_PX + TAG_BELOW_FOOT_PX) / STAGE_H) * 100}%`;
       card.dataset.state = cardState(i, last!.step);
       card.hidden = card.dataset.state === 'hidden';
     });
@@ -97,8 +116,12 @@ export function createRevealLayer(): RevealLayer {
       last = { view, step };
       if (shown !== view) {
         shown = view;
-        cards = view.entries.map((entry) => ({ entry, card: createRevealCard(entry) }));
-        el.replaceChildren(...cards.map((c) => c.card));
+        cards = view.entries.map((entry) => ({
+          entry,
+          card: createRevealCard(entry),
+          tag: createNameTag(entry),
+        }));
+        el.replaceChildren(...cards.map((c) => c.tag), ...cards.map((c) => c.card));
         el.dataset.round = String(view.round);
       }
       place();

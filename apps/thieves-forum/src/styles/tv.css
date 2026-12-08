@@ -452,9 +452,9 @@ body {
 .podium-art {
   position: relative;
   align-self: end;
-  width: 100%;
   aspect-ratio: 362 / 112;
-  margin-top: 220px;
+  width: 90%;
+  margin: 290px auto 0;
 }
 
 .podium-img {
@@ -470,9 +470,11 @@ body {
   position: absolute;
   width: 33.15%;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: row;
+  justify-content: center;
+  align-items: flex-end;
+  gap: var(--space-3);
+  z-index: 1;
 }
 
 /* standing on each block's top face: left II, middle I, right III (art/forum/ui/podium.svg) */
@@ -487,6 +489,30 @@ body {
 .podium-slot[data-place='3'] {
   left: 66.7%;
   bottom: calc(100% - 50.9%);
+}
+
+.podium-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.podium-art,
+.podium-banner,
+.podium-rest,
+.podium-feedback {
+  position: relative;
+  z-index: 1;
+}
+
+.podium-art {
+  position: relative;
+}
+
+/* the spot a character stands in: the stage draws the rig on it (scene/podium.ts) */
+.podium-char {
+  flex: none;
 }
 
 .podium-q {
@@ -607,4 +633,120 @@ body {
   padding: var(--space-2) var(--space-4);
   font: inherit;
   cursor: pointer;
+}
+
+/* ---- TF18: sequences (SPEC §6.14–§6.16). Motion is CSS keyframes; reduced motion cuts them. ---- */
+
+/* name tags under each player's feet: the first player colors on the TV */
+.reveal-nametag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: var(--pc, var(--surface-strong));
+  color: var(--pc-on, var(--travertine));
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-4);
+  white-space: nowrap;
+  animation: tag-in 450ms ease-out both;
+}
+
+.reveal-card[data-state='open'] {
+  animation: card-pop 460ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.reveal-card[data-state='tag'] {
+  animation: card-shrink 420ms ease-out both;
+}
+
+.reveal-card[data-top] {
+  border-color: var(--gold);
+}
+
+@keyframes tag-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -20%);
+  }
+}
+
+@keyframes card-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -80%) scale(0.3);
+  }
+}
+
+@keyframes card-shrink {
+  from {
+    transform: translate(-50%, -100%) scale(2.2);
+  }
+}
+
+/* podium: each place fades up as its block is revealed; the banner pops last */
+.podium-slot[data-revealed='true'] .podium-who {
+  animation: podium-in 600ms ease-out both;
+}
+
+.podium-rest .podium-who {
+  animation: podium-in 600ms ease-out both;
+}
+
+.podium-banner:not([hidden]) {
+  animation: banner-pop 700ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes podium-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes banner-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+/* HUD polish: the last 30 s pulse the ring; hands up pops; the title coin floats */
+.hud-top[data-low='true'] .hud-ring,
+.hud-top[data-low='true'] .hud-time {
+  animation: hud-pulse 1s ease-in-out infinite;
+}
+
+@keyframes hud-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.banner-screen.is-handsUp .banner {
+  animation: banner-pop 500ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.lobby-brand {
+  animation: podium-in 700ms ease-out both;
+}
+
+.lobby-mark {
+  animation: coin-float 4s ease-in-out infinite;
+}
+
+@keyframes coin-float {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-nametag,
+  .reveal-card,
+  .podium-who,
+  .podium-banner,
+  .hud-top .hud-ring,
+  .hud-top .hud-time,
+  .banner-screen .banner,
+  .lobby-brand,
+  .lobby-mark {
+    animation: none !important;
+  }
 }
