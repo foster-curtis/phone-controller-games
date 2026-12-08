@@ -1,5 +1,5 @@
 // Pickpocketing and tip-offs on real phones (BUILD_PLAN TF14; SPEC §6.8, §6.11, §6.13, §6.17): A holds
-// PICKPOCKET behind B (A's "+N", B's "Your purse feels lighter…", nothing on the TV names either); C
+// PICKPOCKET behind B (A's "+N" or "Lucky! +N", B's "Your purse feels lighter…", nothing on the TV names either); C
 // taps Tip guard, gets the snapshot by blob transfer, taps A, SEND GUARD → a guard collects A (locked
 // in), A goes to the stocks and C's phone shows the "+N" cut. And the NPC glance ([C2]): a pickpocketed
 // NPC winds up toward the pickpocket (the TV event carries A's spot), turns to look, then points and
@@ -51,9 +51,10 @@ test('pickpocket a player, then a tip-off lands a locked-in guard catch', async 
   const img = sheet.locator('[data-role=snapshot]');
   expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
 
-  await expect(toast(A)).toHaveText(/^\+\d+$/, { timeout: 10_000 });
+  // A top-quarter roll reads "Lucky! +N" (SPEC §6.4), the rest "+N": same N either way.
+  await expect(toast(A)).toHaveText(/^(Lucky! )?\+\d+$/, { timeout: 10_000 });
   await A.page.mouse.up();
-  const took = Number((await toast(A).textContent())!.slice(1));
+  const took = Number(/\+(\d+)$/.exec((await toast(A).textContent())!)![1]);
   expect(took).toBeGreaterThanOrEqual(8);
   expect((await pcg<{ purse: number }>(tv, 'bag', b)).purse).toBe(bPurse - took);
   await expect(toast(B)).toHaveText(`Your purse feels lighter… −${took}`);

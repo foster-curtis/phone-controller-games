@@ -1105,6 +1105,7 @@ Rules:
   - [x] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
   - [x] Tip-off e2e
   - [x] TF14-fix-1: registry unit tests (stale Vitest transform cache) and the NPC-glance e2e (NPC not yet arrived / still turning) fixed
+  - [x] TF14-fix-2: tip-off e2e accepts the Lucky pickpocket toast ("+N" or "Lucky! +N"), deterministic
   - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1493,6 +1494,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF18] decision: sequence timing in the real match stays with the match's `step` (TvView); `ui/motion.ts` timelines only pace the `?ui=reveal|podium&play=1` fixtures (Enter, Space, Esc or the leader's Next skip to the end), because the match owns the pacing and skip (TF16). Animations are CSS keyframes and the stage's rise, all cut under `prefers-reduced-motion` (crown stays still, no fireworks or confetti).
 - [TF18] decision: eight-player and tied fixtures are opt-in (`&players=8`, `&tie=1`), because TF6's specs and unit tests rely on the default 3- and 5-player samples. Debug-only `window.__pcgPodium()` (`?debug=1`) lists what the podium stage drew, for e2e.
 - [TF18] decision: HUD polish is the timer ring and time pulsing in the last 30 s (no color change) and a pop on HANDS UP!; the title coin floats, because SPEC §6.16 allows nothing identifying on the HUD.
+- [TF14-fix-2] decision: the tip-off e2e accepts A's pickpocket toast as `+N` or `Lucky! +N` and reads N from either, instead of seeding or forcing the `loot` roll, because a top-quarter pickpocket roll is Lucky by design (SPEC §6.4, TF12-fix-2 swapped in TF13's `lowRoll`), so the game is right and the old `^\+\d+$` match failed whenever the roll came up Lucky. The tipper's cut (`tipPayout`) is never Lucky and keeps its exact `+N` match.
 
 ## 9. Final handoff (and early setup)
 
