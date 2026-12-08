@@ -1121,11 +1121,11 @@ Rules:
 - **TF17**
   - [x] Bots + `economy` script + determinism test
   - [x] `docs/economy-report.md`
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Merged to `thieves-forum` and pushed
   - [ ] User approved C4 (report + §7 values)
 - **TF18**
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (done, checks pending TF16: the podium characters' real outfits and the live reveal/podium wiring need TF16's last-round outfit in match state; fixtures and `TvPodiumRow.outfit?` are ready)
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Merged to `thieves-forum` and pushed
   - [ ] User approved C5 (full 3-round match, 4+ players)
 - **TF19**
   - [ ] Delivered files mapped, gains, crossfade, licenses covered + e2e
