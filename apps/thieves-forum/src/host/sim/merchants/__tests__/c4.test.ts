@@ -8,10 +8,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTENT, grabMs, item } from '../../../../content';
 import type { Content, Vec2 } from '../../../../content/types';
+import { roundStart } from '../../__tests__/helpers';
 import { guards } from '../../guards';
 import { holds } from '../../holds';
 import { stalls, THEFT_HOOKS } from '../../stalls';
-import type { Merchant, SimEvent } from '../../types';
+import { SIM_HZ, type Merchant, type SimEvent } from '../../types';
+import { createSim } from '../../world';
 import { crossesCounter, inFrontArc, merchants, MERCHANT_TUNING, servingOther } from '../index';
 import {
   BAKERY,
@@ -446,6 +448,37 @@ describe('D13: Ask about, commotion, round the counter end, restock (SPEC §6.6,
       }
     }
   });
+
+  it('a crowded round: no merchant step ever crosses a counter (TF8-fix-3)', () => {
+    // The e2e that flagged a crossing (tf8-merchants restock) interpolated between sparse samples
+    // round a corner; here every step of every merchant is checked, with NPCs crowding the counters
+    // and shooed about as that e2e does (calls away and restock trips both happen).
+    const trips = new Set<string>();
+    for (const shoo of [false, true]) {
+      const sim = createSim(roundStart(5, 4, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+      const prev = new Map<number, Vec2>();
+      for (let t = 0; t < 3 * 60 * SIM_HZ; t++) {
+        sim.step();
+        if (shoo && t % 90 === 0)
+          for (const d of CONTENT.layout.stalls) {
+            const x = (d.customer.x0 + d.customer.x1) / 2;
+            for (const c of sim.world.characters) {
+              if (c.control.k !== 'npc' || Math.hypot(c.x - x, c.y - d.customer.y) > 4) continue;
+              c.y += c.y > d.customer.y ? 4 : -4;
+            }
+          }
+        for (const m of sim.world.merchants) {
+          const task = m.desk?.task;
+          if (task?.k === 'away') trips.add(task.reason);
+          const p = prev.get(m.id);
+          const d = CONTENT.layout.stalls[m.stall]!;
+          if (p) expect(crossesCounter(d, p, m), `stall ${m.stall} tick ${t}`).toBe(false);
+          prev.set(m.id, { x: m.x, y: m.y });
+        }
+      }
+    }
+    expect([...trips].sort()).toEqual(['npc', 'restock']);
+  }, 60_000);
 
   it('restock trips: every 45–75 s when free, ≤ 4 s out of view, the shelf open meanwhile', () => {
     const r = rig(1);

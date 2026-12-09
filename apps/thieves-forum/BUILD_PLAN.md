@@ -1096,6 +1096,7 @@ Rules:
   - [x] Stall theft + merchant catch + tests
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF8-fix-2: front-arc catches, serving-another window, Ask about safe grab, commotion and restock trips around the counter (D1–D3, D13–D14)
+  - [x] TF8-fix-3: restock route never crosses the counter (the e2e crossing was a sampling artifact; headless every-step check added)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1582,6 +1583,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17-fix-1] decision: earning methods are booked by the harness, not the bot: a grab's window is read from the world just before the step that starts its hold (serving another, back turned at the shelf, not facing, commotion, restock, called away, or in his front arc = a misread; back shelf by the same windows), the Ask about safe grab from `desk.safeHold` after that step, a pickpocket by its victim (player, coin-distracted, walking > 0.3 tiles/s, standing); a pot lost is booked to the thief's latest steal. `ACTIONS` gains `pickUp` (coins picked up).
 - [TF17-fix-1] decision: the SPEC §6 flag (§11 #45) applies to every method except legal buying and reselling (coin pick-ups are judged too), at ≥ 10 attempts and success > 70%, on each window and each family total; each flagged method gets a fixed per-family proposal (a harder rule) plus a "pay less" factor of 0.7 ÷ success − 0.15, because "~70%" needs a line and the user asked for a concrete fix per method.
 - [TF17-fix-1] decision: the §7 rule's thief earnings now also count coins picked up (it already subtracts tosses, and most pick-ups are a thrower's own coin back); the first report's numbers are kept in `report.ts` (`FIRST_REPORT`) for the comparison and "what changed" sections. No changeset (scripts and tests only, as TF17).
+- [TF8-fix-3] decision: the `tf8-merchants` restock e2e's "crossed at x 14.6" was a test artifact, not a route bug: it drew straight lines between sparse samples (the TV page answers slowly under a full parallel e2e run at time scale 3), which cut the corner where he turns round the counter end (for example from the NPC call's spot in front of the counter to his walking line). Headless, every step of every merchant over two crowded 3-minute rounds (NPC calls and restock trips, NPCs shooed as the e2e does) never crosses a counter (`c4.test.ts`). The e2e now checks that no sample stands inside the counter, and judges a crossing only between samples at most 6 steps apart. No sim change, so no changeset.
 
 ## 9. Final handoff (and early setup)
 

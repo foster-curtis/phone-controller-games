@@ -23,13 +23,24 @@ import {
 
 test.afterEach(closeContexts);
 
-/** No step between two samples crosses the counter's front edge inside the counter (SPEC §6.6). */
+/**
+ * He never walks through the counter (SPEC §6.6): no sample stands inside it (within a tile behind its
+ * front edge, between its ends), and no two samples a few steps apart straddle its front edge inside
+ * it. Samples further apart aren't judged: a straight line between them cuts the corner where he turns
+ * round the counter end (TF8-fix-3; every step is checked headless in c4.test.ts).
+ */
 function neverThroughCounter(z: Zone, path: readonly MerchantNow[]) {
+  const inside = (x: number) => x > z.customer.x0 && x < z.customer.x1;
+  for (const p of path) {
+    const inCounter = inside(p.x) && p.y > z.counterY - 1 && p.y < z.counterY;
+    expect(inCounter, `inside the counter at ${p.x}, ${p.y}`).toBe(false);
+  }
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1]!, path[i]!];
+    if (b.tick - a.tick > 6) continue;
     if ((a.y - z.counterY) * (b.y - z.counterY) > 0 || a.y === b.y) continue;
     const x = a.x + ((b.x - a.x) * (z.counterY - a.y)) / (b.y - a.y);
-    expect(x > z.customer.x0 && x < z.customer.x1, `crossed at x ${x}`).toBe(false);
+    expect(inside(x), `crossed at x ${x}`).toBe(false);
   }
 }
 
