@@ -2,15 +2,15 @@
 // decision. D1 a grab he faces (front arc) or by the customer he attends is caught at once, no glance;
 // D2 while he serves another customer, counter and back shelf are open to the others and the catch comes
 // on the first step after that service ends; D3 a catch by sight still shouts, calls the guard, and the
-// chase can be escaped; D13 Ask about's one safe grab (only the asker's), the commotion step-out (chance,
-// radius), the walk out round the counter end (never through it) and restock trips (≤ 4 s, shelf open);
-// D14 the NPC call-away stays and back-shelf values are unchanged.
+// chase can be escaped; D13 the commotion step-out (chance, radius), the walk out round the counter end
+// (never through it) and restock trips (≤ 4 s, shelf open); D14 the NPC call-away stays and back-shelf
+// values are unchanged. Ask about's safe grab (#43) is gone since TF8-fix-4: its tests are in
+// c4b.test.ts (C4b-3, SPEC §11 #47).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTENT, grabMs, item } from '../../../../content';
 import type { Content, Vec2 } from '../../../../content/types';
 import { roundStart } from '../../__tests__/helpers';
 import { guards } from '../../guards';
-import { holds } from '../../holds';
 import { stalls, THEFT_HOOKS } from '../../stalls';
 import { SIM_HZ, type Merchant, type SimEvent } from '../../types';
 import { createSim } from '../../world';
@@ -252,81 +252,7 @@ describe('D3: a catch by sight is a full catch (SPEC §6.6, §6.12, §11 #39)', 
   });
 });
 
-describe('D13: Ask about, commotion, round the counter end, restock (SPEC §6.6, §6.7, §11 #43)', () => {
-  it('Ask about: a ~3 s shelf trip; the asker’s one counter grab started meanwhile is safe, nobody else’s', () => {
-    const r = rig(2);
-    noGlances(r);
-    noRestock(r);
-    withLedger();
-    r.browse(1, BAKERY, 0.45);
-    const m = r.merchant(BAKERY);
-    untilDialog(r, m);
-    r.browse(2, BAKERY, 0.6);
-    const [s1, s2] = counterSlots(r);
-    const shelf = shelfSlot(r);
-    const asked = r.sim.world.tick;
-    r.step([{ k: 'dialog', player: 'p1', pick: 'ask', slot: shelf.slot }]);
-    expect(m.desk!.task).toMatchObject({ k: 'fetch', phase: 'get', safeFor: r.player(1).id });
-    // At the shelf, back turned, he glances; both start a grab during the wind-up. The look catches
-    // p2's, never the asker's (safe from his sight and his glance alike).
-    until(r, () => m.desk!.task.k === 'fetch' && m.spot === 'shelf' && m.vy === 0, 120);
-    expect(m.desk!.task).toMatchObject({ k: 'fetch', phase: 'get' });
-    m.nextGlanceAt = r.sim.world.tick;
-    const ev = r.step();
-    expect(tv(ev)).toContainEqual(expect.objectContaining({ e: 'glanceWindup', by: m.id }));
-    r.hold(1, true);
-    r.hold(2, true);
-    ev.push(
-      ...r.step([
-        { k: 'grab', player: 'p1', stall: BAKERY, slot: s1!.slot },
-        { k: 'grab', player: 'p2', stall: BAKERY, slot: s2!.slot },
-      ]),
-    );
-    ev.push(...r.step());
-    expect(m.desk!.safeHold).not.toBeNull();
-    expect(m.desk!.task).toMatchObject({ safeFor: null });
-    ev.push(...r.run(ticks(mb.windupMs) + 2));
-    expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'shout', by: m.id, at: r.player(2).id });
-    expect(caughtOf(ev, 'p2')).toHaveLength(1);
-    ev.push(...r.run(ticks(grabMs(item(s1!.item!)))));
-    expect(caughtOf(ev, 'p1')).toEqual([]);
-    expect(phone(ev)).toContainEqual(expect.objectContaining({ player: 'p1', e: 'grabbed' }));
-    expect(asked).toBeGreaterThan(0);
-  });
-
-  it('Ask about: back at the counter after ~3 s; the safe grab survives his return, a second is caught', () => {
-    const r = rig(1);
-    noGlances(r);
-    noRestock(r);
-    withLedger();
-    r.browse(1, BAKERY, 0.5);
-    const m = r.merchant(BAKERY);
-    untilDialog(r, m);
-    const [s1, s2] = counterSlots(r);
-    const asked = r.sim.world.tick;
-    r.step([{ k: 'dialog', player: 'p1', pick: 'ask', slot: shelfSlot(r).slot }]);
-    const t = m.desk!.task as { until?: number };
-    // The grab starts late in the trip, so it is still running when he faces the asker again.
-    until(r, () => r.sim.world.tick >= t.until! - ticks(700), 400);
-    const ev = press(r, 1, s1!.slot);
-    expect(m.desk!.safeHold).not.toBeNull();
-    for (let i = 0; i < ticks(3000) && m.desk!.task.k !== 'show'; i++) ev.push(...r.step());
-    expect(m.desk!.task.k).toBe('show');
-    expect(Math.abs(r.sim.world.tick - asked - ticks(mb.askAboutMs))).toBeLessThanOrEqual(
-      ticks(250),
-    );
-    expect(holds.activeFor(r.sim.world, r.player(1).id)).not.toBeNull(); // still grabbing, faced
-    ev.push(...r.run(ticks(grabMs(item(s1!.item!)))));
-    expect(caughtOf(ev, 'p1')).toEqual([]);
-    expect(phone(ev)).toContainEqual(expect.objectContaining({ player: 'p1', e: 'grabbed' }));
-    // One safe grab only: a second one while he shows the item is caught at once.
-    r.hold(1, false);
-    r.step();
-    expect(m.desk!.task.k).toBe('show');
-    const again = press(r, 1, s2!.slot);
-    expect(caughtOf(again, 'p1')).toHaveLength(1);
-  });
-
+describe('D13: commotion, round the counter end, restock (SPEC §6.6, §6.7, §11 #43)', () => {
   const withCommotion = (
     patch: Partial<Content['balance']['merchants']['commotion']>,
   ): Content => ({

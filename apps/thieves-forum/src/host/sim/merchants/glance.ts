@@ -1,7 +1,8 @@
 // Merchant glance timing, suspicion and target (SPEC §6.6, §7): a random base interval per glance (4–8 s),
 // made shorter by "just browsing" suspicion of a customer at his counter: the glance rate is ×2 at first
 // and decays linearly back to ×1 over `suspicion.decayMs`; and whom he glances at (TF8-fix-1). Pure
-// functions, so the rules test headless.
+// functions, so the rules test headless. TF8-fix-4 (SPEC §11 #47): the interval range is a parameter (the
+// serving glance and the away glance-back use their own ranges).
 import type { Rng } from '@pcg/game-kit';
 import type { Balance } from '../../../content/types';
 import type { EntityId, Merchant, Tick } from '../types';
@@ -36,14 +37,18 @@ export function strongestSuspicion(
   return best;
 }
 
-/** Ticks to the next glance: a fresh base interval from `rng`, divided by the suspicion factor. */
+/**
+ * Ticks to the next glance: a fresh interval from `rng`, divided by the suspicion factor. `range`
+ * defaults to the base interval (TF8-fix-4: the serving or away-glance range, SPEC §7, §11 #47).
+ */
 export function glanceIntervalTicks(
   rng: Rng,
   b: Balance['merchants'],
   factor: number,
   ticks: (ms: number) => Tick,
+  range: readonly [number, number] = b.glanceIntervalMs,
 ): Tick {
-  const [lo, hi] = b.glanceIntervalMs;
+  const [lo, hi] = range;
   const base = lo + (hi - lo) * rng.next();
   return Math.max(1, Math.round(ticks(base) / factor));
 }

@@ -1109,7 +1109,7 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF8-fix-2: front-arc catches, serving-another window, Ask about safe grab, commotion and restock trips around the counter (D1–D3, D13–D14)
   - [x] TF8-fix-3: restock route never crosses the counter (the e2e crossing was a sampling artifact; headless every-step check added)
-  - [ ] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
+  - [x] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1607,6 +1607,10 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF0-fix-2] decision: tests that asserted the old values literally (`ledger.test.ts` wrong grab/tip fee, `pickpocket.test.ts` 8–20 d range and the "all they have, if less" purses, now 3 d) expect the new ones, because the user changed the values they check, not the rules.
 
 - [TF13-fix-2] decision: the toss e2e's flake on the full run (no `coinPicked` in 25 s) was the test's own: `eagerNpc` put the shopper beside the thrower with no errand, so under load it set off on a new leg and walked out of claim range before the coin landed (nobody else passed a roll). The hook now keeps it standing (a long pause, the stand-still counter reset each step) until a claim takes it, and the spec waits for a claimant before the pick-up. Nothing in the merchant changes or the toast was involved.
+- [TF8-fix-4] decision: his glance runs in one of four modes, read each merchants step: `serving` (his task is for a customer: serve, show, nod, fetch) rolls `servingGlanceIntervalMs` with suspicion, `away` (`spot` away) rolls `awayGlanceIntervalMs` without it and aims at his stall (`Glance.at` null; the scene gets the middle of his counter front through `toward`/`glanceToward`), `off` (shouting, walking out or back along his own line, the Ask about fetch before the turn back) drops any glance, else `base`. On entering `away` the timer restarts at one away interval; on starting to serve it is pulled in to at most one serving interval (`min`); leaving `away` keeps the timer as it is. These rolls use a new `merchantGlance:<stall>` stream, so the `merchant:<stall>` stream draws the same count as before. The mode is remembered per merchant in a module WeakMap (like the commotion bookkeeping), because `Merchant` and `MerchantDesk` are frozen contracts and the brief adds no field.
+- [TF8-fix-4] decision: a glance timer further off than any natural one (more than the base maximum plus `shoutMs`) is left alone on a mode change, because tests (`nextGlanceAt = 1e9`) and the `calmMerchants` debug hook postpone glances that way and their specs (tf8, tf12, tf14) rely on it; a real round never sets one.
+- [TF8-fix-4] decision: an away look catches every live grab at his stall (counter or back shelf) on each tick of the look, as the counter look does; a catch while out keeps his trip (he shouts, then walks on back), as before.
+- [TF8-fix-4] decision: Ask about = `fetch` with `until` = ask + `askAboutMs`; he waits at the shelf until `until`, then turns to face the counter on that step (`bring`) and walks the item over; from that step `servingOther` no longer exempts anyone (`sightExempt`), so a live grab at his stall in his front arc, or by the asker (attending), is caught at once wherever he stands; once he shows the item the D2 serving-another exemption applies to the others again. NPC bring-forward fetches (no `until`) are unchanged. `safeFor`/`safeHold` are never set; the economy harness's `safeHold` read (`bots/harness.ts`, TF17's) just never matches.
 
 ## 9. Final handoff (and early setup)
 

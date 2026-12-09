@@ -10,10 +10,14 @@
 // is caught at once with no glance, unless he is serving another customer (then counter and back shelf
 // are open to the others); Ask about is a ~3 s shelf trip with the asker's one safe counter grab; a
 // commotion near his stall and timed restock trips take him out round the counter end (never through it).
+// TF8-fix-4 (C4 second report, SPEC §11 #47): while he serves another customer his glances come every
+// `servingGlanceIntervalMs`; while he is out he glances back at his stall every `awayGlanceIntervalMs`
+// (a look landing on a live grab there is a merchant catch); Ask about has no safe grab: no glance while
+// he fetches, and from his turn back toward the counter his sight catches any grab in his front arc.
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the bodies are the owner's.
 import type { Rng } from '@pcg/game-kit';
 import { MERCHANT_LINES } from '../../../content/merchantLines';
-import type { ItemId, StallSlotDef, Vec2 } from '../../../content/types';
+import type { Balance, ItemId, Range, StallSlotDef, Vec2 } from '../../../content/types';
 import { guards } from '../guards';
 import { holds } from '../holds';
 import {
@@ -737,12 +741,13 @@ function stepTask(ctx: StepContext, m: Merchant, arrived: readonly EntityId[]): 
         }
         if (!walk(ctx, m, shelfSpot(d, m.x))) return;
         stand(m, FACE_SHELF);
-        // Ask about (TF8-fix-2): he stays at the shelf until it's time to walk back, so the trip
-        // takes about `askAboutMs` from the turn to being back at the counter (SPEC §6.6).
-        const walkBack = walkTicks(ctx, d.merchantCounterY - d.merchantShelfY);
-        if (t.until !== undefined && w.tick < t.until - walkBack) return;
+        // Ask about (TF8-fix-4, SPEC §6.6, §11 #47): his back stays turned until `askAboutMs` after
+        // the ask; then he turns back to face the counter (his sight check catches from this step on)
+        // and walks the item over.
+        if (t.until !== undefined && w.tick < t.until) return;
         m.carrying = sl!.item;
         t.phase = 'bring';
+        if (t.until !== undefined) stand(m, FACE_COUNTER);
         return;
       }
       if (t.phase === 'bring') {
@@ -803,17 +808,15 @@ function glanceTargetOf(ctx: StepContext, m: Merchant): EntityId | null {
   const w = ctx.world;
   const arc = ctx.content.balance.merchants.frontArcDeg;
   const faced = facedCustomer(m);
-  const safe = desk(m).safeHold ?? null;
   const at = [];
   for (const id of desk(m).queue) {
     const c = charOf(w, id);
     if (!c) continue;
-    const seen = !servingOther(m, id) && inFrontArc(m, c.x, c.y, arc);
-    const h = c.activity.k === 'holding' ? c.activity.hold : null;
+    const seen = !sightExempt(m, id) && inFrontArc(m, c.x, c.y, arc);
     at.push({
       id,
       player: c.control.k === 'player',
-      grabbing: grabbingAt(w, c, m.stall) && (h === null || h !== safe),
+      grabbing: grabbingAt(w, c, m.stall),
       faced: id === faced || seen,
       d: Math.hypot(c.x - m.x, c.y - m.y),
     });
@@ -823,6 +826,7 @@ function glanceTargetOf(ctx: StepContext, m: Merchant): EntityId | null {
 
 /** Where a glance points: its target's position (never a player id, SPEC §6.11). */
 function towardOf(w: World, m: Merchant): Vec2 | undefined {
+  if (m.glance && m.glance.at === null) return AIM.get(m); // a glance back at his stall (TF8-fix-4)
   const c = charOf(w, m.glance?.at ?? null);
   return c ? { x: c.x, y: c.y } : undefined;
 }
@@ -838,7 +842,7 @@ export function glanceToward(world: World, merchant: EntityId): Vec2 | null {
 
 /**
  * Live grabs at his own stall that `seen` says he catches (each one a merchant catch: shout, alert,
- * item stays). The Ask about asker's safe grab is never caught (SPEC §6.6, TF8-fix-2).
+ * item stays). No grab is safe (TF8-fix-4: the Ask about safe grab is gone, SPEC §11 #47).
  */
 function catchGrabs(
   ctx: StepContext,
@@ -850,7 +854,6 @@ function catchGrabs(
   for (const h of [...w.holds]) {
     if (h.result !== null || h.kind !== 'grab' || h.target.k !== 'item') continue;
     if (h.target.stall !== m.stall) continue; // only at his own stall
-    if (h.id === (desk(m).safeHold ?? null)) continue;
     const c = charOf(w, h.actor);
     if (!c || !seen(h, c)) continue;
     const thief = h.actor;
@@ -872,31 +875,26 @@ function catchGrabs(
 }
 
 /**
- * The Ask about asker's one safe counter grab (SPEC §6.6, §11 #43): the first counter grab at his stall
- * they start between his turn to the shelf and his return to the counter. Safe to completion.
+ * Ask about (SPEC §6.6, §11 #47; TF8-fix-4): he has turned back from the shelf toward the counter and
+ * is walking the item over. From that moment his sight catches as it does at the counter.
  */
-function markSafeGrab(ctx: StepContext, m: Merchant): void {
-  const w = ctx.world;
-  const dk = desk(m);
-  const live = (id: number) => w.holds.some((h) => h.id === id && h.result === null);
-  if (dk.safeHold != null && !live(dk.safeHold)) dk.safeHold = null;
-  const t = dk.task;
-  if (t.k !== 'fetch' || t.phase === 'stow' || t.safeFor == null || t.until === undefined) return;
-  const from = t.until - ctx.ticks(ctx.content.balance.merchants.askAboutMs);
-  for (const h of w.holds) {
-    if (h.actor !== t.safeFor || h.kind !== 'grab' || h.target.k !== 'item') continue;
-    if (h.target.stall !== m.stall || h.target.fromShelf || h.startTick < from) continue;
-    if (h.result !== null) continue;
-    dk.safeHold = h.id;
-    t.safeFor = null; // one safe grab
-    return;
-  }
+function askTurnedBack(m: Merchant): boolean {
+  const t = desk(m).task;
+  return t.k === 'fetch' && t.phase === 'bring' && t.until !== undefined;
+}
+
+/**
+ * His instant catch is off for `actor`: he is serving another customer (SPEC §6.6, §11 #39), except
+ * once he turns back from an Ask about fetch, when any grab in his sight is caught (§11 #47).
+ */
+function sightExempt(m: Merchant, actor: EntityId): boolean {
+  return servingOther(m, actor) && !askTurnedBack(m);
 }
 
 /**
  * Caught by sight (SPEC §6.6, §11 #39; TF8-fix-2): a live grab at his stall by someone in his front arc,
  * or by the customer he is attending, is caught at once, no glance, unless he is serving another
- * customer (then only the glance can catch them).
+ * customer (then only the glance can catch them; not after an Ask about turn-back, TF8-fix-4).
  */
 function catchBySight(ctx: StepContext, m: Merchant): void {
   const arc = ctx.content.balance.merchants.frontArcDeg;
@@ -904,29 +902,104 @@ function catchBySight(ctx: StepContext, m: Merchant): void {
   catchGrabs(
     ctx,
     m,
-    (_h, c) => !servingOther(m, c.id) && (c.id === who || inFrontArc(m, c.x, c.y, arc)),
+    (_h, c) => !sightExempt(m, c.id) && (c.id === who || inFrontArc(m, c.x, c.y, arc)),
   );
+}
+
+// ---- glance modes (TF8-fix-4, SPEC §6.6, §7, §11 #47) -----------------------------------------
+
+/**
+ * Which glance he gives now: `base` at his counter (4–8 s), `serving` while he serves a customer (his
+ * glance at the others comes every `servingGlanceIntervalMs`), `away` out from behind his counter (a
+ * glance back at his stall every `awayGlanceIntervalMs`), `off` while shouting, walking out along his
+ * own line or fetching an Ask about item (his back turned, no glance, §11 #47).
+ */
+type GlanceMode = 'base' | 'serving' | 'away' | 'off';
+
+/** The mode each merchant was in last step (bookkeeping per merchant, like the commotion WeakMap). */
+const MODES = new WeakMap<Merchant, GlanceMode>();
+/** Where a glance back at his stall points (the middle of his counter's front). */
+const AIM = new WeakMap<Merchant, Vec2>();
+
+function glanceMode(m: Merchant): GlanceMode {
+  if (m.shouting !== null) return 'off';
+  if (m.spot === 'away') return 'away';
+  const t = desk(m).task;
+  if (t.k === 'away') return 'off';
+  if (t.k === 'fetch' && t.phase === 'get' && t.until !== undefined) return 'off';
+  return 'customer' in t && t.customer !== null ? 'serving' : 'base';
+}
+
+/** The glance interval range for a mode (SPEC §7). */
+function rangeOf(b: Balance['merchants'], mode: GlanceMode): Range {
+  if (mode === 'away') return b.awayGlanceIntervalMs;
+  return mode === 'serving' ? b.servingGlanceIntervalMs : b.glanceIntervalMs;
+}
+
+/**
+ * Restarts his glance timer when the mode changes: out from behind the counter, the first glance back
+ * comes one away interval after he leaves (no suspicion); starting to serve someone brings the next
+ * glance in to within a serving interval (suspicion applies). Rolls on its own `merchantGlance:<stall>`
+ * stream so the merchant stream is unchanged. A timer pushed past any natural interval (the
+ * `calmMerchants` debug hook, tests) is left alone.
+ */
+function retime(ctx: StepContext, m: Merchant, from: GlanceMode, to: GlanceMode): void {
+  const w = ctx.world;
+  const b = ctx.content.balance.merchants;
+  if (from === 'away' || to === 'away') m.glance = null;
+  if (m.nextGlanceAt - w.tick > ctx.ticks(b.glanceIntervalMs[1] + T.shoutMs)) return;
+  const rng = ctx.rng(`merchantGlance:${m.stall}`);
+  if (to === 'away') {
+    m.nextGlanceAt = w.tick + glanceIntervalTicks(rng, b, 1, ctx.ticks, b.awayGlanceIntervalMs);
+  } else if (to === 'serving') {
+    const decay = ctx.ticks(b.suspicion.decayMs);
+    const f = strongestSuspicion(m, desk(m).queue, w.tick, b.suspicion.glanceMult, decay).factor;
+    const next = w.tick + glanceIntervalTicks(rng, b, f, ctx.ticks, b.servingGlanceIntervalMs);
+    m.nextGlanceAt = Math.min(m.nextGlanceAt, next);
+  }
+}
+
+/** The middle of his counter's front: where a glance back at his stall points. */
+function stallAim(ctx: StepContext, m: Merchant): Vec2 {
+  const d = ctx.content.layout.stalls[m.stall]!;
+  return { x: (d.customer.x0 + d.customer.x1) / 2, y: d.counterY };
 }
 
 function stepGlance(ctx: StepContext, m: Merchant): void {
   const w = ctx.world;
   const b = ctx.content.balance.merchants;
-  // Out from behind the counter (or on his way out) or shouting, any glance is dropped.
-  if (m.spot === 'away' || desk(m).task.k === 'away' || m.shouting !== null) {
+  const mode = glanceMode(m);
+  const was = MODES.get(m) ?? mode;
+  MODES.set(m, mode);
+  if (mode !== was) retime(ctx, m, was, mode);
+  // Shouting, walking out along his own line, or his back turned on an Ask about fetch: no glance.
+  if (mode === 'off') {
     m.glance = null;
     return;
   }
+  const away = mode === 'away';
   const decay = ctx.ticks(b.suspicion.decayMs);
+  // Suspicion speeds his glances at customers, not the glance back at his stall (§11 #47).
   const factor = () =>
-    strongestSuspicion(m, desk(m).queue, w.tick, b.suspicion.glanceMult, decay).factor;
+    away ? 1 : strongestSuspicion(m, desk(m).queue, w.tick, b.suspicion.glanceMult, decay).factor;
+  const roll = () =>
+    glanceIntervalTicks(
+      away ? ctx.rng(`merchantGlance:${m.stall}`) : rngOf(ctx, m),
+      b,
+      factor(),
+      ctx.ticks,
+      rangeOf(b, mode),
+    );
   if (m.glance === null) {
     if (w.tick < m.nextGlanceAt) return;
-    const target = glanceTargetOf(ctx, m);
-    if (target === null) {
+    // Out from behind the counter he glances back at his stall itself (`at` null, TF8-fix-4).
+    const target = away ? null : glanceTargetOf(ctx, m);
+    if (!away && target === null) {
       // Nobody at his counter he isn't facing: no glance; the timer runs on (TF8-fix-1).
-      m.nextGlanceAt = w.tick + glanceIntervalTicks(rngOf(ctx, m), b, factor(), ctx.ticks);
+      m.nextGlanceAt = w.tick + roll();
       return;
     }
+    if (away) AIM.set(m, stallAim(ctx, m));
     m.glance = { stage: 'windup', at: target, until: w.tick + ctx.ticks(b.windupMs) };
     const toward = towardOf(w, m);
     ctx.emit({ ch: 'tv', e: 'glanceWindup', by: m.id, ...(toward ? { toward } : {}) });
@@ -944,7 +1017,7 @@ function stepGlance(ctx: StepContext, m: Merchant): void {
   if (shout !== null || w.tick >= m.glance.until) {
     m.glance = null;
     const after = shout !== null ? shout.until : w.tick;
-    m.nextGlanceAt = after + glanceIntervalTicks(rngOf(ctx, m), b, factor(), ctx.ticks);
+    m.nextGlanceAt = after + roll();
   }
 }
 
@@ -1005,19 +1078,13 @@ function dialogPick(
     if (p) ctx.emit({ ch: 'phone', player: p, e: 'merchantReply', stall: m.stall, line });
     nodTo(ctx, m, c.id);
   } else if (cmd.pick === 'ask') {
-    // He turns around to fetch it, his back to the counter, for about `askAboutMs`; meanwhile the
-    // asker gets one safe counter grab (SPEC §6.6, §11 #43; TF8-fix-2).
+    // He turns around to fetch it, his back to the counter, for `askAboutMs` (no glance meanwhile);
+    // no grab is safe: from his turn back his sight catches (SPEC §6.6, §11 #47; TF8-fix-4).
     const s = stallOf(ctx.world, m.stall);
     if (s && fetchable(s, cmd.slot)) {
       const until = ctx.world.tick + ctx.ticks(ctx.content.balance.merchants.askAboutMs);
-      setTask(m, {
-        k: 'fetch',
-        phase: 'get',
-        slot: cmd.slot,
-        customer: c.id,
-        safeFor: c.id,
-        until,
-      });
+      setTask(m, { k: 'fetch', phase: 'get', slot: cmd.slot, customer: c.id, until });
+      m.glance = null;
     }
   }
   // `leave` (no longer on the phone since TF8-fix-1; walking away ends the dialog) just closes it.
@@ -1162,7 +1229,6 @@ export function step(ctx: StepContext): void {
     if (m.shouting !== null && w.tick >= m.shouting.until) m.shouting = null;
     if (m.shouting !== null) faceShout(w, m);
     else stepTask(ctx, m, arrived);
-    markSafeGrab(ctx, m);
     catchBySight(ctx, m);
     stepGlance(ctx, m);
     pose(m);
