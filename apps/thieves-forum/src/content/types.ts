@@ -5,6 +5,7 @@
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only. Tuning values in src/content/ are not frozen.
 // TF0-fix-1 (additive, C4 redesign, SPEC §11 #39–#43): `Balance.coins`, merchant front arc, Ask about,
 // commotion and restock trips, citizen front arc and bystander notice.
+// TF0-fix-2 (additive, C4 second report, SPEC §11 #47): merchant serving and away glance intervals.
 import type { theme } from '../shared/theme';
 
 // ---- geometry -----------------------------------------------------------------------------------
@@ -296,7 +297,10 @@ export interface Balance {
      * character inside it is caught at once, with no glance, unless he is serving another customer.
      */
     frontArcDeg: number;
-    /** TF0-fix-1 (§6.7, §11 #43): Ask about: turned to the back shelf and back, ms (the safe window). */
+    /**
+     * TF0-fix-1 (§6.7, §11 #43): Ask about: turned to the back shelf, ms. Since TF0-fix-2 (§11 #47) it
+     * runs from the ask until he turns back to face the counter; there is no safe grab.
+     */
     askAboutMs: number;
     /**
      * TF0-fix-1 (§6.6, §11 #43): each THIEF! shout or catch within `radius` tiles of his counter sends
@@ -305,6 +309,17 @@ export interface Balance {
     commotion: { chance: number; radius: number; ms: Range };
     /** TF0-fix-1 (§6.6, §11 #43): a restock trip every `intervalMs` (random), at most `maxMs` long. */
     restock: { intervalMs: Range; maxMs: number };
+    /**
+     * TF0-fix-2 (SPEC §6.6, §11 #47): while he serves another customer, his glance interval toward the
+     * others at his counter, ms (in place of `glanceIntervalMs`; suspicion still applies).
+     */
+    servingGlanceIntervalMs: Range;
+    /**
+     * TF0-fix-2 (SPEC §6.6, §11 #47): while he is out from behind his counter (called away, commotion,
+     * restock), the interval between glances back at his stall, ms; a look landing on a live grab at his
+     * stall is a merchant catch.
+     */
+    awayGlanceIntervalMs: Range;
   };
   /** SPEC §6.8 NPC victims. */
   npcGlance: {

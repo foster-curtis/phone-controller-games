@@ -5,6 +5,7 @@
 // `lookAt`, the Ask about safe grab on `fetch`, the desk's next restock trip, and `MerchantsApi.shelfOpenFor?`.
 // TF8-fix-2 (additive, SPEC §6.6, §11 #43): the Ask about trip's end tick (`fetch.until`) and the asker's
 // safe hold (`MerchantDesk.safeHold`).
+// TF0-fix-2 (SPEC §11 #47): `fetch.safeFor` and `MerchantDesk.safeHold` retired (no safe grab), names kept.
 import type { ItemId, Vec2 } from '../../../content/types';
 import type { StepContext } from '../systems';
 import type { EntityId, Merchant, Tick, World } from '../types';
@@ -58,6 +59,7 @@ export type MerchantTask =
       /**
        * TF0-fix-1 (Ask about, SPEC §6.7): the asking player's one safe counter grab while his back is
        * turned (from the turn until he is back at the counter); cleared once a grab by them starts.
+       * Retired at TF0-fix-2 (SPEC §11 #47, no safe grab): unused from TF8-fix-4; name kept (frozen).
        */
       safeFor?: EntityId | null;
       /**
@@ -118,6 +120,7 @@ export interface MerchantDesk {
   /**
    * TF8-fix-2 (SPEC §6.6 Ask about): the hold id of the asker's one safe counter grab, started while
    * his back was turned; neither his sight nor a glance catches it. Null once it has ended.
+   * Retired at TF0-fix-2 (SPEC §11 #47, no safe grab): unused from TF8-fix-4; name kept (frozen).
    */
   safeHold?: number | null;
 }

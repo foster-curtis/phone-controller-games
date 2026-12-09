@@ -970,6 +970,17 @@ e2e named.
 
 Unit tests per decision (minimum): D1 front-arc grab caught with no wind-up; D2 serving another → counter and shelf grab allowed, caught on the first step after service ends; D3 catch still emits shout + alert and the chase can be escaped; D4 victim turning to face = `pickpocketFailed` + shout; D5 bystander rolls once per hold, only in range and facing; D6 the stick moves the thief and the hold survives, leaving reach breaks it, a stall grab still cancels on stick; D7 no merchant reacts, one claimant per coin, nearest passer, later passer; D8 side spot, 1.0 s + 1.5 s stationary, no glance meanwhile, front arc still catches; D9 Pick up walks to the side spot (stick cancels the walk), same poses as an NPC, purse +1, Catch! works meanwhile; D10 a non-thrower player within 2 tiles ends the claim, the thrower doesn't; D11 drops at the configured rate and get claimed; D12 every rig view used by the two clips is the side view; D13 Ask about one safe grab only for the asker, commotion chance/radius, around-the-counter path never crosses the counter, restock ≤ 4 s and shelf open meanwhile; D15 `roundMs` 210 000 (done in TF0-fix-1); D16 same seed → same report, a >70% method is flagged. e2e: TF13-fix-1 extends `e2e/tf13-economy.spec.ts` (toss → an NPC picks it up, no merchant leaves; a player's Pick up); TF14-fix-3 adds a walk-with-victim pickpocket check to `e2e/tf14-*`.
 
+**C4 second-report follow-up (2026-12-09, SPEC §11 #47).** The user approved C3 and the updated §7
+values, and every flagged-method fix except Ask about's: no safe grab, he catches any grab in his sight
+the moment he turns back to face the counter. Runs in order; the middle row in parallel (Owns disjoint).
+
+| Step | Fix | Model | Scope | Owns |
+| --- | --- | --- | --- | --- |
+| 1 | TF0-fix-2 (this) | opus | SPEC §6.6/§6.7/§6.19/§7/§11 #47/§12; tip fee 5, wrong grab 6, pickpocket 4–10; keys `merchants.servingGlanceIntervalMs`, `merchants.awayGlanceIntervalMs`; `fetch.safeFor`/`safeHold` retired | `SPEC.md`, `BUILD_PLAN.md`, `src/content/**` (not `rules.ts`), contract comments |
+| 2 | TF8-fix-4 | opus | Serving glance at `servingGlanceIntervalMs`; glance back at his stall while away at `awayGlanceIntervalMs` (wind-up + look, a live grab at his stall when it lands is caught); Ask about: no safe grab, he turns back `askAboutMs` after the ask and the sight check catches any grab at his stall in his front arc from that moment, wherever he stands; stop using `fetch.safeFor`/`safeHold` | `src/host/sim/merchants/**`, `src/host/sim/stalls/**`, `e2e/tf8-*.spec.ts` |
+| 2 | TF15-fix-4 | sonnet | Card 5 (Distract) copy per SPEC §6.19 outline and its Ask about scene (he turns away, a swipe, he turns back and catches a slow one) | `src/content/rules.ts`, `src/host/ui/rules/**`, `src/host/scene/rules/**`, `e2e/tf15-*.spec.ts` |
+| 3 | TF17-fix-2 | opus | Bots drop the safe grab and race the turn-back; rerun the report at the new values; confirm no method > 70% (flag any that is); then C4 again | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
+
 ## 4. Subagent brief template
 
 ```text
@@ -1050,6 +1061,7 @@ Rules:
 - **TF0**
   - [x] SPEC §12 written; §6.17, §10.4, §11 updated
   - [x] TF0-fix-1: C4 redesign recorded (SPEC §6, §7, §11 #39–#45, §12), contracts + balance keys, `roundMs` 210 s, fix wave planned
+  - [x] TF0-fix-2: C4 second report recorded (SPEC §6.6, §6.7, §6.19, §7, §11 #47, §12), tip fee 5, wrong grab 6, pickpocket 4–10, serving/away glance keys, follow-ups planned
   - [x] Content data: balance (every §7 value), items, shops, layout + tests
   - [x] Contracts: messages, hold, viewer, blob-transfer types, sim types/snapshot/systems/events, match + TvView, sfx + AudioMap
   - [x] Subsystem stubs, LICENSES.json + test, devDeps + lockfile
@@ -1097,6 +1109,7 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF8-fix-2: front-arc catches, serving-another window, Ask about safe grab, commotion and restock trips around the counter (D1–D3, D13–D14)
   - [x] TF8-fix-3: restock route never crosses the counter (the e2e crossing was a sampling artifact; headless every-step check added)
+  - [ ] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1142,7 +1155,8 @@ Rules:
   - [x] TF15-fix-2: rules scenes at the counter front, stall and merchant to scale (C3)
   - [x] User approved C3 (How to play copy)
   - [x] TF15-fix-3: How to play cards 3–5 redrafted for the C4 redesign (D17)
-  - [ ] User re-approved C3 (redesign copy)
+  - [x] User re-approved C3 (redesign copy)
+  - [ ] TF15-fix-4: Distract card copy + scene for the Ask about rule (no safe grab, caught on turn-back; §11 #47)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
   - [x] Round transition + 3 rounds + podium + Play again
@@ -1156,6 +1170,8 @@ Rules:
   - [ ] User approved C4 (report + §7 values)
   - [x] TF17-fix-1: bots use the C4 redesign (walk with victim, new mechanics), report rerun at 210 s, §7 proposals, >70% methods flagged (D15–D16)
   - [ ] User re-approved C4 (rerun report)
+  - [ ] TF17-fix-2: rerun the report on the §11 #47 rules and values, confirm no method > 70%
+  - [ ] User approved C4 (applied values + rerun report)
 - **TF18**
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (TF16 outfit wiring merged)
   - [x] Merged to `thieves-forum` and pushed
@@ -1585,6 +1601,10 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17-fix-1] decision: the SPEC §6 flag (§11 #45) applies to every method except legal buying and reselling (coin pick-ups are judged too), at ≥ 10 attempts and success > 70%, on each window and each family total; each flagged method gets a fixed per-family proposal (a harder rule) plus a "pay less" factor of 0.7 ÷ success − 0.15, because "~70%" needs a line and the user asked for a concrete fix per method.
 - [TF17-fix-1] decision: the §7 rule's thief earnings now also count coins picked up (it already subtracts tosses, and most pick-ups are a thrower's own coin back); the first report's numbers are kept in `report.ts` (`FIRST_REPORT`) for the comparison and "what changed" sections. No changeset (scripts and tests only, as TF17).
 - [TF8-fix-3] decision: the `tf8-merchants` restock e2e's "crossed at x 14.6" was a test artifact, not a route bug: it drew straight lines between sparse samples (the TV page answers slowly under a full parallel e2e run at time scale 3), which cut the corner where he turns round the counter end (for example from the NPC call's spot in front of the counter to his walking line). Headless, every step of every merchant over two crowded 3-minute rounds (NPC calls and restock trips, NPCs shooed as the e2e does) never crosses a counter (`c4.test.ts`). The e2e now checks that no sample stands inside the counter, and judges a crossing only between samples at most 6 steps apart. No sim change, so no changeset.
+- [TF0-fix-2] contract+: `src/content/types.ts` `merchants.servingGlanceIntervalMs` [2000, 4000] and `merchants.awayGlanceIntervalMs` [2000, 4000]; values `tip.fee` 10 → 5, `catch.wrongGrabPenalty` 12 → 6, `pickpocket.amount` 8–20 → 4–10 (user, C4 second report, SPEC §11 #47). Two new SPEC §7 rows; `content.test.ts` §7 list updated. `sim/merchants/types.ts` `fetch.safeFor` and `MerchantDesk.safeHold` marked retired (names kept, frozen). SPEC §12.3 and §12.11 updated.
+- [TF0-fix-2] decision: the away glance-back interval is 2–4 s (same as the serving one), because his trips out last 3–5 s (commotion) or ≤ 4 s (restock), so about one glance per trip; the first comes one interval after he leaves, aimed at his stall, and suspicion doesn't scale it (it is about the stall, not a player). Tuning for TF17-fix-2's rerun.
+- [TF0-fix-2] decision: `askAboutMs` (3 s) now runs from the ask to the turn back (he then walks to the counter), and he doesn't glance during the fetch, because the user's "about a 3-second window" is the time his back is turned; "within his sight" is his front arc (`frontArcDeg`), as every catch by sight (D1).
+- [TF0-fix-2] decision: tests that asserted the old values literally (`ledger.test.ts` wrong grab/tip fee, `pickpocket.test.ts` 8–20 d range and the "all they have, if less" purses, now 3 d) expect the new ones, because the user changed the values they check, not the rules.
 
 - [TF13-fix-2] decision: the toss e2e's flake on the full run (no `coinPicked` in 25 s) was the test's own: `eagerNpc` put the shopper beside the thrower with no errand, so under load it set off on a new leg and walked out of claim range before the coin landed (nobody else passed a roll). The hook now keeps it standing (a long pause, the stand-still counter reset each step) until a claim takes it, and the spec waits for a claimant before the pick-up. Nothing in the merchant changes or the toast was involved.
 

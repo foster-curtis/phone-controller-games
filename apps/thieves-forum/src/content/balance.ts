@@ -58,12 +58,12 @@ export const balance = {
   },
   pickpocket: {
     holdMs: 2000, // §7 Pickpocket hold (§6.8)
-    amount: [8, 20], // §7 Pickpocket amount, low-weighted
+    amount: [4, 10], // §7 Pickpocket amount, low-weighted (8–20 → 4–10 at C4, §11 #47)
     reach: 1.1, // build value: about one body length behind
     behindDeg: 60, // build value: within 60° of the victim's back
   },
   tip: {
-    fee: 10, // §7 Tip-off fee (§6.13)
+    fee: 5, // §7 Tip-off fee (§6.13; 10 → 5 at C4, §11 #47)
     share: 0.25, // §7 Tipper's share ¼ of pot
     snapshotTtlMs: 20_000, // build value: a forgotten sheet can't land a late tip (§11 #28)
     snapshotW: 960, // build value (§12.6)
@@ -71,7 +71,7 @@ export const balance = {
     jpegQuality: 0.6, // build value: target ≤ 60 KB
   },
   catch: {
-    wrongGrabPenalty: 12, // §7 Wrong-grab penalty (§6.13)
+    wrongGrabPenalty: 6, // §7 Wrong-grab penalty (§6.13; 12 → 6 at C4, §11 #47)
     potShare: 0.25, // §7 Pot = 25% of bag, rounded down
     hotMs: 5000, // §7 Hot-hands window
     graceMs: 300, // §7 Catch grace
@@ -136,9 +136,11 @@ export const balance = {
     callOut: { radius: 5, pullPerS: 1 }, // build value: × NPC distractibility (0.05–0.35) per s (§6.6)
     browse: { margin: 0.1, depth: 1.2, sideExit: 0.7, downExit: 1.0 }, // build value (§6.6, §6.17)
     frontArcDeg: 60, // §7 Merchant front arc ±60°: instant catch, no glance (§6.6, §11 #39)
-    askAboutMs: 3000, // §7 Ask about shelf trip (§6.7, §11 #43)
+    askAboutMs: 3000, // §7 Ask about shelf trip: ask → turn back, no safe grab (§6.7, §11 #43, #47)
     commotion: { chance: 0.7, radius: 6, ms: [3000, 5000] }, // §7 Commotion step-out (§6.6, §11 #43; tuning for the C4 rerun)
     restock: { intervalMs: [45_000, 75_000], maxMs: 4000 }, // §7 Restock trip (§6.6, §11 #43; tuning for the C4 rerun)
+    servingGlanceIntervalMs: [2000, 4000], // §7 Merchant serving glance interval, ×2 the base (§6.6, §11 #47)
+    awayGlanceIntervalMs: [2000, 4000], // §7 Merchant away glance-back interval (§6.6, §11 #47)
   },
   npcGlance: {
     chance: 0.25, // §7 NPC pickpocket glance chance (§6.8)

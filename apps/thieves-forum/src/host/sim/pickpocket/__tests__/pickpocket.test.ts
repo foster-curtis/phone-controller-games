@@ -53,15 +53,15 @@ describe('who is behind whom (SPEC §6.8)', () => {
 });
 
 describe('the hold and the take (SPEC §6.8)', () => {
-  it('completes after 2000 ms of hold and takes 8–20 d from a player victim, phones only', () => {
+  it('completes after 2000 ms of hold and takes 4–10 d from a player victim, phones only', () => {
     const { h } = behind();
     const before = h.ledger.account({ kind: 'player', id: B })!.purse;
     const ev = h.tick(HOLD_TICKS + 3, holding());
     const got = phoneOf(ev, A).find((e) => e.e === 'pickpocketed');
     expect(got).toBeDefined();
     const amount = (got as { amount: number }).amount;
-    expect(amount).toBeGreaterThanOrEqual(8);
-    expect(amount).toBeLessThan(20);
+    expect(amount).toBeGreaterThanOrEqual(4);
+    expect(amount).toBeLessThanOrEqual(10);
     expect(h.ledger.account({ kind: 'player', id: B })!.purse).toBe(before - amount);
     // The victim: no warning during the hold, then "Your purse feels lighter… −N".
     const toB = phoneOf(ev, B);
@@ -78,12 +78,12 @@ describe('the hold and the take (SPEC §6.8)', () => {
     expect(phoneOf(ev, A).some((e) => e.e === 'pickpocketed')).toBe(false);
   });
 
-  it('pickpocketing a 5 d victim takes 5', () => {
+  it('pickpocketing a 3 d victim takes 3', () => {
     const { h } = behind();
-    h.ledger.open({ kind: 'player', id: B }, 5);
+    h.ledger.open({ kind: 'player', id: B }, 3);
     const ev = h.tick(HOLD_TICKS + 3, holding());
     expect(phoneOf(ev, A).find((e) => e.e === 'pickpocketed')).toMatchObject({
-      amount: 5,
+      amount: 3,
       lucky: false,
     });
     expect(h.ledger.account({ kind: 'player', id: B })!.purse).toBe(0);
@@ -124,15 +124,15 @@ describe('the hold and the take (SPEC §6.8)', () => {
 describe('NPC victims (SPEC §6.8)', () => {
   it('an NPC purse pays (all it has, if less), and the NPC stays alert for a while', () => {
     const { h, a } = behind(1);
-    const n = h.npcAt(20, UPPER_Y, 0, 6);
+    const n = h.npcAt(20, UPPER_Y, 0, 3);
     Object.assign(a, { x: 19.3, y: UPPER_Y });
     h.tick(3, holding());
     const hold = h.sim.world.holds.find((x) => x.actor === a.id && x.result === null)!;
     forceGlance(h.sim.world, hold.id, 1_000_000); // no glance during this hold
     const ev = h.tick(HOLD_TICKS + 3, holding());
-    expect(phoneOf(ev, A).find((e) => e.e === 'pickpocketed')).toMatchObject({ amount: 6 });
+    expect(phoneOf(ev, A).find((e) => e.e === 'pickpocketed')).toMatchObject({ amount: 3 });
     expect(n.npc.purse).toBe(0);
-    expect(h.ledger.account({ kind: 'player', id: A })!.purse).toBe(106);
+    expect(h.ledger.account({ kind: 'player', id: A })!.purse).toBe(103);
     expect(n.npc.alertUntil).toBeGreaterThan(h.sim.world.tick);
     expect(tvOf(ev)).toEqual([]);
   });

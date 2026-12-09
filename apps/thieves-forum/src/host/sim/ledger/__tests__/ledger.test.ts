@@ -162,13 +162,15 @@ describe('payout table (SPEC §6.13)', () => {
     expect(l.account(A)!.pack).toHaveLength(1);
   });
 
-  it('wrong grab costs 12 d, the tip fee 10 d, capped at the bag', () => {
+  it('wrong grab costs 6 d, the tip fee 5 d, capped at the bag', () => {
     const l = opened(A, B);
-    expect(chargeWrongGrab(l, A)).toBe(12);
-    expect(l.account(A)!.purse).toBe(8);
-    expect(chargeTipFee(l, B)).toBe(10);
-    expect(l.account(B)!.purse).toBe(10);
-    expect(chargeWrongGrab(l, A)).toBe(8);
+    expect(chargeWrongGrab(l, A)).toBe(6);
+    expect(l.account(A)!.purse).toBe(14);
+    expect(chargeTipFee(l, B)).toBe(5);
+    expect(l.account(B)!.purse).toBe(15);
+    expect(chargeWrongGrab(l, A)).toBe(6);
+    expect(chargeWrongGrab(l, A)).toBe(6);
+    expect(chargeWrongGrab(l, A)).toBe(2);
     expect(l.haul(A)).toBe(-20);
   });
 });
