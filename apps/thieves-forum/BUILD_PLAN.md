@@ -1156,7 +1156,7 @@ Rules:
   - [x] User approved C3 (How to play copy)
   - [x] TF15-fix-3: How to play cards 3–5 redrafted for the C4 redesign (D17)
   - [x] User re-approved C3 (redesign copy)
-  - [ ] TF15-fix-4: Distract card copy + scene for the Ask about rule (no safe grab, caught on turn-back; §11 #47)
+  - [x] TF15-fix-4: Distract card copy + scene for the Ask about rule (no safe grab, caught on turn-back; §11 #47)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
   - [x] Round transition + 3 rounds + podium + Play again

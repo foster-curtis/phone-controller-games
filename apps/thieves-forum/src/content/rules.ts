@@ -48,7 +48,7 @@ export const RULES_COPY: readonly RulesCopy[] = [
   {
     id: 'distract',
     title: 'Distract',
-    body: 'Toss a coin: a shopper stops to pick it up. Ask about a back-shelf item: he fetches it and you get one safe grab. Pick up coins you find.',
+    body: 'Toss a coin: a shopper stops to pick it up. Ask about a back-shelf item: grab fast while he fetches it. Pick up coins you find.',
     controls: ['toss', 'ask', 'grab'],
   },
   {

@@ -634,7 +634,7 @@ const distractStall = stallDef('pots', distractStage, {
   counter: ['amphora', 'clay-cup', 'oil-lamp', 'painted-vase'],
   shelf: ['painted-vase', 'amphora', 'wine-amphora', null],
   counterAt: (t) =>
-    t >= 8800 && t < 10400
+    t >= D_GRABBED && t < 10400
       ? [null, 'clay-cup', 'oil-lamp', 'painted-vase']
       : ['amphora', 'clay-cup', 'oil-lamp', 'painted-vase'],
 });
@@ -648,7 +648,8 @@ const D_LOOK = 1000;
 const D_PICK = 1500;
 const D_SHELF = 6600;
 const D_GRAB = 7300;
-const D_GRABBED = 8800;
+// A quick grab: done before he turns back at 9000 (SPEC §6.19, #47).
+const D_GRABBED = 8300;
 const dPack = pt(D_YOU.x - 6, D_YOU.y - 66);
 
 const distract: RulesScript = {
@@ -771,12 +772,20 @@ const distract: RulesScript = {
       tone: 'travertine',
     }),
     label({
-      text: 'ONE SAFE GRAB',
+      text: 'GRAB BEFORE HE TURNS',
       at: pt(740, 90),
       from: 7300,
-      to: 10200,
+      to: 9000,
       size: 24,
       tone: 'gold',
+    }),
+    label({
+      text: 'HE TURNS BACK',
+      at: pt(740, 90),
+      from: 9000,
+      to: 10200,
+      size: 24,
+      tone: 'travertine',
     }),
   ],
   phone: {
