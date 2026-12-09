@@ -2,16 +2,209 @@
 // for the user's C4 checkpoint, as JSON and Markdown: earnings per minute by action, catch rate by
 // catcher type, escape rate, haul percentiles, the Gini of match totals, activations and guards over
 // time, and the §7 fee rule applied (tip fee ≈ 15–20 s of thief earnings, the wrong-grab penalty a bit
-// higher, the pickpocket amount in the same range) with its inputs shown. A report, not a gate: it
-// proposes values and changes none. Pure: the same run gives the same report.
+// higher, the pickpocket amount in the same range) with its inputs shown. TF17-fix-1 (C4, SPEC §6
+// principle "risk pays", §11 #45): every earning method's attempts, success rate, coins per success and
+// per minute, a flag on any non-legal method that succeeds more than ~70% of the time with a proposed
+// fix, the §7 proposals against the first report's and the current values, and what changed since the
+// first report. A report, not a gate: it proposes values and changes none. Pure: the same run gives the
+// same report.
 import { balance as BALANCE } from '../../../content/balance';
 import type { Balance } from '../../../content/types';
-import { ACTIONS, CATCHERS, type Action, type HarnessRun, type PlayerRound } from './harness';
+import {
+  ACTIONS,
+  CATCHERS,
+  METHODS,
+  type Action,
+  type HarnessRun,
+  type Method,
+  type MethodTally,
+  type PlayerRound,
+} from './harness';
 import { steals } from './spec';
 import { BOT_TUNING } from './tuning';
 
 /** The §7 fee rule's window: the tip fee is about 15–20 s of a thief's earnings. */
 export const FEE_WINDOW_S: readonly [number, number] = [15, 20];
+
+/** SPEC §6 principle (§11 #45): a non-legal method that succeeds more often than this is flagged. */
+export const FLAG_SUCCESS = 0.7;
+/** Methods tried fewer times than this aren't judged (too few attempts to tell). */
+export const FLAG_MIN_ATTEMPTS = 10;
+
+/**
+ * The first report (TF17, 270 s rounds, pre-C4 rules and bots), for "what changed" and the §7
+ * comparison. Copied from that report's numbers.
+ */
+export const FIRST_REPORT = {
+  roundS: 270,
+  thiefPerMin: 19.88,
+  proposed: { tipFee: 6, wrongGrab: 7, pickpocket: [5, 12] as [number, number] },
+  attempts: 1354,
+  catches: { merchant: 1, npc: 8, player: 13, guardTip: 116, guardSpot: 36, guardAlert: 4 },
+  grab: { started: 1034, complete: 982, caught: 8 },
+  pickpocket: { started: 320, complete: 57, caught: 15 },
+  tips: { sent: 196, landed: 129 },
+} as const;
+
+/** `find`: picking coins up off the ground; not theft, but not buying and reselling either. */
+export type MethodKind = 'theft' | 'find' | 'tip' | 'catch' | 'legal';
+/** A method, or a family total (all counter grabs, all back-shelf grabs, all pickpockets). */
+export type MethodRowId = Method | 'counter' | 'shelf' | 'pocket';
+
+export interface MethodRow {
+  id: MethodRowId;
+  label: string;
+  kind: MethodKind;
+  /** A family total over its methods. */
+  total: boolean;
+  attempts: number;
+  successRate: number;
+  /** Caught on the spot (merchant or NPC sight, glance, bystander). */
+  caughtRate: number;
+  /** Mean coins per success (item value, take, cut or pot, sale margin). */
+  perSuccess: number;
+  /** Coins lost to it: pots lost after its steals, tip fees, wrong-grab penalties. */
+  lost: number;
+  /** (gained − lost) per player-minute of play. */
+  perMin: number;
+  flagged: boolean;
+  fix: string | null;
+}
+
+const METHOD_INFO: Record<MethodRowId, { label: string; kind: MethodKind }> = {
+  counter: { label: '**Counter grab (all windows)**', kind: 'theft' },
+  'counter:serving': { label: 'counter, he serves another customer', kind: 'theft' },
+  'counter:backTurned': { label: 'counter, his back turned at the shelf', kind: 'theft' },
+  'counter:notFacing': { label: 'counter, at the counter not facing you', kind: 'theft' },
+  'counter:commotion': { label: 'counter, he stepped out (commotion)', kind: 'theft' },
+  'counter:restock': { label: 'counter, he is on a restock trip', kind: 'theft' },
+  'counter:calledAway': { label: 'counter, called away (NPC, guard)', kind: 'theft' },
+  'counter:faced': { label: 'counter, in his front arc (a misread)', kind: 'theft' },
+  shelf: { label: '**Back-shelf grab (all windows)**', kind: 'theft' },
+  'shelf:serving': { label: 'back shelf, he serves another customer', kind: 'theft' },
+  'shelf:commotion': { label: 'back shelf, he stepped out (commotion)', kind: 'theft' },
+  'shelf:restock': { label: 'back shelf, he is on a restock trip', kind: 'theft' },
+  'shelf:calledAway': { label: 'back shelf, called away (NPC, guard)', kind: 'theft' },
+  askSafe: { label: '**Ask about safe grab**', kind: 'theft' },
+  pocket: { label: '**Pickpocket (all victims)**', kind: 'theft' },
+  'pocket:walking': { label: 'pickpocket, walking NPC (walk with it)', kind: 'theft' },
+  'pocket:standing': { label: 'pickpocket, standing NPC', kind: 'theft' },
+  'pocket:coin': { label: 'pickpocket, coin-distracted NPC', kind: 'theft' },
+  'pocket:player': { label: 'pickpocket, a player', kind: 'theft' },
+  tip: { label: '**Tip-off** (cut − fee)', kind: 'tip' },
+  catch: { label: '**Catch!** (pot − penalty)', kind: 'catch' },
+  pickUp: { label: '**Coin pick-up**', kind: 'find' },
+  legal: { label: '**Legal buy / resell** (sale − value)', kind: 'legal' },
+};
+
+/** Rows in report order: each family total, then its methods. */
+const ROW_ORDER: readonly MethodRowId[] = [
+  'counter',
+  ...METHODS.filter((m) => m.startsWith('counter:')),
+  'shelf',
+  ...METHODS.filter((m) => m.startsWith('shelf:')),
+  'askSafe',
+  'pocket',
+  ...METHODS.filter((m) => m.startsWith('pocket:')),
+  'tip',
+  'catch',
+  'pickUp',
+  'legal',
+];
+
+/**
+ * True when a row breaks the SPEC §6 principle (§11 #45): anything but legal buying and reselling, tried
+ * enough, succeeding more than ~70% of the time.
+ */
+export const breaksPrinciple = (r: Pick<MethodRow, 'kind' | 'attempts' | 'successRate'>) =>
+  r.kind !== 'legal' && r.attempts >= FLAG_MIN_ATTEMPTS && r.successRate > FLAG_SUCCESS;
+
+/**
+ * The proposed fix for a flagged method (SPEC §6 principle: either a much cheaper reward or a harder
+ * rule). `scale` is the reward factor that would bring its expected take per attempt down to what it
+ * pays at the ~70% line.
+ */
+export function proposeFix(r: Pick<MethodRow, 'id' | 'successRate' | 'perSuccess'>): string {
+  const scale = Math.min(1, FLAG_SUCCESS / Math.max(r.successRate, 1e-9) - 0.15);
+  const cheaper = `or pay less: about ${pct(scale)} of today's ${r2(r.perSuccess)} d per success`;
+  switch (r.id) {
+    case 'askSafe':
+      return `Harder: the safe grab is safe only while his back is turned; if he is back facing the counter before it completes, his sight catches it as usual (counter grab times run 0.6–2 s, so slow items become a gamble). Today it is safe to completion (BUILD_PLAN §8 [TF0-fix-1]). Alternatively ${cheaper.slice(3)}, e.g. the safe grab limited to the cheapest half of the counter.`;
+    case 'counter:serving':
+    case 'shelf:serving':
+      return `Harder: while he serves another customer his glance at the other players at his counter comes twice as often (every 2–4 s instead of 4–8 s), so a grab there needs a quick release on the wind-up; ${cheaper}.`;
+    case 'counter:notFacing':
+    case 'counter:backTurned':
+      return `Harder: a merchant who isn't facing a player at his counter glances at them twice as often (every 2–4 s instead of 4–8 s); ${cheaper}.`;
+    case 'counter':
+    case 'counter:commotion':
+    case 'counter:restock':
+    case 'counter:calledAway':
+      return `Harder: a merchant out from behind his counter (called away, commotion, restock) looks back at his stall now and then, the same glance with its 700 ms wind-up he gives at the counter (today any glance stops while he is out); ${cheaper}.`;
+    case 'shelf':
+    case 'shelf:commotion':
+    case 'shelf:restock':
+    case 'shelf:calledAway':
+      return `Harder: the back-shelf reach penalty rises from +500 ms to +1500 ms, so a shelf grab often outlasts his trip; ${cheaper}.`;
+    case 'pocket':
+    case 'pocket:walking':
+    case 'pocket:standing':
+    case 'pocket:coin':
+    case 'pocket:player':
+      return `Harder: the NPC victim's glance chance rises from 25% to 40% per hold; ${cheaper}.`;
+    case 'pickUp':
+      return `It already pays the least it can (1 d a coin) and earns about nothing per minute; most pick-ups are a thrower taking back a coin no shopper claimed. Harder, if a rule is wanted: a player can't pick up a coin they threw themselves (a toss is then always a sunk 1 d).`;
+    case 'tip':
+      return `Harder: a tip lands only on a character hot at the snapshot (not at send time); ${cheaper}.`;
+    case 'catch':
+      return `Harder: Catch! counts only while the target's hold is live (no 300 ms grace); ${cheaper}.`;
+    default:
+      return `Pay less: ${cheaper.slice(3)}.`;
+  }
+}
+
+/** Per-method rows from the run's tallies (family totals included), flagged per the SPEC §6 principle. */
+export function methodRows(run: HarnessRun): MethodRow[] {
+  const minutes = (run.players.length * run.config.roundMs) / 60_000;
+  const sumOf = (ms: readonly Method[]): MethodTally => {
+    const t: MethodTally = { attempts: 0, success: 0, caught: 0, gained: 0, lost: 0 };
+    for (const p of run.players)
+      for (const m of ms) {
+        const x = p.methods[m];
+        t.attempts += x.attempts;
+        t.success += x.success;
+        t.caught += x.caught;
+        t.gained += x.gained;
+        t.lost += x.lost;
+      }
+    return t;
+  };
+  return ROW_ORDER.map((id) => {
+    const members =
+      id === 'counter' || id === 'shelf' || id === 'pocket'
+        ? METHODS.filter((m) => m.startsWith(`${id}:`))
+        : [id];
+    const t = sumOf(members);
+    const info = METHOD_INFO[id];
+    const row: MethodRow = {
+      id,
+      label: info.label,
+      kind: info.kind,
+      total: members.length > 1,
+      attempts: t.attempts,
+      successRate: r2(t.attempts ? t.success / t.attempts : 0),
+      caughtRate: r2(t.attempts ? t.caught / t.attempts : 0),
+      perSuccess: r2(t.success ? t.gained / t.success : 0),
+      lost: t.lost,
+      perMin: r2(minutes > 0 ? (t.gained - t.lost) / minutes : 0),
+      flagged: false,
+      fix: null,
+    };
+    row.flagged = breaksPrinciple(row);
+    if (row.flagged) row.fix = proposeFix(row);
+    return row;
+  });
+}
 
 export interface FeeProposal {
   /** Net thief earnings per minute (the rule's input). */
@@ -36,6 +229,8 @@ type Pct = Record<'p10' | 'p25' | 'p50' | 'p75' | 'p90' | 'min' | 'max' | 'mean'
 export interface EconomyReport {
   config: HarnessRun['config'] & { botTuning: typeof BOT_TUNING };
   fees: FeeProposal;
+  /** TF17-fix-1: by earning method, with the SPEC §6 principle's flags and proposed fixes. */
+  methods: MethodRow[];
   /** Mean denarii per player per minute of play, by action; `all` and per bot preset. */
   earningsPerMin: Record<string, Record<Action | 'haul', number>>;
   holds: Record<'grab' | 'pickpocket', { started: number; complete: number; caught: number }>;
@@ -135,11 +330,12 @@ export function buildReport(run: HarnessRun): EconomyReport {
     earningsPerMin[name] = row;
   }
 
-  // The rule's thief: bots that steal; net = grabs + takes − tosses − pots lost.
+  // The rule's thief: bots that steal; net = grabs + takes − tosses + coins picked up − pots lost.
   const thieves = run.players.filter((p) =>
     steals(run.config.bots.find((s) => s.id === p.bot)!.weights),
   );
-  const net = (p: PlayerRound) => p.money.grab + p.money.pickpocket + p.money.toss + p.money.caught;
+  const net = (p: PlayerRound) =>
+    p.money.grab + p.money.pickpocket + p.money.toss + p.money.pickUp + p.money.caught;
   const thiefPerMin = mean(thieves.map((p) => net(p) / minutes));
   const grossPerMin = mean(thieves.map((p) => (p.money.grab + p.money.pickpocket) / minutes));
   const fees = proposeFees(thiefPerMin, grossPerMin, thieves.length);
@@ -211,7 +407,7 @@ export function buildReport(run: HarnessRun): EconomyReport {
   const series: EconomyReport['series'] = {};
   for (let round = 1; round <= run.config.rounds; round++) {
     const rs = run.rounds.filter((r) => r.round === round);
-    const n = Math.min(...rs.map((r) => r.series.length));
+    const n = rs.length ? Math.min(...rs.map((r) => r.series.length)) : 0;
     const rows: [number, number, number][] = [];
     for (let i = 0; i < n; i++)
       rows.push([
@@ -225,6 +421,7 @@ export function buildReport(run: HarnessRun): EconomyReport {
   return {
     config: { ...run.config, botTuning: BOT_TUNING },
     fees,
+    methods: methodRows(run),
     earningsPerMin,
     holds,
     catches: { attempts, byCatcher },
@@ -266,6 +463,7 @@ const ACTION_NOTES: Record<Action | 'haul', string> = {
   catch: 'in-person pots − wrong-grab penalties',
   caught: 'pots lost when caught',
   robbed: "lost to other players' pickpockets",
+  pickUp: 'coins picked up off the ground',
   other: 'grabs handed back inside the catch grace',
   haul: '**round haul** (sum of the above)',
 };
@@ -287,7 +485,7 @@ export function reportMarkdown(rep: EconomyReport, command: string): string {
   out.push(
     "# Thieves' Forum economy report",
     '',
-    '_Generated by the TF17 economy harness (SPEC §12.9). A report, not a gate: it proposes §7 values for',
+    '_Generated by the TF17 economy harness (SPEC §12.9), rerun under the C4 rules at TF17-fix-1. A report, not a gate: it proposes §7 values for',
     'the user at checkpoint C4 and changes none. Regenerate with:_',
     '',
     '```sh',
@@ -326,7 +524,7 @@ export function reportMarkdown(rep: EconomyReport, command: string): string {
       ['Input / output', 'Value'],
       [
         [
-          'Net thief earnings per minute (grabs + pickpocket takes − tosses − pots lost; mean over stealing bots)',
+          'Net thief earnings per minute (grabs + pickpocket takes − tosses + coins picked up − pots lost; mean over stealing bots)',
           `${f.thiefPerMin} d/min`,
         ],
         ['Gross thief earnings per minute (grabs + takes)', `${f.thiefGrossPerMin} d/min`],
@@ -351,6 +549,41 @@ export function reportMarkdown(rep: EconomyReport, command: string): string {
       'll',
     ),
     '',
+    'Against the first report (C4 proposals, 270 s rounds, pre-C4 rules) and the current §7 values:',
+    '',
+    table(
+      ['Value', 'Current §7', 'C4 proposal (first report)', '**Updated proposal**'],
+      [
+        [
+          'Thief net earnings',
+          '',
+          `${FIRST_REPORT.thiefPerMin} d/min`,
+          `**${f.thiefPerMin} d/min**`,
+        ],
+        [
+          'Tip-off fee',
+          `${f.tipFee.current} d`,
+          `${FIRST_REPORT.proposed.tipFee} d`,
+          `**${f.tipFee.proposed} d**`,
+        ],
+        [
+          'Wrong-grab penalty',
+          `${f.wrongGrab.current} d`,
+          `${FIRST_REPORT.proposed.wrongGrab} d`,
+          `**${f.wrongGrab.proposed} d**`,
+        ],
+        [
+          'Pickpocket amount',
+          `${f.pickpocket.current[0]}–${f.pickpocket.current[1]} d`,
+          `${FIRST_REPORT.proposed.pickpocket[0]}–${FIRST_REPORT.proposed.pickpocket[1]} d`,
+          `**${f.pickpocket.proposed[0]}–${f.pickpocket.proposed[1]} d**`,
+        ],
+      ],
+      'lrrr',
+    ),
+    '',
+    ...methodSection(rep, c.players * c.seeds.length * c.rounds),
+    ...changedSection(rep),
     '## Earnings per minute by action',
     '',
     'Mean denarii per player per minute of play (a negative number is a cost).',
@@ -470,22 +703,98 @@ export function reportMarkdown(rep: EconomyReport, command: string): string {
     ]);
   }
   out.push(table(['Play s', ...keys.map((k) => k.replace('round', 'Round '))], rows), '');
-  out.push(...notes(rep));
   return out.join('\n');
 }
 
-/** What the numbers point at, for the C4 read (generated from the run, so they track its data). */
-function notes(rep: EconomyReport): string[] {
+/** Earning methods (TF17-fix-1): the table, then each flagged method with its proposed fix. */
+function methodSection(rep: EconomyReport, playerRounds: number): string[] {
+  const rows = rep.methods;
+  const flagged = rows.filter((r) => r.flagged);
+  const minutes = (playerRounds * rep.config.roundMs) / 60_000;
+  const out = [
+    '## Earning methods (SPEC §6 "risk pays")',
+    '',
+    `Every attempt by every bot, by method (${playerRounds} player-rounds, ${r2(minutes)} player-minutes). A grab's window is read from the world just before the step that starts its hold. **Success** = completed ÷ attempts (tip-offs: landed; Catch!: right); **caught** = caught on the spot (merchant or NPC sight, glance, bystander); **d / success** = coins per success (item value, take, cut or pot, sale − value); **lost** = pots lost after its steals, tip fees, wrong-grab penalties; **d/min** = (gained − lost) per player-minute of play. Flag ⚑ = anything but legal buying and reselling, at least ${FLAG_MIN_ATTEMPTS} attempts and success above ${pct(FLAG_SUCCESS)} (SPEC §6, §11 #45).`,
+    '',
+    table(
+      ['Method', 'Attempts', 'Success', 'Caught', 'd / success', 'Lost', 'd/min', 'Flag'],
+      rows.map((r) => [
+        r.label,
+        r.attempts,
+        pct(r.successRate),
+        pct(r.caughtRate),
+        r.perSuccess,
+        r.lost,
+        r.perMin,
+        r.flagged ? '⚑' : '',
+      ]),
+      'lrrrrrrl',
+    ),
+    '',
+    '### Flagged methods and proposed fixes',
+    '',
+  ];
+  if (flagged.length === 0) out.push('No method is above the line.', '');
+  for (const r of flagged)
+    out.push(
+      `- **${r.label.replace(/\*\*/g, '')}** succeeds ${pct(r.successRate)} of ${r.attempts} attempts (${r.perSuccess} d per success). ${r.fix}`,
+    );
+  if (flagged.length > 0) out.push('');
+  return out;
+}
+
+/** What changed since the first report (TF17-fix-1): catch rates by catcher, hold completion. */
+function changedSection(rep: EconomyReport): string[] {
+  const F = FIRST_REPORT;
   const g = rep.holds.grab;
   const p = rep.holds.pickpocket;
-  const m = rep.catches.byCatcher.merchant!;
-  const t = rep.tips;
+  const rate = (n: number, d: number) => (d ? pct(n / d) : '0%');
   return [
-    '## Notes for C4',
+    '## What changed since the first report',
     '',
-    `- **Merchant glances caught ${m.catches} of ${g.started} grabs (${pct(g.started ? m.catches / g.started : 0)}).** A merchant never glances at the customer he is facing unless they are already grabbing, and re-rolls his ${BALANCE.merchants.glanceIntervalMs[0] / 1000}–${BALANCE.merchants.glanceIntervalMs[1] / 1000} s timer when nobody at his counter is a target (SPEC §6.6), so a lone customer he is serving rarely sees a wind-up start mid-grab. Grab income is therefore close to the bots' walking speed, not to the merchant's risk; worth a look before the fees are set.`,
-    `- **Tip-offs returned ${t.cutsEarned} d for ${t.feesPaid} d of fees** (${t.landed} of ${t.sent} landed). The tipper's ${BALANCE.tip.share * 100}% of a ${BALANCE.catch.potShare * 100}% pot is about ${Math.round(BALANCE.tip.share * BALANCE.catch.potShare * 1000) / 10}% of the thief's bag, and thieves carry their loot as items (pots come from the bag only, SPEC §6.13), so a landed tip rarely repays even a lowered fee.`,
-    `- **Pickpocket holds completed ${pct(p.started ? p.complete / p.started : 0)} of the time** (${p.complete} of ${p.started}); most cancel because the mark walks out of reach inside the ${BALANCE.pickpocket.holdMs / 1000} s hold. The take matters less than how often a hold lands.`,
+    `The first report ran the pre-C4 rules at ${F.roundS} s rounds with bots that grabbed whenever no glance was running and pickpocketed only standing marks. This one runs the C4 rules (front-arc instant catch, serving-another window, Ask about safe grab, commotion and restock trips, coins that attract shoppers, walk with your victim, bystanders) at ${rep.config.roundMs / 1000} s with bots that grab only in a window and walk with their victims.`,
+    '',
+    table(
+      ['Catcher', 'First report', 'Now'],
+      CATCHERS.map((k) => [
+        k,
+        `${F.catches[k]} (${rate(F.catches[k], F.attempts)})`,
+        `${rep.catches.byCatcher[k]!.catches} (${pct(rep.catches.byCatcher[k]!.ofAttempts)})`,
+      ]),
+      'lrr',
+    ),
+    '',
+    table(
+      ['Hold', 'First report', 'Now'],
+      [
+        [
+          'grab completed',
+          `${F.grab.complete} of ${F.grab.started} (${rate(F.grab.complete, F.grab.started)})`,
+          `${g.complete} of ${g.started} (${rate(g.complete, g.started)})`,
+        ],
+        [
+          'grab caught mid-hold',
+          `${F.grab.caught} (${rate(F.grab.caught, F.grab.started)})`,
+          `${g.caught} (${rate(g.caught, g.started)})`,
+        ],
+        [
+          '**pickpocket completed**',
+          `${F.pickpocket.complete} of ${F.pickpocket.started} (${rate(F.pickpocket.complete, F.pickpocket.started)})`,
+          `**${p.complete} of ${p.started} (${rate(p.complete, p.started)})**`,
+        ],
+        [
+          'pickpocket caught mid-hold',
+          `${F.pickpocket.caught} (${rate(F.pickpocket.caught, F.pickpocket.started)})`,
+          `${p.caught} (${rate(p.caught, p.started)})`,
+        ],
+        [
+          'tip-offs landed',
+          `${F.tips.landed} of ${F.tips.sent} (${rate(F.tips.landed, F.tips.sent)})`,
+          `${rep.tips.landed} of ${rep.tips.sent} (${pct(rep.tips.landRate)})`,
+        ],
+      ],
+      'lrr',
+    ),
     '',
   ];
 }

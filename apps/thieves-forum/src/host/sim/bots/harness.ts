@@ -2,23 +2,32 @@
 // a real sim (`createSim`) with a real ledger attached the way the host wiring does it (TF12), the
 // match's open stalls (§6.3) and starting guards (§6.12); bots act only through `PlayerInput` and
 // `SimCommand`s. The harness reads the step's events (phone and tv) to book every coin by action and
-// every catch by catcher, and samples activations and guards over time. Pure and deterministic: the
-// same config gives the same `HarnessRun` (no clock, all randomness from seeded streams).
+// every catch by catcher, and samples activations and guards over time. TF17-fix-1 (C4, SPEC §6
+// risk/reward principle, §11 #45): every attempt is also booked by earning method (the window a grab
+// started in, the kind of pickpocket victim, tip-offs, Catch!, coin pick-ups, legal sales) with its
+// outcome and coins, read from the world just before the step that starts each hold. Pure and
+// deterministic: the same config gives the same `HarnessRun` (no clock, all randomness from seeded
+// streams).
 import { rngStream } from '@pcg/game-kit';
 import { CONTENT } from '../../../content';
 import type { Content, ItemId } from '../../../content/types';
 import { pickOpenStalls } from '../../match/openStalls';
 import { attachLedger } from '../catches';
 import { startingGuards } from '../guards';
+import { pickableCoin } from '../distractions';
 import { createLedger, roundHauls } from '../ledger';
+import { attending, inFrontArc, servingOther } from '../merchants';
 import { THEFT_HOOKS } from '../stalls';
 import type {
   ActivationCause,
+  Character,
   EntityId,
+  HoldTarget,
   PlayerId,
   PlayerInput,
   RoundStart,
   SimCommand,
+  World,
 } from '../types';
 import { STEP_MS } from '../types';
 import { createSim } from '../world';
@@ -36,6 +45,7 @@ export const ACTIONS = [
   'catch', // in-person pots − wrong-grab penalties
   'caught', // pots lost
   'robbed', // taken by other players' pickpockets
+  'pickUp', // coins picked up off the ground (TF17-fix-1)
   'other', // haul not explained by the above (a grab handed back inside the catch grace)
 ] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -50,6 +60,46 @@ export const CATCHERS = [
   'guardAlert', // a chase after a merchant's or NPC's shout
 ] as const;
 export type Catcher = (typeof CATCHERS)[number];
+
+/**
+ * Earning methods (TF17-fix-1, SPEC §6 principle): a stall grab by the window it started in (the
+ * merchant serving another customer, his back turned at the shelf, not facing the thief, out for a
+ * commotion, a restock trip or called away, or facing the thief: a misread), the Ask about safe grab, a
+ * pickpocket by its victim, tip-offs, in-person Catch!, coin pick-ups and legal sales.
+ */
+export const METHODS = [
+  'counter:serving',
+  'counter:backTurned',
+  'counter:notFacing',
+  'counter:commotion',
+  'counter:restock',
+  'counter:calledAway',
+  'counter:faced',
+  'shelf:serving',
+  'shelf:commotion',
+  'shelf:restock',
+  'shelf:calledAway',
+  'askSafe',
+  'pocket:walking',
+  'pocket:standing',
+  'pocket:coin',
+  'pocket:player',
+  'tip',
+  'catch',
+  'pickUp',
+  'legal',
+] as const;
+export type Method = (typeof METHODS)[number];
+
+/** One method's attempts and outcomes; `gained` from successes, `lost` from fees, penalties, pots. */
+export interface MethodTally {
+  attempts: number;
+  success: number;
+  /** Caught on the spot (merchant or NPC sight, glance, bystander). */
+  caught: number;
+  gained: number;
+  lost: number;
+}
 
 export interface HarnessConfig {
   players: number;
@@ -77,6 +127,8 @@ export interface PlayerRound {
   tips: { sent: number; landed: number; fees: number; cuts: number };
   grabs: { right: number; wrong: number };
   timesCaught: number;
+  /** TF17-fix-1: by earning method. */
+  methods: Record<Method, MethodTally>;
 }
 
 export interface RoundStats {
@@ -106,6 +158,42 @@ export interface HarnessRun {
 
 const zeroMoney = (): Record<Action, number> =>
   Object.fromEntries(ACTIONS.map((a) => [a, 0])) as Record<Action, number>;
+const zeroMethods = (): Record<Method, MethodTally> =>
+  Object.fromEntries(
+    METHODS.map((m) => [m, { attempts: 0, success: 0, caught: 0, gained: 0, lost: 0 }]),
+  ) as Record<Method, MethodTally>;
+
+/**
+ * The method a hold on `target` by `actor` starts as, read from the world as the TV shows it just
+ * before the step that starts it (SPEC §6.6–§6.9). The Ask about safe grab is recognised after the step.
+ */
+export function methodOf(w: World, actor: Character, target: HoldTarget, content: Content): Method {
+  if (target.k === 'pocket') {
+    const v = w.characters.find((c) => c.id === target.victim);
+    if (!v || v.control.k !== 'npc') return 'pocket:player';
+    if (
+      v.npc.state === 'pickingUp' ||
+      v.npc.state === 'chasingCoin' ||
+      v.activity.k === 'pickingUp'
+    )
+      return 'pocket:coin';
+    return Math.hypot(v.vx, v.vy) > 0.3 ? 'pocket:walking' : 'pocket:standing';
+  }
+  const m = w.merchants.find((x) => x.stall === target.stall);
+  if (!m) return target.fromShelf ? 'shelf:calledAway' : 'counter:notFacing';
+  const t = m.desk?.task;
+  const reason = m.spot !== 'away' ? null : t?.k === 'away' ? t.reason : 'call';
+  const away =
+    reason === 'commotion' ? 'commotion' : reason === 'restock' ? 'restock' : 'calledAway';
+  const serving = servingOther(m, actor.id);
+  if (target.fromShelf) return serving ? 'shelf:serving' : `shelf:${away}`;
+  if (serving) return 'counter:serving';
+  const arc = content.balance.merchants.frontArcDeg;
+  if (attending(m) === actor.id || inFrontArc(m, actor.x, actor.y, arc)) return 'counter:faced';
+  if (reason !== null) return `counter:${away}`;
+  return m.spot === 'shelf' ? 'counter:backTurned' : 'counter:notFacing';
+}
+
 const zeroCatches = (): Record<Catcher, number> =>
   Object.fromEntries(CATCHERS.map((a) => [a, 0])) as Record<Catcher, number>;
 
@@ -144,6 +232,7 @@ function runRound(
       tips: { sent: 0, landed: 0, fees: 0, cuts: 0 },
       grabs: { right: 0, wrong: 0 },
       timesCaught: 0,
+      methods: zeroMethods(),
     });
   });
   const stats: RoundStats = {
@@ -160,6 +249,10 @@ function runRound(
   };
   const rngs = start.players.map((p) => rngStream(start.seed, `bot:${p.id}`));
   const holdKind = new Map<number, 'grab' | 'pickpocket'>();
+  /** Per player: the method its next hold starts as, and the method of its latest steal. */
+  const armed = new Map<PlayerId, Method>();
+  const lastSteal = new Map<PlayerId, Method>();
+  const holdMethod = new Map<number, Method>();
   const merchantIds = () => new Set(w.merchants.map((m) => m.id));
   /** The last activation cause seen per thief: what a chase is booked under. */
   const cause = new Map<EntityId, ActivationCause>();
@@ -178,6 +271,20 @@ function runRound(
         inputs.set(p.id, d.input);
         commands.push(...d.commands);
       });
+      // What each pending arm would start as, read before the step that starts it.
+      armed.clear();
+      for (const a of w.holdMachine?.arms ?? []) {
+        const c = w.characters.find((x) => x.id === a.actor);
+        if (c && c.control.k === 'player')
+          armed.set(c.control.playerId, methodOf(w, c, a.target, content));
+      }
+      for (const cmd of commands) {
+        if (cmd.k !== 'pickUp') continue;
+        const c = w.characters.find(
+          (x) => x.control.k === 'player' && x.control.playerId === cmd.player,
+        );
+        if (c && pickableCoin(w, c, content)) rows.get(cmd.player)!.methods.pickUp.attempts++;
+      }
       const before = new Map(w.guards.map((g) => [g.id, g.mode]));
       sim.step(inputs, commands);
       const merchants = merchantIds();
@@ -187,28 +294,53 @@ function runRound(
           const r = rows.get(e.player);
           if (!r) continue;
           switch (e.e) {
-            case 'holdStart':
+            case 'holdStart': {
               holdKind.set(e.hold, e.kind);
               r.holds[e.kind].started++;
               stats.attempts++;
+              // The Ask about safe grab is marked by the merchant on the step the hold starts.
+              const safe = w.merchants.some((m) => m.desk?.safeHold === e.hold);
+              const fallback: Method = e.kind === 'grab' ? 'counter:notFacing' : 'pocket:standing';
+              const method: Method = safe ? 'askSafe' : (armed.get(e.player) ?? fallback);
+              holdMethod.set(e.hold, method);
+              lastSteal.set(e.player, method);
+              r.methods[method].attempts++;
               break;
+            }
             case 'holdEnd': {
               const k = holdKind.get(e.hold);
               if (k && e.result === 'complete') r.holds[k].complete++;
               if (k && e.result === 'caught') r.holds[k].caught++;
+              const method = holdMethod.get(e.hold);
+              if (method && e.result === 'complete') r.methods[method].success++;
+              if (method && e.result === 'caught') r.methods[method].caught++;
               break;
             }
-            case 'grabbed':
+            case 'grabbed': {
               r.money.grab += e.value;
+              const method = lastSteal.get(e.player);
+              if (method) r.methods[method].gained += e.value;
               break;
-            case 'pickpocketed':
+            }
+            case 'pickpocketed': {
               r.money.pickpocket += e.amount;
+              const method = lastSteal.get(e.player);
+              if (method) r.methods[method].gained += e.amount;
               break;
+            }
             case 'robbed':
               r.money.robbed -= e.amount;
               break;
             case 'sold':
               r.money.trade += e.price - value(e.item);
+              r.methods.legal.attempts++;
+              r.methods.legal.success++;
+              r.methods.legal.gained += e.price - value(e.item);
+              break;
+            case 'pickedUp':
+              r.money.pickUp += e.amount;
+              r.methods.pickUp.success++;
+              r.methods.pickUp.gained += e.amount;
               break;
             case 'tossed':
               r.money.toss -= e.cost;
@@ -218,23 +350,36 @@ function runRound(
               r.tips.fees += e.fee;
               r.tips.sent++;
               if (e.landed) r.tips.landed++;
+              r.methods.tip.attempts++;
+              if (e.landed) r.methods.tip.success++;
+              r.methods.tip.lost += e.fee;
               break;
             case 'tipPayout':
               r.money.tip += e.amount;
               r.tips.cuts += e.amount;
+              r.methods.tip.gained += e.amount;
               break;
             case 'rightGrab':
               r.money.catch += e.pot;
               r.grabs.right++;
+              r.methods.catch.attempts++;
+              r.methods.catch.success++;
+              r.methods.catch.gained += e.pot;
               break;
             case 'wrongGrab':
               r.money.catch -= e.penalty;
               r.grabs.wrong++;
+              r.methods.catch.attempts++;
+              r.methods.catch.lost += e.penalty;
               break;
-            case 'caught':
+            case 'caught': {
               r.money.caught -= e.pot;
               r.timesCaught++;
+              // A pot lost is booked to the steal that made the thief hot or chased (§6.13).
+              const method = lastSteal.get(e.player);
+              if (method) r.methods[method].lost += e.pot;
               break;
+            }
             default:
               break;
           }

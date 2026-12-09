@@ -1,6 +1,7 @@
 // Bot specs for the economy harness (SPEC §12.9, BUILD_PLAN TF17): a skill (0..1) and strategy weights
-// over what a bot does when it is free. `grab`, `pickpocket`, `trade` and `toss` (coin toss, then the
-// back shelf) are tasks it picks by weight; `tip` and `catch` weigh how often it acts on a theft it
+// over what a bot does when it is free. `grab` (wait at a counter for a window, Ask about included),
+// `pickpocket`, `trade` and `toss` (C4: a coin toss to set up a pickpocket on the shopper who claims it,
+// SPEC §6.9) are tasks it picks by weight; `tip` and `catch` weigh how often it acts on a theft it
 // noticed on the TV. Presets cover the usual play styles; the harness config can mix them.
 
 export type Strategy = 'grab' | 'pickpocket' | 'trade' | 'toss' | 'tip' | 'catch';
@@ -37,7 +38,7 @@ const w = (
 export const PRESET_WEIGHTS: Readonly<Record<string, StrategyWeights>> = {
   /** A bit of everything, mostly stealing. */
   balanced: w(3, 2, 2, 1, 1, 1),
-  /** Stall thief: grabs and coin-toss shelf grabs. */
+  /** Stall thief: counter and back-shelf grabs, some coin-toss pickpockets. */
   thief: w(5, 1, 1, 2, 0, 0),
   /** Pickpocket first. */
   pickpocket: w(1, 5, 1, 0, 0, 0),

@@ -1,10 +1,12 @@
-// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17). Not §7 values: these model how a person
-// plays (reaction times, how often they notice a theft on the TV, how long they take to tap), so the
-// report shows them as its inputs. Bots never run in a real match (SPEC §6.1).
+// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1). Not §7 values: these model how
+// a person plays (reaction times, how well they read the merchant's facing, how often they notice a
+// theft on the TV, how long they take to tap), so the report shows them as its inputs. Bots never run
+// in a real match (SPEC §6.1).
 
 export const BOT_TUNING = {
-  /** Stick magnitude for walking (the walk band is 0.4–0.85) and for rushing (jog). */
+  /** Stick magnitude for walking (the walk band is 0.4–0.85), for catching up, and for rushing (jog). */
   walkStick: 0.65,
+  hurryStick: 0.84,
   rushStick: 1,
   /** Close enough to a goal to stop, tiles. */
   arrive: 0.25,
@@ -17,11 +19,21 @@ export const BOT_TUNING = {
    */
   reactMs: { min: 250, max: 950 },
   reactJitterMs: 150,
+  /** Chance per wind-up, × (1 − skill), that the bot misses it at first and reacts this much later. */
+  missWindup: { chance: 0.3, lateMs: 600 },
   /** Standing at a counter before acting, ms (looking at the stall view). */
   browseBeatMs: [500, 1800] as const,
-  /** A careful bot waits for one glance to pass before grabbing, up to this long, ms. */
-  carefulWaitMs: 6000,
-  /** Grabs longer than this are skipped (too exposed), ms. */
+  /** How long a thief waits at a counter for a window before giving up, ms (C4 rules, §6.6). */
+  patienceMs: [8000, 20_000] as const,
+  /**
+   * Reading the merchant's facing on the TV (SPEC §6.6 front arc): the bot judges "he's facing me" with
+   * an arc off by up to ± `arcErrDeg` × (1 − skill), drawn once per visit, so an unskilled thief now and
+   * then grabs inside his real arc (caught at once) or passes up a safe window.
+   */
+  arcErrDeg: 40,
+  /** Chance per visit that a thief who gets the merchant's dialog asks about a back-shelf item. */
+  askChance: 0.6,
+  /** Grabs longer than this are skipped (too exposed), ms; the Ask about safe grab has no limit. */
   maxGrabMs: 3200,
   /** After a grab at a stall, the chance to try another item there. */
   againChance: 0.35,
@@ -33,9 +45,17 @@ export const BOT_TUNING = {
   pocketRange: 20,
   pocketPlayerWeight: 0.25,
   /** Standing NPCs are easier marks: their weight is multiplied by this. */
-  pocketStillWeight: 3,
-  /** Where to stand behind a victim, tiles behind their back. */
-  behindDist: 0.7,
+  pocketStillWeight: 2,
+  /** Where to stand behind a victim, tiles behind their back (reach is 1.1). */
+  behindDist: 0.6,
+  /**
+   * Walking with the victim during a PICKPOCKET hold (C4, SPEC §6.8): the stick asks for the victim's
+   * velocity plus `followGain` (+ `followGainSkill` × skill) per second of the gap to the spot behind
+   * them, aimed with a jitter of ± `followJitterDeg` × (1 − skill).
+   */
+  followGain: 1.5,
+  followGainSkill: 2,
+  followJitterDeg: 25,
   /**
    * Chance to notice a steal on the TV, `base + perSkill × skill`. A grab looks like browsing (SPEC
    * §6.7), so it is rarely spotted; the pickpocket reach is a visible pose (SPEC §6.21).
@@ -59,6 +79,16 @@ export const BOT_TUNING = {
   /** Idle beat between tasks, ms; wander legs for bots with nothing to do, ms. */
   idleMs: [300, 1500] as const,
   wanderMs: [3000, 8000] as const,
-  /** Coin toss: wait this long for the merchant to step out before grabbing the counter, ms. */
-  tossWaitMs: 4000,
+  /**
+   * Coin toss to set up a pickpocket (C4, SPEC §6.9: coins attract shoppers): toss from within
+   * `tossFrom` tiles of a shopper, wait up to `tossWaitMs` for a claimant, then pickpocket it while it
+   * picks the coin up; with no claimant, pick the coin back up.
+   */
+  tossFrom: 3.5,
+  tossLook: 12,
+  tossWaitMs: 5000,
+  /** A free bot goes for a lying coin nobody is picking up within this range, with this chance. */
+  coinLook: 6,
+  coinChance: 0.5,
+  pickUpTimeoutMs: 8000,
 } as const;

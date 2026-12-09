@@ -1,5 +1,5 @@
-// Economy harness (SPEC §7 fee rule, §12.9; BUILD_PLAN TF17): seeded bots play whole matches headless
-// and the balance report is written to `docs/economy-report.md` (Markdown, with the report's JSON at
+// Economy harness (SPEC §7 fee rule, §12.9; BUILD_PLAN TF17, TF17-fix-1): seeded bots play whole matches
+// headless under the C4 rules, at the balance sheet's round length (210 s), and the balance report is written to `docs/economy-report.md` (Markdown, with the report's JSON at
 // its end; `--json <path>` also writes the JSON on its own). A report, not a gate: it exits 0 whatever
 // the numbers say, and non-zero only on a bad argument or a crash.
 //
@@ -74,8 +74,9 @@ async function main(): Promise<void> {
   const jsonOut = arg('json');
   if (jsonOut) writeFileSync(resolve(jsonOut), `${json}\n`);
   const f = report.fees;
+  const flagged = report.methods.filter((m) => m.flagged).map((m) => m.id);
   console.log(
-    `economy: ${run.players.length} player-rounds; thief ${f.thiefPerMin} d/min → tip fee ${f.tipFee.proposed} d, wrong grab ${f.wrongGrab.proposed} d, pickpocket ${f.pickpocket.proposed[0]}–${f.pickpocket.proposed[1]} d; wrote ${out}`,
+    `economy: ${run.players.length} player-rounds; thief ${f.thiefPerMin} d/min → tip fee ${f.tipFee.proposed} d, wrong grab ${f.wrongGrab.proposed} d, pickpocket ${f.pickpocket.proposed[0]}–${f.pickpocket.proposed[1]} d; flagged (> 70%): ${flagged.join(', ') || 'none'}; wrote ${out}`,
   );
 }
 

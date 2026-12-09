@@ -1,24 +1,47 @@
-// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17): one seeded policy per bot spec that plays a
-// round through the same `PlayerInput` and `SimCommand`s as a phone (SPEC §12.5): it walks with the
-// stick, browses by standing at a counter (§6.6), arms GRAB with `grab {stall, slot}` and times it with
-// the `hold` bit, letting go when a glance wind-up starts after a skill-dependent reaction time (§6.7,
-// §6.8), pickpockets from behind (§6.8), tosses a coin to pull a merchant off his counter and reach
-// the back shelf (§6.9), buys and sells (§6.4), and acts on thefts it noticed: Tip guard or Catch!
-// (§6.13). It runs from guards that chase it (§6.12). It reads the whole world (a harness, not a
-// player), but acts only through phone input. Bots never play a real match (SPEC §6.1).
-// Per-bot memory lives beside the world (WeakMap), so one policy object serves any number of rounds.
+// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1): one seeded policy per bot spec
+// that plays a round through the same `PlayerInput` and `SimCommand`s as a phone (SPEC §12.5). It plays
+// the C4 rules (SPEC §6.6–§6.10, §11 #39–#46):
+// - Stall grabs only in a window a player could see on the TV (§6.6, §6.7): the merchant serving
+//   another customer (counter and back shelf), his back turned at the shelf, out from behind the
+//   counter (commotion, restock, called away; back shelf open), or not facing the bot; never while he
+//   faces or attends it. It reads his facing with a skill-dependent error (some grabs land in his front
+//   arc and are caught at once) and lets go of a grab a reaction time after a glance wind-up starts
+//   (sometimes late). Given the merchant's dialog it may Ask about a back-shelf item and take its one
+//   safe counter grab while his back is turned, else it answers "Just browsing".
+// - Pickpockets walk with the victim while holding (§6.8): the stick keeps the thief behind the victim
+//   within reach, matching the victim's velocity, and lets go on the victim's glance wind-up.
+// - Coin tosses set up a pickpocket on the shopper who claims the coin (§6.9: coins attract shoppers,
+//   never merchants); with no claimant the bot picks its coin back up. Free bots pick up lying coins.
+// - It buys and sells (§6.4), acts on thefts it noticed (Tip guard or Catch!, §6.13) and runs from
+//   guards that chase it (§6.12).
+// It reads the whole world (a harness, not a player) but decides only on what the TV and its phone show,
+// and acts only through phone input. Bots never play a real match (SPEC §6.1). Per-bot memory lives
+// beside the world (WeakMap), so one policy object serves any number of rounds.
 import type { Rng } from '@pcg/game-kit';
 import { CONTENT } from '../../../content';
 import type { Content, ItemId, StallId, Vec2 } from '../../../content/types';
 import { ledgerOf } from '../catches';
+import { pickableCoin, pickerOf } from '../distractions';
 import { atPawnbroker, economy, isShopper, pawnStall } from '../economy';
 import { ECONOMY_TUNING } from '../economy/tuning';
 import { dist } from '../geometry';
-import { browsingStall } from '../merchants';
-import { counterPoint, customerSpot, findPath, navGraph } from '../nav';
+import { attending, browsingStall, inFrontArc as merchantArc, servingOther } from '../merchants';
+import { npcSpeedRange, playerSpeed } from '../movement';
+import { customerSpot, findPath, navGraph } from '../nav';
 import { pickpocket } from '../pickpocket';
 import { stalls } from '../stalls';
-import type { Character, EntityId, Guard, PlayerId, SimCommand, Tick, World } from '../types';
+import { TUNING } from '../tuning';
+import type {
+  Character,
+  Coin,
+  EntityId,
+  Guard,
+  Merchant,
+  PlayerId,
+  SimCommand,
+  Tick,
+  World,
+} from '../types';
 import { STEP_MS } from '../types';
 import type { BotSpec, StrategyWeights } from './spec';
 import { steals } from './spec';
@@ -28,8 +51,19 @@ import type { BotDecision, BotPolicy } from './types';
 /** Activities that take the controls away (stocks, caught, round end, walking on or off). */
 const BUSY = new Set(['caught', 'marched', 'stocks', 'handsUp', 'entering', 'leaving']);
 
-/** NPC states that stand at a counter for a while (SPEC §6.10): the pickpocket's marks. */
-const STANDING = new Set(['browsing', 'buying', 'waiting']);
+/** NPC states a shopper can be robbed in (not shouting, not walking on or off). */
+const POCKETABLE = new Set([
+  'wandering',
+  'approaching',
+  'browsing',
+  'buying',
+  'waiting',
+  'chasingCoin',
+  'pickingUp',
+]);
+
+/** NPC states that may claim a tossed coin (SPEC §6.9; `distractions/coins.ts` `canClaim`). */
+const CLAIMERS = new Set(['wandering', 'approaching', 'browsing', 'waiting']);
 
 type HoldPhase = { sentAt: Tick; seen: boolean; releaseAt: Tick | null };
 
@@ -40,17 +74,34 @@ type Task =
       k: 'steal';
       stall: StallId;
       spot: Vec2;
-      /** Coin toss first, then the back shelf (SPEC §6.7, §6.9). */
-      shelf: boolean;
-      phase: 'walk' | 'browse' | 'hold';
+      phase: 'walk' | 'wait' | 'hold';
       until: Tick;
       beatUntil: Tick;
-      careful: boolean;
-      sawGlance: boolean;
-      tossedAt: Tick;
+      /** Gives up waiting for a window at this tick. */
+      patienceUntil: Tick;
+      /** How far off the bot's read of the merchant's front arc is this visit, degrees. */
+      arcErr: number;
+      /** Asks about a shelf item if he comes to serve it. */
+      askPlan: boolean;
+      answered: boolean;
+      /** Tick of the Ask about, or −1; its safe grab is taken once. */
+      askedAt: Tick;
+      safeUsed: boolean;
+      /** The live hold is the Ask about safe grab (held through any glance). */
+      safe: boolean;
       hold: HoldPhase;
     }
-  | { k: 'pocket'; victim: EntityId; phase: 'walk' | 'hold'; until: Tick; hold: HoldPhase }
+  | {
+      k: 'pocket';
+      victim: EntityId;
+      phase: 'walk' | 'hold';
+      until: Tick;
+      hold: HoldPhase;
+      /** The coin the victim claimed (a coin-toss setup), or null. */
+      coin: number | null;
+    }
+  | { k: 'toss'; phase: 'approach' | 'wait'; target: EntityId; coin: number | null; until: Tick }
+  | { k: 'pickUp'; coin: number; until: Tick; sent: boolean }
   | { k: 'buy'; stall: StallId; spot: Vec2; item: ItemId; until: Tick }
   | { k: 'sell'; buyer: EntityId; until: Tick }
   | { k: 'pawn'; spot: Vec2; until: Tick }
@@ -105,6 +156,7 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
   /** How often a noticed theft is acted on (tip or catch). */
   const reactShare = allW > 0 ? (wts.tip + wts.catch) / allW : 0;
   const thief = steals(wts);
+  const { walkMax } = npcSpeedRange(b);
 
   function stateOf(w: World, p: PlayerId): BotState {
     let m = states.get(w);
@@ -126,12 +178,15 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     return s;
   }
 
-  const reactTicks = (rng: Rng): Tick =>
-    ticks(
+  /** Reaction to a wind-up: skill-dependent, jittered, and now and then late (missed at first). */
+  const reactTicks = (rng: Rng): Tick => {
+    const base =
       T.reactMs.max -
-        (T.reactMs.max - T.reactMs.min) * skill +
-        (rng.next() * 2 - 1) * T.reactJitterMs,
-    );
+      (T.reactMs.max - T.reactMs.min) * skill +
+      (rng.next() * 2 - 1) * T.reactJitterMs;
+    const late = rng.next() < T.missWindup.chance * (1 - skill) ? T.missWindup.lateMs : 0;
+    return ticks(base + late);
+  };
 
   // ---- movement ---------------------------------------------------------------------------------
 
@@ -161,6 +216,40 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     // Ease in on the goal so the body doesn't overshoot it.
     const m = d < 0.6 ? Math.min(mag, 0.45) : mag;
     return { x: (dx / len) * m, y: (dy / len) * m };
+  }
+
+  /** The stick magnitude whose speed is closest to `speed` (the inverse of the speed curve). */
+  function stickFor(speed: number): number {
+    if (speed < 0.3) return 0;
+    if (speed > walkMax + 0.15) return 1; // only the jog is faster than the walk band
+    let lo: number = TUNING.stick.dead;
+    let hi = b.movement.jogFrom - 1e-3;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (playerSpeed(mid, b) < speed) lo = mid;
+      else hi = mid;
+    }
+    return hi;
+  }
+
+  /**
+   * Walking with a victim (C4, SPEC §6.8): the stick asks for the victim's velocity plus a skill-scaled
+   * pull toward the spot `behindDist` behind its back, aimed with a skill-dependent jitter.
+   */
+  function follow(me: Character, v: Character, rng: Rng, behind: Vec2 | null = null): Vec2 {
+    const spot = behind ?? {
+      x: v.x - Math.cos(v.facing) * T.behindDist,
+      y: v.y - Math.sin(v.facing) * T.behindDist,
+    };
+    const gain = T.followGain + T.followGainSkill * skill;
+    const vx = v.vx + (spot.x - me.x) * gain;
+    const vy = v.vy + (spot.y - me.y) * gain;
+    const speed = Math.hypot(vx, vy);
+    const mag = stickFor(speed);
+    if (mag === 0) return ZERO;
+    const jitter = (((rng.next() * 2 - 1) * T.followJitterDeg * (1 - skill)) / 180) * Math.PI;
+    const a = Math.atan2(vy, vx) + jitter;
+    return { x: Math.cos(a) * mag, y: Math.sin(a) * mag };
   }
 
   // ---- what the bot knows ------------------------------------------------------------------------
@@ -196,6 +285,21 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     return best?.id ?? null;
   }
 
+  /** A coin lying within `range` that nobody is walking to or picking up (visible on the TV). */
+  function freeCoin(w: World, me: Character, range: number): Coin | null {
+    let best: Coin | null = null;
+    let bd = range;
+    for (const c of w.coins) {
+      if (w.tick < c.landsAt || c.claimedBy !== null || pickerOf(w, c)) continue;
+      const d = dist(me.x, me.y, c.to.x, c.to.y);
+      if (d <= bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
   /** Noticing other players' steals on the TV, and wrong suspicions (SPEC §6.13: guesswork). */
   function observe(w: World, me: Character, st: BotState, rng: Rng): void {
     const consider = (id: EntityId) => {
@@ -223,6 +327,26 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     }
   }
 
+  // ---- the merchant as the TV shows him (SPEC §6.6) ---------------------------------------------
+
+  /** He is coming to, or dealing with, this customer (walking over, the dialog, showing, the nod). */
+  function onMe(m: Merchant, me: Character): boolean {
+    const t = m.desk?.task;
+    return attending(m) === me.id || (t?.k === 'serve' && t.customer === me.id);
+  }
+
+  /**
+   * A window to grab in, as a player reads the TV: never while he shouts, glances, or deals with the
+   * bot; while he serves another customer, any time (his instant catch is off, §6.6); otherwise only
+   * when the bot thinks it is outside his front arc (read with this visit's error).
+   */
+  function window(m: Merchant, me: Character, arcErr: number): boolean {
+    if (m.shouting !== null || m.glance !== null || onMe(m, me)) return false;
+    if (servingOther(m, me.id)) return true;
+    const arc = Math.max(0, b.merchants.frontArcDeg + arcErr);
+    return !merchantArc(m, me.x, me.y, arc);
+  }
+
   // ---- choosing a task ---------------------------------------------------------------------------
 
   function idle(w: World, rng: Rng): Task {
@@ -237,10 +361,12 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     };
   }
 
-  function stealTask(w: World, rng: Rng, shelf: boolean): Task | null {
+  const newHold = (tick: Tick): HoldPhase => ({ sentAt: tick, seen: false, releaseAt: null });
+
+  function stealTask(w: World, rng: Rng): Task | null {
     const ids = sellingStalls(w).filter((id) => {
       const s = w.stalls.find((x) => x.id === id)!;
-      return s.slots.some((sl) => sl.item !== null && (sl.row === 'shelf') === shelf);
+      return s.slots.some((sl) => sl.item !== null);
     });
     if (ids.length === 0) return null;
     const stall = rng.pick(ids);
@@ -248,14 +374,17 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       k: 'steal',
       stall,
       spot: customerSpot(layout, stall, rng.int(0, 2), 3),
-      shelf,
       phase: 'walk',
       until: w.tick + ticks(T.walkTimeoutMs),
       beatUntil: 0,
-      careful: rng.next() < skill,
-      sawGlance: false,
-      tossedAt: -1,
-      hold: { sentAt: -1, seen: false, releaseAt: null },
+      patienceUntil: 0,
+      arcErr: (rng.next() * 2 - 1) * T.arcErrDeg * (1 - skill),
+      askPlan: rng.next() < T.askChance,
+      answered: false,
+      askedAt: -1,
+      safeUsed: false,
+      safe: false,
+      hold: newHold(-1),
     };
   }
 
@@ -264,12 +393,11 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     for (const c of w.characters) {
       if (c.id === me.id || BUSY.has(c.activity.k)) continue;
       if (dist(me.x, me.y, c.x, c.y) > T.pocketRange) continue;
-      // A mark that stands still for the 2 s hold: a shopper at a counter, or a player standing.
-      const still = Math.hypot(c.vx, c.vy) < 0.2;
       const npc = c.control.k === 'npc';
-      if (npc && !STANDING.has(c.npc.state)) continue;
+      if (npc && !POCKETABLE.has(c.npc.state)) continue;
+      // Walking marks are fair game since C4 (walk with them, §6.8); standing ones are easier.
       let x = npc ? 1 : T.pocketPlayerWeight;
-      if (still) x *= T.pocketStillWeight;
+      if (Math.hypot(c.vx, c.vy) < 0.2) x *= T.pocketStillWeight;
       opts.push([c.id, x]);
     }
     const victim = weighted(rng, opts);
@@ -279,7 +407,30 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       victim,
       phase: 'walk',
       until: w.tick + ticks(T.pocketTimeoutMs),
-      hold: { sentAt: -1, seen: false, releaseAt: null },
+      hold: newHold(-1),
+      coin: null,
+    };
+  }
+
+  /** A coin toss near a shopper, to pickpocket whoever claims it (C4, SPEC §6.9). */
+  function tossTask(w: World, me: Character): Task | null {
+    let best: Character | null = null;
+    let bd: number = T.tossLook;
+    for (const c of w.characters) {
+      if (c.control.k !== 'npc' || !CLAIMERS.has(c.npc.state) || BUSY.has(c.activity.k)) continue;
+      const d = dist(me.x, me.y, c.x, c.y);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    if (!best) return null;
+    return {
+      k: 'toss',
+      phase: 'approach',
+      target: best.id,
+      coin: null,
+      until: w.tick + ticks(T.walkTimeoutMs),
     };
   }
 
@@ -326,6 +477,10 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
         spot: customerSpot(layout, pawn.id, rng.int(0, 2), 3),
         until: w.tick + ticks(T.walkTimeoutMs),
       };
+    // Anyone picks up a coin lying nearby (SPEC §6.9: any player can).
+    const coin = freeCoin(w, me, T.coinLook);
+    if (coin && rng.next() < T.coinChance)
+      return { k: 'pickUp', coin: coin.id, until: w.tick + ticks(T.pickUpTimeoutMs), sent: false };
     const canToss = pack.purse >= b.toss.cost && me.tossReadyAt <= w.tick;
     const pick = weighted(rng, [
       ['grab', wts.grab],
@@ -334,8 +489,8 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       ['toss', canToss ? wts.toss : 0],
     ] as const);
     let t: Task | null = null;
-    if (pick === 'grab') t = stealTask(w, rng, false);
-    else if (pick === 'toss') t = stealTask(w, rng, true);
+    if (pick === 'grab') t = stealTask(w, rng);
+    else if (pick === 'toss') t = tossTask(w, me);
     else if (pick === 'pickpocket') t = pocketTask(w, me, rng);
     else if (pick === 'trade') t = buyTask(w, me, rng);
     return t ?? wander(w, rng);
@@ -348,7 +503,9 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     t.k === 'sell' ||
     t.k === 'pawn' ||
     (t.k === 'steal' && t.phase !== 'hold') ||
-    (t.k === 'pocket' && t.phase === 'walk');
+    (t.k === 'pocket' && t.phase === 'walk') ||
+    (t.k === 'toss' && t.phase === 'approach') ||
+    (t.k === 'pickUp' && !t.sent);
 
   /** Acts on a fresh suspect: Catch! when close, else Tip guard (SPEC §6.13). */
   function react(w: World, me: Character, st: BotState, rng: Rng): Task | null {
@@ -388,6 +545,76 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     if (live) h.seen = true;
     if (!live && (h.seen || w.tick - h.sentAt > ticks(600))) return { bit: false, done: true };
     return { bit: h.releaseAt === null || w.tick < h.releaseAt, done: false };
+  }
+
+  /** Grabs the best free tile among `tiles` (skilled bots go for value), arming the hold. */
+  function grabFrom(
+    w: World,
+    player: PlayerId,
+    task: Extract<Task, { k: 'steal' }>,
+    tiles: readonly { slot: number; price: number }[],
+    rng: Rng,
+    cmds: SimCommand[],
+  ): void {
+    const tile =
+      rng.next() < skill ? tiles.reduce((a, x) => (x.price > a.price ? x : a)) : rng.pick(tiles);
+    cmds.push({ k: 'grab', player, stall: task.stall, slot: tile.slot });
+    task.phase = 'hold';
+    task.hold = newHold(w.tick);
+  }
+
+  /**
+   * At the counter (SPEC §6.6, §6.7): answers his dialog (Ask about or Just browsing), takes the Ask
+   * about safe grab while his back is turned, else waits for a window and grabs. Returns `hold` when it
+   * armed a grab, `leave` when it gives up on the stall.
+   */
+  function stepWait(
+    w: World,
+    me: Character,
+    player: PlayerId,
+    task: Extract<Task, { k: 'steal' }>,
+    m: Merchant,
+    rng: Rng,
+    cmds: SimCommand[],
+  ): 'hold' | 'wait' | 'leave' {
+    const tick = w.tick;
+    const dt = m.desk?.task;
+    const s = w.stalls.find((x) => x.id === task.stall)!;
+    // His dialog on the phone: Ask about a shelf item (one safe grab) or Just browsing (§6.6).
+    if (!task.answered && dt?.k === 'serve' && dt.customer === me.id && dt.arrived && dt.dialog) {
+      task.answered = true;
+      const shelf = s.slots.filter(
+        (x) => x.row === 'shelf' && x.item !== null && x.heldBy === null,
+      );
+      if (task.askPlan && shelf.length > 0) {
+        cmds.push({ k: 'dialog', player, pick: 'ask', slot: rng.pick(shelf).slot });
+        task.askedAt = tick;
+      } else cmds.push({ k: 'dialog', player, pick: 'browsing' });
+      return 'wait';
+    }
+    const view = stalls.view(w, task.stall, me.id, content);
+    // Ask about's one safe counter grab, as soon as he turns for the shelf (§6.6, §11 #43).
+    if (task.askedAt >= 0 && !task.safeUsed) {
+      if (dt?.k === 'fetch' && dt.phase === 'get' && dt.customer === me.id) {
+        task.safeUsed = true;
+        const tiles = view.counter.filter((x) => x.state === 'free');
+        if (tiles.length > 0) {
+          grabFrom(w, player, task, tiles, rng, cmds);
+          task.safe = true;
+          return 'hold';
+        }
+      } else if (tick - task.askedAt > ticks(1000)) task.safeUsed = true;
+      return 'wait';
+    }
+    if (tick < task.beatUntil) return 'wait';
+    if (!window(m, me, task.arcErr)) return tick >= task.patienceUntil ? 'leave' : 'wait';
+    const tiles = [...view.counter, ...view.shelf].filter(
+      (x) => x.state === 'free' && x.grabMs <= T.maxGrabMs,
+    );
+    if (tiles.length === 0) return 'leave';
+    grabFrom(w, player, task, tiles, rng, cmds);
+    task.safe = false;
+    return 'hold';
   }
 
   function decide(w: World, player: PlayerId, rng: Rng): BotDecision {
@@ -446,71 +673,38 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
             break;
           }
           if (browsingStall(w, me.id) === task.stall) {
-            task.phase = 'browse';
+            task.phase = 'wait';
             task.beatUntil = tick + ticks(between(rng, T.browseBeatMs));
+            task.patienceUntil = tick + ticks(between(rng, T.patienceMs));
           } else move = steer(st, me, task.spot, T.walkStick, tick);
           break;
         }
-        if (task.phase === 'browse') {
+        if (task.phase === 'wait') {
           if (!m || browsingStall(w, me.id) !== task.stall) {
-            task.phase = 'walk';
-            task.until = tick + ticks(T.walkTimeoutMs);
+            if (tick >= task.patienceUntil) done();
+            else {
+              task.phase = 'walk';
+              task.until = tick + ticks(T.walkTimeoutMs);
+            }
             break;
           }
-          if (m.glance) task.sawGlance = true;
-          if (tick < task.beatUntil) break;
-          let fromShelf = false;
-          if (task.shelf) {
-            if (task.tossedAt < 0) {
-              if (me.tossReadyAt <= tick && packOf(w, me).purse >= b.toss.cost) {
-                const c = counterPoint(layout, task.stall);
-                const dx = me.x - c.x;
-                const dy = me.y - c.y;
-                const len = Math.hypot(dx, dy) || 1;
-                cmds.push({ k: 'toss', player, dir: { x: dx / len, y: dy / len } });
-                task.tossedAt = tick;
-                break;
-              }
-              task.shelf = false;
-            } else if (m.spot === 'away') fromShelf = true;
-            else if (tick - task.tossedAt < ticks(T.tossWaitMs)) break;
-            else task.shelf = false;
-          }
-          if (!fromShelf) {
-            if (m.glance) break;
-            const waited = tick - task.beatUntil > ticks(T.carefulWaitMs);
-            if (task.careful && !task.sawGlance && !waited) break;
-          }
-          const view = stalls.view(w, task.stall, me.id, content);
-          const tiles = (fromShelf ? view.shelf : view.counter).filter(
-            (x) => x.state === 'free' && x.grabMs <= T.maxGrabMs,
-          );
-          if (tiles.length === 0) {
-            done();
-            break;
-          }
-          const tile =
-            rng.next() < skill
-              ? tiles.reduce((a, x) => (x.price > a.price ? x : a))
-              : rng.pick(tiles);
-          cmds.push({ k: 'grab', player, stall: task.stall, slot: tile.slot });
-          task.phase = 'hold';
-          task.hold = { sentAt: tick, seen: false, releaseAt: null };
-          hold = true;
+          const r = stepWait(w, me, player, task, m, rng, cmds);
+          hold = r === 'hold';
+          if (r === 'leave') done();
           break;
         }
-        // hold: let go a reaction time after his wind-up starts (any glance catches every grab at
-        // his stall, SPEC §6.6).
-        if (task.hold.releaseAt === null && m?.glance?.stage === 'windup')
+        // hold: let go a reaction time after his wind-up starts (a look catches every grab at his
+        // stall, §6.6), except the Ask about safe grab, which nothing catches.
+        if (!task.safe && task.hold.releaseAt === null && m?.glance?.stage === 'windup')
           task.hold.releaseAt = tick + reactTicks(rng);
         const r = runHold(w, me, task.hold);
         hold = r.bit;
         if (r.done) {
+          task.safe = false;
           if (rng.next() < T.againChance && packOf(w, me).weight < b.match.packCapacity) {
-            task.phase = 'browse';
-            task.shelf = false;
-            task.sawGlance = false;
+            task.phase = 'wait';
             task.beatUntil = tick + ticks(between(rng, T.browseBeatMs));
+            task.patienceUntil = tick + ticks(between(rng, T.patienceMs));
           } else done();
         }
         break;
@@ -518,29 +712,115 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       case 'pocket': {
         const v = charOf(w, task.victim);
         if (task.phase === 'walk') {
-          if (!v || BUSY.has(v.activity.k) || tick >= task.until) {
+          if (!v || BUSY.has(v.activity.k) || v.activity.k === 'pointing' || tick >= task.until) {
             done();
             break;
           }
           if (pickpocket.targetFor(w, me.id, content) === v.id) {
             task.phase = 'hold';
-            task.hold = { sentAt: tick, seen: false, releaseAt: null };
+            task.hold = newHold(tick);
             hold = true;
+            move = follow(me, v, rng);
             break;
           }
-          const goal = {
+          // A coin claimant still walking to the coin: wait behind the spot it will face from.
+          const coin = task.coin === null ? null : w.coins.find((c) => c.id === task.coin);
+          let goal: Vec2 = {
             x: v.x - Math.cos(v.facing) * T.behindDist,
             y: v.y - Math.sin(v.facing) * T.behindDist,
           };
-          move = steer(st, me, goal, T.walkStick, tick);
+          if (coin?.spot && v.activity.k !== 'pickingUp') {
+            const away = coin.to.x >= coin.spot.x ? -1 : 1;
+            goal = { x: coin.spot.x + away * T.behindDist, y: coin.spot.y };
+          }
+          const d = dist(me.x, me.y, goal.x, goal.y);
+          move =
+            d > 2.5 || (coin?.spot && v.activity.k !== 'pickingUp')
+              ? steer(st, me, goal, T.hurryStick, tick)
+              : follow(me, v, rng, goal);
           break;
         }
+        // hold: walk with the victim (C4, §6.8); let go on its glance wind-up aimed at the bot.
         const g = v?.npc.glance;
         if (task.hold.releaseAt === null && g?.stage === 'windup' && g.at === me.id)
           task.hold.releaseAt = tick + reactTicks(rng);
         const r = runHold(w, me, task.hold);
         hold = r.bit;
+        if (v && hold && !r.done) move = follow(me, v, rng);
         if (r.done) done();
+        break;
+      }
+      case 'toss': {
+        if (task.phase === 'approach') {
+          const t = charOf(w, task.target);
+          if (!t || tick >= task.until || !CLAIMERS.has(t.npc.state)) {
+            done();
+            break;
+          }
+          const d = dist(me.x, me.y, t.x, t.y);
+          const ready = me.tossReadyAt <= tick && packOf(w, me).purse >= b.toss.cost;
+          if (!ready) {
+            done();
+            break;
+          }
+          if (d <= T.tossFrom && me.activity.k === 'free') {
+            const len = d || 1;
+            cmds.push({ k: 'toss', player, dir: { x: (t.x - me.x) / len, y: (t.y - me.y) / len } });
+            task.phase = 'wait';
+            task.until = tick + ticks(T.tossWaitMs);
+          } else move = steer(st, me, t, T.walkStick, tick);
+          break;
+        }
+        if (task.coin === null) {
+          let newest: Coin | null = null;
+          for (const c of w.coins) if (c.by === me.id && (!newest || c.id > newest.id)) newest = c;
+          if (!newest) {
+            done();
+            break;
+          }
+          task.coin = newest.id;
+        }
+        const coin = w.coins.find((c) => c.id === task.coin);
+        if (!coin) {
+          done();
+          break;
+        }
+        const claimant = coin.claimedBy === null ? null : charOf(w, coin.claimedBy);
+        if (claimant && claimant.control.k === 'npc') {
+          st.task = {
+            k: 'pocket',
+            victim: claimant.id,
+            phase: 'walk',
+            until: tick + ticks(T.pocketTimeoutMs),
+            hold: newHold(-1),
+            coin: coin.id,
+          };
+          break;
+        }
+        if (tick >= task.until)
+          st.task = {
+            k: 'pickUp',
+            coin: coin.id,
+            until: tick + ticks(T.pickUpTimeoutMs),
+            sent: false,
+          };
+        break;
+      }
+      case 'pickUp': {
+        if (task.sent) {
+          // The walk to the side spot and the bend: the stick stays still (it would cancel, §6.9).
+          if (me.activity.k !== 'pickingUp') done();
+          break;
+        }
+        const coin = w.coins.find((c) => c.id === task.coin);
+        if (!coin || pickerOf(w, coin) || tick >= task.until) {
+          done();
+          break;
+        }
+        if (pickableCoin(w, me, content)?.id === coin.id) {
+          cmds.push({ k: 'pickUp', player });
+          task.sent = true;
+        } else move = steer(st, me, coin.to, T.walkStick, tick);
         break;
       }
       case 'buy': {
