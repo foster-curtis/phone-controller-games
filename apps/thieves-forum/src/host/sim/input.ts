@@ -1,18 +1,25 @@
 // Step 1, input (SPEC §12.3): samples each player's input (already staleness-filtered by the host),
 // records button edges for holds and catches, and turns the stick into a wanted velocity through the
 // shared speed curve and acceleration (SPEC §6.10 player movement, §6.11). Players stand still outside
-// `play` (the opening shows them standing; hands up freezes controls). Discrete commands are applied
-// by the subsystems that own them (TF3 onward).
+// `play` (the opening shows them standing; hands up freezes controls). The stick also walks a thief
+// holding PICKPOCKET, so they can walk with the victim (C4, SPEC §6.8, §11 #42); a stall grab stands
+// still. Discrete commands are applied by the subsystems that own them (TF3 onward).
 import { edgesOf, prevInputs } from './derived';
 import { cleanVec } from './geometry';
 import { easeVelocity, playerSpeed } from './movement';
 import type { StepContext } from './systems';
-import type { PlayerInput } from './types';
+import type { Character, PlayerInput, World } from './types';
 
 const IDLE: PlayerInput = { move: { x: 0, y: 0 }, hold: false, catch: false };
 
-/** True while the character's own stick drives it (not browsing, holding, caught, …). */
-const stickFree = (k: string) => k === 'free';
+/** True while the character's own stick drives it: free, or mid-PICKPOCKET (not browsing, caught, …). */
+function stickFree(world: World, c: Character): boolean {
+  const a = c.activity;
+  if (a.k === 'free') return true;
+  if (a.k !== 'holding') return false;
+  const h = world.holds.find((x) => x.id === a.hold);
+  return h !== undefined && h.result === null && h.target.k === 'pocket';
+}
 
 export function stepInput(ctx: StepContext): void {
   const { world, inputs, content } = ctx;
@@ -30,7 +37,7 @@ export function stepInput(ctx: StepContext): void {
       catchRose: now.catch && !was.catch,
     });
     prev.set(id, { move: { ...now.move }, hold: now.hold, catch: now.catch });
-    if (world.phase !== 'play' || !stickFree(c.activity.k)) {
+    if (world.phase !== 'play' || !stickFree(world, c)) {
       easeVelocity(c, 0, 0);
       continue;
     }

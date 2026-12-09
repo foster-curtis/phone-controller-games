@@ -89,10 +89,12 @@ describe('the hold and the take (SPEC §6.8)', () => {
     expect(h.ledger.account({ kind: 'player', id: B })!.purse).toBe(0);
   });
 
-  it('cancels with nothing taken when the thief moves or turns', () => {
-    const { h } = behind();
+  it('cancels with nothing taken when the thief steps out of the behind arc (C4: not on any stick)', () => {
+    const { h, a } = behind();
     h.tick(30, holding());
-    const ev = h.tick(HOLD_TICKS, new Map([[A, holdIn(true, { x: 0.5, y: 0 })]]));
+    // Round to B's side: no longer behind (stick input alone no longer cancels, D6).
+    Object.assign(a, { x: 20, y: UPPER_Y + 0.9 });
+    const ev = h.tick(HOLD_TICKS, holding());
     expect(phoneOf(ev, A).find((e) => e.e === 'holdEnd')).toMatchObject({ result: 'cancelled' });
     expect(phoneOf(ev, A).some((e) => e.e === 'pickpocketed')).toBe(false);
     expect(phoneOf(ev, B)).toEqual([]);

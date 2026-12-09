@@ -2,14 +2,17 @@
 // actor's `hold` bit, never on the phone. An arm waits up to ARM_WAIT_MS for the bit; the hold starts on
 // the first step that sees it set and completes at `endTick` if the bit is still set then (an input
 // that arrives exactly on a step boundary is seen the next step, so the host-observed hold is
-// `endTick − startTick` steps). Any of bit clear, stick moved (move or turn), victim out of reach, or the
-// merchant back behind his counter (back shelf) cancels it. Completion only sets `result`: the owners of
+// `endTick − startTick` steps). A GRAB cancels on bit clear, any stick input (move or turn), or the shelf
+// closing to the actor (back shelf); a PICKPOCKET walks with the stick (C4, SPEC §6.8, §11 #42) and
+// cancels only on bit clear, leaving reach or the victim's behind arc. An NPC victim facing the thief is
+// left live for the pickpocket step to catch (front arc, SPEC §6.8). Completion only sets `result`: the owners of
 // stall theft (TF8) and pickpocketing (TF14) read completed holds later in the same step; ended holds are
 // dropped at the start of the next one. Phone feedback is `phone` events only (SPEC §6.11).
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the machine API froze at TF3.
 import { grabMs } from '../../../content/items';
 import type { HoldKind, HoldResult } from '../../../shared/hold';
 import { merchants } from '../merchants';
+import { inFrontArc, isBehind } from '../pickpocket/arcs';
 import type { StepContext } from '../systems';
 import {
   STEP_MS,
@@ -58,15 +61,32 @@ function slotOf(world: World, stall: number, slot: number) {
   return { stall: s ?? null, slot: s?.slots.find((sl) => sl.slot === slot) ?? null };
 }
 
-/** The back shelf is reachable only while the stall's merchant is away (SPEC §6.7). */
-function shelfReachable(world: World, stall: number): boolean {
+/**
+ * The back shelf is reachable for `actor` while the merchant is away or serving someone else (SPEC
+ * §6.6, §6.7; §11 #39, #43): the merchant's own `shelfOpenFor` when it exists (TF8-fix-2), else `isAway`.
+ */
+function shelfReachable(world: World, stall: number, actor: EntityId): boolean {
   const s = world.stalls.find((st) => st.id === stall);
   const m = s?.merchant == null ? null : world.merchants.find((mm) => mm.id === s.merchant);
-  return m != null && merchants.isAway(m);
+  return m != null && (merchants.shelfOpenFor?.(world, m, actor) ?? merchants.isAway(m));
 }
 
-function inReach(ctx: StepContext, actor: Character, victim: Character): boolean {
-  return Math.hypot(victim.x - actor.x, victim.y - actor.y) <= ctx.content.balance.pickpocket.reach;
+/**
+ * Whether a live pocket hold breaks (C4, SPEC §6.8): out of reach, or out of the victim's behind arc.
+ * An NPC victim facing the thief doesn't break it: that's a catch, made by the pickpocket step.
+ */
+function pocketBroken(ctx: StepContext, actor: Character, victim: Character): boolean {
+  const b = ctx.content.balance;
+  if (Math.hypot(victim.x - actor.x, victim.y - actor.y) > b.pickpocket.reach) return true;
+  if (isBehind(actor, victim, b)) return false;
+  return !(victim.control.k === 'npc' && inFrontArc(victim, actor, b));
+}
+
+/** A live NPC-victim pocket hold where the victim faces the thief: neither cancels nor completes. */
+function faced(ctx: StepContext, h: Hold, actor: Character): boolean {
+  if (h.target.k !== 'pocket') return false;
+  const victim = character(ctx.world, h.target.victim);
+  return victim?.control.k === 'npc' && inFrontArc(victim, actor, ctx.content.balance);
 }
 
 /** Whether `actor` may hold `target` now (one hold at a time; one holder per item). */
@@ -80,21 +100,24 @@ function allowed(ctx: StepContext, actor: Character, target: HoldTarget): boolea
   const { stall, slot } = slotOf(w, target.stall, target.slot);
   if (!stall?.open || !slot || slot.item === null) return false;
   if (slot.heldBy !== null && slot.heldBy !== actor.id) return false;
-  return !target.fromShelf || shelfReachable(w, target.stall);
+  return !target.fromShelf || shelfReachable(w, target.stall, actor.id);
 }
 
 /** Why a live hold must cancel this step, or null. */
 function cancelled(ctx: StepContext, h: Hold, actor: Character): boolean {
-  if (!holding(ctx, actor) || steering(ctx, actor)) return true;
+  if (!holding(ctx, actor)) return true;
   const w = ctx.world;
   if (h.target.k === 'pocket') {
+    // The stick walks the thief with the victim (C4, SPEC §6.8): only the arcs and reach break it.
     const victim = character(w, h.target.victim);
-    return victim === null || !inReach(ctx, actor, victim);
+    return victim === null || pocketBroken(ctx, actor, victim);
   }
+  // A stall grab still needs standing still (SPEC §6.7).
+  if (steering(ctx, actor)) return true;
   const { slot } = slotOf(w, h.target.stall, h.target.slot);
   if (!slot || slot.item === null) return true;
-  // Back shelf: the merchant stepping back behind his counter cancels (not caught), SPEC §6.7.
-  return h.target.fromShelf && !shelfReachable(w, h.target.stall);
+  // Back shelf: the shelf closing to him (merchant back behind his counter) cancels, not caught, §6.7.
+  return h.target.fromShelf && !shelfReachable(w, h.target.stall, actor.id);
 }
 
 function durationFor(ctx: StepContext, kind: HoldKind, target: HoldTarget): number | null {
@@ -260,7 +283,8 @@ export function step(ctx: StepContext): void {
   for (const h of [...w.holds]) {
     const actor = character(w, h.actor);
     if (!actor || cancelled(ctx, h, actor)) holds.end(ctx, h, 'cancelled');
-    else if (w.tick >= h.endTick) holds.end(ctx, h, 'complete');
+    // Faced by its NPC victim: left live for the pickpocket step's catch this step (SPEC §6.8).
+    else if (w.tick >= h.endTick && !faced(ctx, h, actor)) holds.end(ctx, h, 'complete');
   }
 
   // Arms: start on the first step that sees the bit; disarm after ARM_WAIT_MS.

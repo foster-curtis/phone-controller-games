@@ -2,6 +2,7 @@
 // cancel; one holder per item; back-shelf cancel; caught hook; catch grace; hot hands; phone-only events.
 import { describe, expect, it } from 'vitest';
 import { CONTENT, grabMs } from '../../../../content';
+import { merchants } from '../../merchants';
 import { STEP_MS, type Character } from '../../types';
 import { ARM_WAIT_MS, holds, isHot, midStealAt } from '../index';
 import {
@@ -177,6 +178,23 @@ describe('hold machine: back shelf (SPEC §6.7)', () => {
     m.spot = 'counter';
     expect(stepUntilEnd(h).result).toBe('cancelled');
   });
+
+  it('asks the merchant per actor through shelfOpenFor when he has it (TF8-fix-2), else isAway', () => {
+    const saved = merchants.shelfOpenFor;
+    const open = new Set<number>([THIEF]);
+    merchants.shelfOpenFor = (_w, _m, actor) => open.has(actor);
+    try {
+      const h = harness(); // merchant at his counter, but serving someone else for the thief
+      startGrab(h, SHELF_SLOT, 1100);
+      h.step();
+      open.clear(); // service over: the shelf closes to him
+      expect(stepUntilEnd(h).result).toBe('cancelled');
+      expect(holds.armGrab(h.ctx, THIEF, STALL, SHELF_SLOT, 1100)).toBe(false);
+    } finally {
+      if (saved) merchants.shelfOpenFor = saved;
+      else delete merchants.shelfOpenFor;
+    }
+  });
 });
 
 describe('hold machine: PICKPOCKET', () => {
@@ -209,6 +227,33 @@ describe('hold machine: PICKPOCKET', () => {
     startPocket(h);
     h.world.characters = h.world.characters.filter((c) => c.id !== VICTIM);
     expect(stepUntilEnd(h).result).toBe('cancelled');
+  });
+
+  it('D6: stick input doesn’t cancel a PICKPOCKET (walk with the victim), a GRAB still cancels', () => {
+    const h = harness();
+    startPocket(h);
+    h.input({ hold: true, move: { x: 0.6, y: 0 } });
+    expect(stepUntilEnd(h).result).toBe('complete');
+    const g = harness();
+    startGrab(g);
+    g.input({ hold: true, move: { x: 0.6, y: 0 } });
+    expect(stepUntilEnd(g).result).toBe('cancelled');
+  });
+
+  it('D6: leaving the victim’s behind arc cancels it', () => {
+    const h = harness();
+    startPocket(h);
+    h.step();
+    Object.assign(thief(h), { x: 10, y: 10.9 }); // beside the victim (90° off its back)
+    expect(stepUntilEnd(h).result).toBe('cancelled');
+  });
+
+  it('D4: an NPC victim facing the thief leaves the hold live for the pickpocket catch', () => {
+    const h = harness();
+    const hold = startPocket(h);
+    h.world.characters.find((c) => c.id === VICTIM)!.facing = Math.PI;
+    while (h.world.tick <= hold.endTick + 2) h.step();
+    expect(hold.result).toBeNull(); // neither cancelled nor completed
   });
 
   it('the caught hook ends it as caught', () => {

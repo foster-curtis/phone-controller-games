@@ -7,13 +7,16 @@
 // wind-up from `balance.npcGlance`), then the look; a live hold at the look is caught: nothing taken,
 // the NPC points and shouts "THIEF!" and the guards are alerted. Nothing on the TV marks a successful
 // pickpocket (SPEC §6.11): only the glance, the shout and the guards are TV events.
+// C4 (SPEC §6.8, §11 #42): the stick walks the thief during the hold (input, holds); an NPC victim that
+// faces the thief (front arc) catches at once, no wind-up; each bystander NPC within `bystanderRange`
+// facing the thief rolls `bystanderChance` once per hold to shout; an NPC picking up a coin never glances.
 // This step also applies tip-off commands and expiry (tipoff/, BUILD_PLAN §8 [TF14]).
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the bodies are the owner's.
 import type { LaneId, LayoutDef } from '../../../content/types';
 import type { Balance, Content } from '../../../content/types';
 import { ledgerOf } from '../catches';
 import { inputEdges } from '../derived';
-import { angleDiff, dist, rectDist } from '../geometry';
+import { dist, rectDist } from '../geometry';
 import { guards, laneOf } from '../guards';
 import { holds } from '../holds';
 import { POSE_OVERRIDES } from '../movement';
@@ -21,11 +24,13 @@ import type { StepContext } from '../systems';
 import { applyTipCommands, expireTips } from '../tipoff';
 import type { Activity, Character, EntityId, Hold, Npc, Tick, World } from '../types';
 import { isLucky, lowRoll } from '../economy/rolls';
+import { inFrontArc, isBehind } from './arcs';
 import { PICKPOCKET_TUNING as T } from './tuning';
 import type { PickpocketApi } from './types';
 
 export type { PickpocketApi } from './types';
 export { PICKPOCKET_TUNING } from './tuning';
+export { inFrontArc, isBehind } from './arcs';
 
 /** Characters that can't be pickpocketed or pickpocket (SPEC §6.13 stocks, §6.14, §6.18). */
 const BUSY = new Set(['caught', 'marched', 'stocks', 'handsUp', 'entering', 'leaving']);
@@ -45,12 +50,14 @@ interface Book {
   before: Map<EntityId, Activity>;
   /** A winding-up NPC's body facing: only the head turns until the look (SPEC §6.8, [C2]). */
   facing: Map<EntityId, number>;
+  /** Per live pocket hold, the bystanders that already rolled to notice it (once per hold, C4). */
+  rolled: Map<number, Set<EntityId>>;
 }
 const books = new WeakMap<World, Book>();
 function book(world: World): Book {
   let b = books.get(world);
   if (!b) {
-    b = { plans: new Map(), before: new Map(), facing: new Map() };
+    b = { plans: new Map(), before: new Map(), facing: new Map(), rolled: new Map() };
     books.set(world, b);
   }
   return b;
@@ -69,15 +76,6 @@ POSE_OVERRIDES.push((c) => {
 });
 
 // ---- who is behind whom --------------------------------------------------------------------------
-
-/** `actor` stands behind `victim` within reach: within `behindDeg` of the victim's back (SPEC §6.8). */
-export function isBehind(actor: Character, victim: Character, b: Balance): boolean {
-  const d = dist(actor.x, actor.y, victim.x, victim.y);
-  if (d > b.pickpocket.reach || d < 1e-6) return false;
-  const back = victim.facing + Math.PI;
-  const toActor = Math.atan2(actor.y - victim.y, actor.x - victim.x);
-  return Math.abs(angleDiff(toActor, back)) <= (b.pickpocket.behindDeg * Math.PI) / 180 + 1e-9;
-}
 
 function targetFor(world: World, actorId: EntityId, content: Content): EntityId | null {
   const actor = charOf(world, actorId);
@@ -130,6 +128,10 @@ export function forceGlance(world: World, holdId: number, at: Tick = world.tick)
   book(world).plans.set(h.id, { victim: v.id, at });
   return true;
 }
+
+/** An NPC picking up a coin never glances back (C4, SPEC §6.8, §6.10; its front arc still catches). */
+const pickingUp = (c: Character): boolean =>
+  c.npc.state === 'pickingUp' || c.activity.k === 'pickingUp';
 
 /** Stands an NPC still for the glance or shout (its mind waits; SPEC §6.10 never-frozen is brief). */
 function standStill(c: Character, until: Tick): void {
@@ -188,6 +190,7 @@ function stepGlances(ctx: StepContext): void {
     const v = charOf(w, plan.victim);
     const thief = h ? charOf(w, h.actor) : null;
     if (!h || !v || !thief || v.npc.glance || v.activity.k === 'pointing') continue;
+    if (pickingUp(v)) continue; // no glance while picking up a coin; the plan is spent (C4)
     v.npc.glance = { stage: 'windup', at: thief.id, until: w.tick + ctx.ticks(b.windupMs) };
     bk.facing.set(v.id, v.facing);
     standStill(v, v.npc.glance.until + ctx.ticks(b.lookMs));
@@ -237,6 +240,50 @@ function stepGlances(ctx: StepContext): void {
     c.activity = bk.before.get(c.id) ?? { k: 'free' };
     bk.before.delete(c.id);
   }
+}
+
+// ---- being faced (C4, SPEC §6.8, §11 #42) -------------------------------------------------------
+
+/** Live pocket holds, in hold order. */
+const livePockets = (w: World) =>
+  w.holds.filter(
+    (h): h is Hold & { target: { k: 'pocket'; victim: EntityId } } =>
+      h.result === null && isPocket(h),
+  );
+
+/**
+ * An NPC victim facing the thief mid-hold catches at once (no wind-up); otherwise each NPC bystander
+ * within `bystanderRange` that faces the thief rolls `bystanderChance` once per hold (seeded
+ * `bystander:<id>`), the first step it qualifies, and a pass is a catch by that bystander.
+ */
+function stepWatchers(ctx: StepContext): void {
+  const w = ctx.world;
+  const b = ctx.content.balance;
+  const bk = book(w);
+  for (const h of livePockets(w)) {
+    const thief = charOf(w, h.actor);
+    const victim = charOf(w, h.target.victim);
+    if (!thief || !victim) continue;
+    if (victim.control.k === 'npc' && inFrontArc(victim, thief, b)) {
+      npcCatch(ctx, victim, thief);
+      continue;
+    }
+    let rolled = bk.rolled.get(h.id);
+    if (!rolled) bk.rolled.set(h.id, (rolled = new Set()));
+    for (const c of w.characters) {
+      if (c.control.k !== 'npc' || c.id === victim.id || c.id === thief.id) continue;
+      if (rolled.has(c.id) || BUSY.has(c.activity.k) || c.activity.k === 'pointing') continue;
+      if (dist(c.x, c.y, thief.x, thief.y) > b.npcGlance.bystanderRange) continue;
+      if (!inFrontArc(c, thief, b)) continue;
+      rolled.add(c.id);
+      if (ctx.rng(`bystander:${c.id}`).next() < b.npcGlance.bystanderChance) {
+        npcCatch(ctx, c, thief);
+        break;
+      }
+    }
+  }
+  for (const id of [...bk.rolled.keys()])
+    if (!w.holds.some((h) => h.id === id && h.result === null)) bk.rolled.delete(id);
 }
 
 // ---- the take ------------------------------------------------------------------------------------
@@ -323,6 +370,7 @@ export function step(ctx: StepContext): void {
     if (!w.holds.some((h) => h.id === id && h.result === null)) bk.plans.delete(id);
 
   stepGlances(ctx);
+  stepWatchers(ctx);
 
   for (const c of w.characters) {
     const live = c.activity.k === 'holding' && w.holds.some((h) => h.actor === c.id && isPocket(h));

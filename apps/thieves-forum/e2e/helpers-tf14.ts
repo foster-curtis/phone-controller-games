@@ -76,6 +76,38 @@ export const holding = (tv: Page, player: string, timeout = 5000) =>
     .poll(async () => (await charOf(tv, player)).activity, { intervals: [10], timeout })
     .toBe('holding');
 
+/**
+ * A second finger on the joystick (TF14-fix-3: walk with the victim while the mouse holds the main
+ * button): pointer events with their own pointerId on the stick zone, pushed (dx, dy) px and held until
+ * the returned release runs.
+ */
+export async function pushStick(p: Phone, dx: number, dy = 0): Promise<() => Promise<void>> {
+  const zone = p.page.locator('.stick-zone');
+  const box = (await zone.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const fire = (type: string, fx: number, fy: number) =>
+    zone.evaluate(
+      (el, a) =>
+        el.dispatchEvent(
+          new PointerEvent(a.type, {
+            pointerId: 7,
+            isPrimary: false,
+            pointerType: 'touch',
+            clientX: a.fx,
+            clientY: a.fy,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      { type, fx, fy },
+    );
+  await fire('pointerdown', x, y);
+  await fire('pointermove', x + dx / 2, y + dy / 2);
+  await fire('pointermove', x + dx, y + dy);
+  return async () => void (await fire('pointerup', x + dx, y + dy));
+}
+
 /** Taps the phone's tip snapshot at snapshot pixel (px, py), through the image's contain fit. */
 export async function tapSnapshot(p: Phone, px: number, py: number, w: number, h: number) {
   const stage = p.page.locator('[data-sheet=tip] [data-role=stage]');
