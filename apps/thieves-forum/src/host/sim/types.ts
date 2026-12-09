@@ -3,6 +3,8 @@
 // Plain TS: no Phaser, no net-client, no DOM, no wall clock (lint, SPEC §12.1). Units: tiles and ticks
 // (60 Hz steps); config times in ms are converted to ticks at load.
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only (new optional fields, new union members).
+// TF0-fix-1 (additive, C4 redesign, SPEC §11 #39–#45): coin poses `coinLook`/`coinPickUp`, the
+// `pickingUp` activity and NPC state, `Coin` claim fields, the `pickUp` command.
 import type { EntryId, ItemId, Outfit, ShopId, StallId, Vec2 } from '../../content/types';
 import type { HoldKind, HoldResult } from '../../shared/hold';
 import type { SimEvent } from './events';
@@ -72,7 +74,11 @@ export type PoseId =
   // merchant (TF8-fix-1): the nod that ends serving, calling out (shout + wave), the back-shelf check
   | 'nod'
   | 'callOut'
-  | 'shelfCheck';
+  | 'shelfCheck'
+  // citizen (TF0-fix-1, SPEC §6.10, §6.21): picking up a coin, side view only, NPCs and players alike:
+  // looking down at it (head angled down, body leaning as if bending), then bending to pick it up
+  | 'coinLook'
+  | 'coinPickUp';
 
 /** What a citizen is doing (SPEC §6.7–§6.14, §6.18). */
 export type Activity =
@@ -87,7 +93,16 @@ export type Activity =
   | { k: 'stocks'; slot: number; until: Tick }
   | { k: 'handsUp' }
   | { k: 'entering'; entry: EntryId }
-  | { k: 'leaving' };
+  | { k: 'leaving' }
+  /**
+   * TF0-fix-1 (SPEC §6.9, §6.10, §6.17): a player's Pick up first walks (normal walk gait, `walk`)
+   * to `spot` beside `coin`, the same side-approach spot as an NPC's, then faces it side on, looks
+   * down at it (`look`, pose `coinLook`) and bends to pick it up (`bend`, pose `coinPickUp`) until
+   * `until`. Stick input during `walk` cancels the pick-up; from `look` on the stick is ignored, as an
+   * NPC never stops mid-bend. Catch! still works. NPCs walk there under `chasingCoin` and enter at
+   * `look`. `until` is unused during `walk`.
+   */
+  | { k: 'pickingUp'; coin: number; stage: 'walk' | 'look' | 'bend'; until: Tick; spot?: Vec2 };
 
 /** Who drives a citizen (SPEC §6.18). Never copied into a view (SPEC §6.11). */
 export type Control =
@@ -117,7 +132,9 @@ export type NpcState =
   | 'chasingCoin'
   | 'glancing'
   | 'pointing'
-  | 'leaving';
+  | 'leaving'
+  /** TF0-fix-1: looking down at and picking up a claimed coin (activity `pickingUp`, SPEC §6.10). */
+  | 'pickingUp';
 
 /**
  * An NPC mind. Every NPC has one; player characters have one too, so takeover and walk-on drive the
@@ -289,8 +306,17 @@ export interface Coin {
   to: Vec2;
   thrownAt: Tick;
   landsAt: Tick;
-  /** The merchant (or NPC) walking to pick it up. */
+  /**
+   * The citizen walking to pick it up (an NPC since §11 #40: no merchant reacts to coins), or the
+   * one picking it up (an NPC or a player's Pick up).
+   */
   claimedBy: EntityId | null;
+  /** TF0-fix-1: a tossed coin, or one an NPC dropped by itself (SPEC §6.10, default `toss`). */
+  source?: 'toss' | 'drop';
+  /** TF0-fix-1: the spot beside the coin the claimant walks to, so it is seen side on (SPEC §6.10). */
+  spot?: Vec2 | null;
+  /** TF0-fix-1: NPCs that already rolled to claim it (each rolls once per coin, SPEC §6.9). */
+  rolled?: EntityId[];
 }
 
 export interface StocksSlot {
@@ -381,6 +407,8 @@ export type SimCommand =
     }
   | { k: 'tipSend'; player: PlayerId; target: number }
   | { k: 'tipCancel'; player: PlayerId }
+  /** TF0-fix-1: main button Pick up over a coin (SPEC §6.9, §6.17); the host picks the coin. */
+  | { k: 'pickUp'; player: PlayerId }
   /** Mid-round join: walks on from `entry` (SPEC §6.18). */
   | { k: 'join'; player: PlayerId; side: Side; entry: EntryId }
   | { k: 'disconnect'; player: PlayerId }

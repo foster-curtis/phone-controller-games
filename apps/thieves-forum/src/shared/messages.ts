@@ -3,6 +3,7 @@
 // sends each phone its screen and private events. Nothing here ever goes to the TV's scene: private
 // feedback (grab success, pickpocket loot, tip payout) reaches only that player's phone (§6.11).
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only (new optional fields, new union members).
+// TF0-fix-1 (additive, C4 redesign, SPEC §11 #41): phone → host `pickUp` and the `pickUp` main action.
 import { maxPlayers, minPlayers } from '../../game.meta';
 import type { EntryId, FabricId, ItemId, Outfit } from '../content/types';
 import { type Ack, type Chunk, isAck, isChunk } from './blob-transfer/types';
@@ -65,6 +66,12 @@ export type PhoneMsg =
   /** `target`: a `HitArea.targetId` from the open snapshot. */
   | { t: 'tipSend'; target: number }
   | { t: 'tipCancel' }
+  /**
+   * TF0-fix-1: main button Pick up near a coin (SPEC §6.9, §6.17): a tap; the host picks the coin,
+   * walks the character to the side spot beside it (stick input cancels that walk), then plays the
+   * same look-down and bend as an NPC's pick-up.
+   */
+  | { t: 'pickUp' }
   /** Lobby (SPEC §6.18): pick a player color; the host validates and answers with the lobby screen. */
   | { t: 'color'; color: PlayerColorId }
   | { t: 'ready'; ready: boolean }
@@ -161,8 +168,11 @@ export const TOAST_KINDS = ['gain', 'lucky', 'loss', 'info'] as const;
 /** `lucky` = the gold-edged top-quarter roll (SPEC §6.4). */
 export type ToastKind = (typeof TOAST_KINDS)[number];
 
-/** The context main button (SPEC §6.17); null = blank and disabled. */
-export type MainAction = 'browse' | 'sell' | 'pickpocket' | null;
+/**
+ * The context main button (SPEC §6.17); null = blank and disabled. `pickUp` (TF0-fix-1): over a coin,
+ * first in priority (Pick up > SELL > PICKPOCKET).
+ */
+export type MainAction = 'browse' | 'sell' | 'pickpocket' | 'pickUp' | null;
 
 export interface PriceRow {
   item: ItemId;
@@ -349,6 +359,7 @@ export function isPhoneMsg(v: unknown): v is PhoneMsg {
     case 'input':
       return isStick(v.x) && isStick(v.y) && isNat(v.bits) && (v.bits as number) < 4;
     case 'browse':
+    case 'pickUp':
     case 'tipOpen':
     case 'tipCancel':
     case 'leave':
@@ -410,7 +421,7 @@ export function isHostMsg(v: unknown): v is HostMsg {
       return isOutfit(v.outfit);
     case 'context':
       return (
-        (v.main === null || oneOf(['browse', 'sell', 'pickpocket'] as const)(v.main)) &&
+        (v.main === null || oneOf(['browse', 'sell', 'pickpocket', 'pickUp'] as const)(v.main)) &&
         isNat(v.tossReadyInMs) &&
         isBool(v.tip) &&
         isBool(v.catch)

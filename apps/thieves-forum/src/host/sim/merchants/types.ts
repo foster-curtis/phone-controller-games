@@ -1,9 +1,11 @@
 // Merchant API (SPEC §6.6, §6.7, §6.9): attention, glance with wind-up, suspicion, dialog, fetch and
 // bring forward, coin pick-up, merchant catches.
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only.
+// TF0-fix-1 (additive, C4 redesign, SPEC §11 #39, #43): `commotion` and `restock` away reasons with a
+// `lookAt`, the Ask about safe grab on `fetch`, the desk's next restock trip, and `MerchantsApi.shelfOpenFor?`.
 import type { ItemId, Vec2 } from '../../../content/types';
 import type { StepContext } from '../systems';
-import type { EntityId, Merchant, Tick } from '../types';
+import type { EntityId, Merchant, Tick, World } from '../types';
 
 export interface MerchantsApi {
   /**
@@ -13,6 +15,12 @@ export interface MerchantsApi {
   callAway(ctx: StepContext, merchant: EntityId, to: Vec2, reason?: AwayReason): void;
   /** The back shelf is reachable only while he is `away` (SPEC §6.7). */
   isAway(merchant: Merchant): boolean;
+  /**
+   * TF0-fix-1 (SPEC §6.7, §11 #39, #43): is his back shelf reachable for `actor` now: he is out from
+   * behind the counter, or serving a customer other than `actor`. Implemented by the TF8 fix; the
+   * hold machine calls it when present, else `isAway`.
+   */
+  shelfOpenFor?(world: World, merchant: Merchant, actor: EntityId): boolean;
   /** "Just browsing": raise his suspicion of this character (SPEC §6.6). */
   suspect(ctx: StepContext, merchant: EntityId, of: EntityId): void;
 }
@@ -20,7 +28,15 @@ export interface MerchantsApi {
 // ---- TF8 additions: the merchant's desk (`Merchant.desk`) --------------------------------------
 
 /** Why he is out from behind his counter (SPEC §6.7: a coin, an NPC, a guard call). */
-export type AwayReason = 'coin' | 'npc' | 'guard' | 'call';
+export type AwayReason =
+  | 'coin'
+  | 'npc'
+  | 'guard'
+  | 'call'
+  /** TF0-fix-1: a THIEF! shout or a catch near his stall; he steps out round the counter to look (§6.6). */
+  | 'commotion'
+  /** TF0-fix-1: a restock trip out and behind his stall, out of its view, ≤ `restock.maxMs` (§6.6). */
+  | 'restock';
 
 /** What the merchant is doing (SPEC §6.6). Only `away` makes the back shelf reachable (§6.7). */
 export type MerchantTask =
@@ -32,7 +48,17 @@ export type MerchantTask =
    * A back-shelf item: `get` walks to the shelf (back to the counter), `bring` carries it to the
    * counter in front of `customer`, `stow` takes it back to the shelf. `customer` is null for a stow.
    */
-  | { k: 'fetch'; phase: 'get' | 'bring' | 'stow'; slot: number; customer: EntityId | null }
+  | {
+      k: 'fetch';
+      phase: 'get' | 'bring' | 'stow';
+      slot: number;
+      customer: EntityId | null;
+      /**
+       * TF0-fix-1 (Ask about, SPEC §6.7): the asking player's one safe counter grab while his back is
+       * turned (from the turn until he is back at the counter); cleared once a grab by them starts.
+       */
+      safeFor?: EntityId | null;
+    }
   /** Showing a fetched item to `customer` at the counter until `until`. */
   | { k: 'show'; slot: number; customer: EntityId; until: Tick }
   /** Out from behind the counter: walks `path`, waits at the end until `until`, walks `back`. */
@@ -43,6 +69,8 @@ export type MerchantTask =
       back: Vec2[];
       until: Tick;
       waiting: boolean;
+      /** TF0-fix-1 (`commotion`): the spot he faces while he waits out front (SPEC §6.6). */
+      lookAt?: Vec2;
     }
   // ---- TF8-fix-1 (C2): the nod, the idle cycle and refilling (pose names in brackets) ----
   /** The short nod that ends serving `customer` ("just browsing", an NPC done) [`nod`]. */
@@ -77,4 +105,6 @@ export interface MerchantDesk {
   task: MerchantTask;
   /** A shelf slot he left on the counter (SPEC §6.6); he returns it when he comes back. */
   leftOut: number | null;
+  /** TF0-fix-1: his next restock trip is due at this tick (SPEC §6.6, `merchants.restock`). */
+  restockAt?: Tick;
 }

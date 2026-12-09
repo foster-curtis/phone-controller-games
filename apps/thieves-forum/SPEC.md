@@ -3,7 +3,7 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Marketplace thief". Design history: project doc `claude/marketplace-thief.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-11-25 (rev 3: §12 Technical design, open-stall rule settled, pawnbroker sheet wording, §11 #24–#30; rev 2: ambient market audio, fixed-volume bed; rev 1: 20 d purse, weighted money ranges, mid-round walk-on joins, NPC churn; pending Foster's review)
+> Last updated: 2026-12-09 (rev 4: C4 review redesign, §6.6–§6.10, §6.13, §6.17, §6.19, §6.21, §7, §11 #39–#45; rev 3: §12 Technical design, open-stall rule settled, pawnbroker sheet wording, §11 #24–#30; rev 2: ambient market audio, fixed-volume bed; rev 1: 20 d purse, weighted money ranges, mid-round walk-on joins, NPC churn; pending Foster's review)
 
 **Status:** v1 game design is complete. Technical design (engine details, protocol shapes, file layout) is in §12 Technical design, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
@@ -55,6 +55,8 @@ Repo-wide hosting and layout: `PLATFORM.md` §4. Thieves' Forum specifics:
 
 ## 6. Game design (v1)
 
+**Design principle: risk pays (C4, §11 #45).** Higher-risk plays yield higher rewards, and no way of earning beyond legal buying and reselling is guaranteed or near-guaranteed. Every steal can be seen: whoever is facing you when you do it catches you. Distractions (coins, Ask about, commotion, restock trips) open windows, never certainties.
+
 ### 6.0 Theme and brand
 
 - **Theme:** an ancient Roman forum market. Currency is the **denarius** (shown as `d`, e.g. "20 d"). The guard is a Roman legionary.
@@ -72,7 +74,7 @@ Repo-wide hosting and layout: `PLATFORM.md` §4. Thieves' Forum specifics:
 - **Players:** 2–8. No bots.
 - **Mode:** free-for-all only. Pairs team mode is v2 (§9).
 - **Match:** 3 rounds; highest match total wins (§6.4). Ties share the win.
-- **Round:** about **4:30** (tunable 3–5 min).
+- **Round:** about **3:30** (tunable 3–5 min; was 4:30, §11 #44).
 - **Content:** 10 stalls (9 shops + pawnbroker), the 34-item starter set (§6.5), 1 map, 1 guard type, coin toss as the only player distraction.
 
 ### 6.2 Match and round flow
@@ -187,32 +189,43 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 
 - Each stall has a **long front counter** (cheaper items spread along it) and a **back shelf** (a cabinet behind the merchant) with the expensive items. One merchant per open stall (the pawnbroker included).
 - **Merchant attention is shown by position:** the merchant walks along the counter to stand in front of whoever he's helping (NPC or player).
-- **Glance with a wind-up (§11 #37):** whatever he is doing, a suspicious merchant gives a quick glance over his shoulder **toward one specific character at his counter**: his head starts to turn toward them (half-turn with white swoosh lines = the warning beat, 700 ms), then he looks (900 ms). The beat is the thief's fair warning to let go; a release during it is safe, and a look landing on a grab at his stall is a catch (below). He glances **only when someone is at his counter that he isn't facing**: busy facing away or sideways (serving another customer along the counter, at the back shelf, refilling, calling out). With nobody at his counter he never glances. **If any player is at his counter, the target is a player** (the one holding a grab at his stall, else the nearest) and NPCs are never targeted; only with no player at his counter does he glance at NPC customers, at the same rate. Never at empty space. Glance interval varies per merchant and rises with **suspicion** (below).
+- **Caught by sight (reworked at C4, §11 #39): "If someone watches you steal, you get caught, always."** A merchant at his counter **instantly catches any grab at his stall by a character in his front arc** (he is facing them, §7 "Merchant front arc"), whether or not he is serving them: no glance, no wind-up, no chance to let go. The same holds wherever he stands (out front, coming back): the front arc is relative to where he faces.
+- **Exception: serving another customer (§11 #39).** While he is serving **another** customer (an NPC or another player: walking to them, helping, showing an item, the nod), a player at his counter may grab **both counter and back-shelf items** (back shelf with the §6.7 reach penalty); the instant catch is off, the glance below still applies. The moment he finishes with that customer the normal rule applies again at once: a grab in his front arc is caught, with no glance.
+- **Glance with a wind-up (§11 #37; now only for characters he isn't facing, §11 #39):** whatever he is doing, a suspicious merchant gives a quick glance over his shoulder **toward one specific character at his counter**: his head starts to turn toward them (half-turn with white swoosh lines = the warning beat, 700 ms), then he looks (900 ms). The beat is the thief's fair warning to let go; a release during it is safe, and a look landing on a grab at his stall is a catch (below). He glances **only when someone is at his counter that he isn't facing**: busy facing away or sideways (serving another customer along the counter, at the back shelf, refilling, calling out). With nobody at his counter he never glances. **If any player is at his counter, the target is a player** (the one holding a grab at his stall, else the nearest) and NPCs are never targeted; only with no player at his counter does he glance at NPC customers, at the same rate. Never at empty space. Glance interval varies per merchant and rises with **suspicion** (below).
 - **Browsing (§11 #37):** walking up to a stall **opens its private stall view automatically** (§6.17; no BROWSE button) and makes you an interested customer in the merchant's serving queue. The browse zone is in front of the counter along its length plus a small margin; you can walk along the counter without the view closing. It closes about one character width past either end of the counter, or a short step further from the counter than the zone's front edge (walking "down", away). On the TV, browsing and stealing look identical.
 - **Merchant dialog:** when the merchant comes over to a browsing player, the phone shows the dialog (there is no Leave: walking away ends it):
   - **Just browsing:** he answers on that player's phone only with a friendly line picked at random from a bank of about ten ("Sounds good, holler if you need anything!"), gives a short nod, and walks away to the next customer, or goes idle. His **suspicion** of that player rises: he glances back at them more often for a while (decays over time).
   - **Buy…:** list of all items with prices; buying is instant.
-  - **Ask about…:** pick a back-shelf item; he **turns around to fetch it**, putting his back to the counter. A built-in distraction for swiping from the counter.
+  - **Ask about… (reworked at C4, §11 #43):** pick a back-shelf item; he **turns and goes to the back shelf for about 3 s** (§7 "Ask about shelf trip"), then comes back to the counter (with the item to show, as before). During that window **the asking player gets exactly one safe counter pickup**: a counter grab they start while his back is turned can't be caught (neither by glance nor by sight). Others at the counter may swipe counter items while his back is turned, under the normal rules.
   - (No **Leave** option since §11 #37: the player just walks away.)
 - **Serving and the nod:** he walks along the counter to the customer he's helping (attention by position) and ends each service, NPC or player, with a short nod before moving on.
+- **Commotion (C4, §11 #43):** a "THIEF!" shout or a catch near his stall (§7 "Commotion step-out": a chance per event, within a radius) makes him step out from behind the counter for a few seconds to look toward it, **walking around the counter end (never through it)**, then back around. While he is out the back shelf and the counter are reachable (§6.7), and the front-arc rule still applies relative to where he faces.
+- **Restock trips (C4, §11 #43):** now and then (§7 "Restock trip", only when he isn't serving anyone) he walks out around the counter and behind his stall, out of its view, for a trip of at most 4 s, then returns. The back shelf and counter are reachable meanwhile.
+- **Called away by an NPC:** the existing occasional NPC call-away (about 20% of NPC visits) stays (§11 #43).
+- **No coins:** merchants no longer react to tossed coins at all (§6.9, §11 #40).
 - **Idle cycle (§11 #37):** with no customers, or only "just browsing" players and NPCs he has already helped, he cycles at random between: (1) **standing and waiting**; (2) **calling out** to the crowd (shout and wave, no text on the TV), which raises the chance that nearby NPCs turn and visit the stall even if its items aren't on their list; (3) **checking the back shelf** (turns, walks to it, stays a few seconds, moves one item to another place on the shelf); (4) **refilling** an empty spot from back stock (§6.5), which comes first whenever a spot is empty and stock is left. Any new customer interrupts these.
 - **Bringing items forward:** sometimes a merchant takes a back-shelf item to the counter to show a customer (NPC or player, including via Ask about…). If a distraction happens or another customer arrives, he **may leave it on the counter** while he deals with it; it can then be grabbed from the counter row at its normal grab time. He returns it to the shelf when he comes back, if it's still there.
-- **Merchant catches:** if the merchant's glance lands while a player is mid-grab at his stall, he **shouts and points, and calls the guard** (an alert, §6.12). The item goes straight back on the counter. **The thief loses no money unless a guard catches them.**
+- **Merchant catches:** if a grab at his stall is in his front arc (above), or his glance lands while a player is mid-grab at his stall, he **shouts and points, and calls the guard** (an alert, §6.12). The item goes straight back on the counter. **The thief loses no money unless a guard catches them.**
 - **Merchants only catch stall theft at their own stall.** They don't react to pickpocketing in the lane.
 
 ### 6.7 Stealing from a stall
 
 - **Hold GRAB on an item tile** in the stall view. The item comes free after its grab time; release early and nothing happens.
-- **Caught:** if the merchant completes a glance toward the thief before release, it's a merchant catch (§6.6).
-- **Back shelf:** reachable **only while the merchant is out from behind his counter** (e.g. walking to a tossed coin, called away by an NPC, or answering a guard call); never while he is at the back shelf himself (checking it or fetching a refill, §6.6). While he's away, the back-shelf row on the phone becomes grabbable, with **+500 ms reach penalty** on top of the item's grab time. When he steps back behind the counter, any back-shelf hold in progress is **cancelled** (not caught), and the row dims again. If he's back and looking while you're mid-reach, it's a merchant catch as usual.
+- **Caught (C4, §11 #39):** a grab in the merchant's front arc is caught at once (no glance) unless he is serving another customer; otherwise, if he completes a glance toward the thief before release, it's a merchant catch (§6.6). Releasing on a wind-up no longer saves you when he is already facing you.
+- **Stand still:** a stall grab still needs you to stand still (moving cancels it); only pickpocketing walks (§6.8).
+- **Back shelf (reworked at C4, §11 #43):** reachable while the merchant is **out from behind his counter** (stepping out for a commotion, a restock trip, called away by an NPC, or answering a guard call) and while he is **serving another customer** (§6.6); never while he is at the back shelf himself (checking it, fetching a refill or an Ask about item, §6.6). Back-shelf item values are unchanged (§11 #43). While it's reachable, the back-shelf row on the phone becomes grabbable, with **+500 ms reach penalty** on top of the item's grab time. When he steps back behind the counter (or finishes serving the other customer), any back-shelf hold in progress is **cancelled** (not caught), and the row dims again, unless he is facing you, which is a catch by sight. If he's back and looking while you're mid-reach, it's a merchant catch as usual.
+- **Ask about window:** the asker's one safe counter grab is in §6.6.
 - **No TV effect for a successful grab.** The item simply disappears from the counter; feedback is phone-only (bar fills, item pops into the bag, "+value" toast).
 - **Only one player can hold a given item at a time;** a second player's tile shows it as taken.
 
 ### 6.8 Pickpocketing
 
 - **Get behind someone** (NPC or player) within reach and **hold PICKPOCKET for 2000 ms** to take **8–20 d** (low-weighted roll, §6.4), or all they have, if less. The main button shows PICKPOCKET automatically when you're behind someone (§6.17).
-- **Cancels** (nothing taken, no penalty) if the target moves out of reach or you move or turn away before the hold completes.
+- **Walk with your victim (C4, §11 #42):** during the hold the **stick moves the thief normally**, so you can walk along with a moving victim. The hold **breaks** (nothing taken, no penalty) only if you leave reach or the victim's behind arc, or the victim turns to face you (a catch, below). Stall grabs still need you to stand still (§6.7).
 - **Player victims get no warning** on their phone. Spotting it is purely about watching the TV. Afterwards, the victim's phone shows a small "Your purse feels lighter… −N" toast (so they know to look for a thief), but nothing on the TV.
+- **Facing you is a catch (C4, §11 #42):** an NPC victim that **turns to face the thief** mid-hold (the thief enters its front arc, §7 "Citizen front arc") catches them at once: point-and-shout "THIEF!" as below, no wind-up.
+- **Bystanders (C4, §11 #42):** each NPC within about **2 tiles** that faces the thief (front arc) has a small chance per pickpocket hold (§7 "Bystander notice", 15%) to notice and shout "THIEF!" (an alert, §6.12), same consequence as the victim's catch.
+- **No glance while picking up a coin:** an NPC picking up a coin (§6.10) never glances back; the front-arc catch still applies (its back is safe, its front is not).
 - **NPC victims can catch you:** partway through the hold an NPC victim may give a short **head-turn wind-up**, then **look over its shoulder**. If it catches you mid-hold:
   - you get **nothing**, no penalty yet;
   - the NPC switches to the **point-and-shout pose** aimed at you with a shaking **"THIEF!"** bubble (an alert, §6.12);
@@ -224,7 +237,10 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 
 - **NPC shoppers** naturally pull merchants away by buying and browsing.
 - **Ask about… a back-shelf item** (§6.6).
-- **Toss coin** (v1's only player distraction): the player's character does a short throw animation (wind-back, forward swing) and a coin arcs a short distance ahead, flipping end over end, bounces once, lies flat and glints (under 1 s). The **nearest merchant within range** shows a "?" and walks out from behind his counter to pick it up, then returns. Costs **1 coin from the bag** (the coin is lost). **Cooldown 8 s.** Aimed with the joystick direction at the moment of the tap (or facing direction if the stick is idle).
+- **Toss coin** (v1's only player distraction; reworked at C4, §11 #40): the player's character does a short throw animation (wind-back, forward swing) and a coin arcs a short distance ahead, flipping end over end, bounces once, lies flat and glints (under 1 s). Costs **1 coin from the bag** (the coin is lost unless someone picks it up). **Cooldown 8 s.** Aimed with the joystick direction at the moment of the tap (or facing direction if the stick is idle).
+- **Coins attract shoppers, not merchants (§11 #40).** No merchant (and no guard) reacts to a coin. When it lands, each **NPC within about 5 tiles** (§7 "Coin claim range") rolls once against its personality's distractibility; the **nearest one that passes claims it**. Only one NPC per coin. If none passes, the coin lies there, and an NPC passing within range later rolls (once) the same way. The claimant walks to it and picks it up as in §6.10, a stationary ~2.5 s with its back safe to approach: a pickpocketing chance.
+- **Players scare a claim off (§11 #40):** if a player **other than the thrower** comes within **2 tiles** of the coin before the claiming NPC has picked it up, the NPC leaves it alone (abandons the claim; the coin lies there for anyone).
+- **Players can pick up any coin (§11 #41),** their own included: near a coin the main button reads **Pick up** (§6.17). Pressing it first **walks** the character (normal walk, never a teleport) to a spot beside the coin, by the same side-approach rule as NPCs (§6.10), facing it side on; then it plays the **same look-down and bend** as an NPC (the disguise holds), and the coin goes into the bag. Moving the stick during that walk cancels the pick-up; once the look-down starts the stick is ignored until it ends, as an NPC never stops mid-bend. A player picking up a coin can still press **Catch!** on anyone pickpocketing them.
 - Tossing a coin is **visible on the TV** (the throw animation). It's a tell, by design.
 
 ### 6.10 NPCs
@@ -237,7 +253,9 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
   2. **Steering behaviors** instead of straight lines: velocity nudged each frame by blended *seek* (goal), *wander* (gentle random drift) and *separation* (keep away from neighbours). Curvy, natural paths.
   3. **Detours and distractions:** passing a stall it doesn't need, an NPC may slow, glance or stop to browse; occasionally it forgets its goal and wanders off.
   4. **Personality sliders** rolled per NPC: walking speed, distractibility, browse duration (same trick as Fort Frenzy's scrap mites).
-  5. **Little human moments:** brief pauses before choosing a direction, occasional doubling back, waiting in line, picking up a dropped coin (they also chase tossed coins sometimes, like merchants).
+  5. **Little human moments:** brief pauses before choosing a direction, occasional doubling back, waiting in line, picking up a coin (§6.9: tossed or dropped).
+- **Picking up a coin (C4, §11 #40–#41):** the claiming NPC walks to a spot **beside** the coin so it is always seen **side on** (side view only), stops, **looks down at it** for about 1.0 s (head angled down, body leaning as if bending), then **bends over and picks it up** over about 1.5 s, then resumes what it was doing: about 2.5 s standing still (§7 "Coin look-down / pick-up"). It never glances back while doing so (§6.8). A player's Pick up looks exactly the same (§6.9).
+- **Dropped coins (C4, §11 #40):** now and then an NPC drops a coin by itself (§7 "NPC coin drop", a low rate), which other NPCs claim as in §6.9, so a coin on the ground is not a player tell.
 - **NPCs buy and sell for real:** they spend at stalls (which can empty uncommon stock) and are the buyers for player sales (§6.4). Each NPC's wish list says what it will buy from a player.
 - **Not too sure of themselves (§11 #32):** NPCs sometimes stop and look around, change their mind and turn back, slow down and drift toward stalls they pass, and meander rather than walk straight, each by its own personality, so a player's natural hesitation looks like everyone else's.
 - **Alleys one way at a time (§11 #32):** an NPC about to enter an alley with someone coming the other way (player or NPC, counted alike) mostly goes round by the other alley or an end passage, otherwise waits beside the mouth until it clears.
@@ -283,6 +301,8 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 - **Tipper's cut** (¼ of the pot) is paid **on the tipper's phone only** ("+N" toast). The guard doesn't walk over, so tipping keeps your cover.
 - Tipping an NPC always misses.
 
+**What "caught" means is unchanged by C4 (§11 #39):** a merchant or NPC catch is the shout "THIEF!" + a guard alert + a chase you can escape (§6.12). What changed is how you get caught: being watched by someone already facing you can no longer be dodged by letting go on a wind-up (§6.6–§6.8).
+
 **Payout table:**
 
 | Caught by | Pot (25% of thief's bag) | Stocks |
@@ -290,8 +310,8 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 | Player grab | Catcher gets the whole pot | None |
 | Guard (tip-off) | Tipper gets ¼; the guard keeps the rest | 20 s |
 | Guard (spot or alert chase) | The guard keeps all of it | 20 s |
-| Merchant glance | No pot; guard called (alert) | Only if the guard then catches you |
-| NPC glance (pickpocket) | No pot; guard called (alert) | Only if the guard then catches you |
+| Merchant (by sight or glance) | No pot; guard called (alert) | Only if the guard then catches you |
+| NPC (victim's glance or facing you, or a bystander) | No pot; guard called (alert) | Only if the guard then catches you |
 
 - **The item being stolen always goes back on the counter,** whoever makes the catch. Catchers earn coins, never loot.
 - **Caught (any catch):** red starburst "!" over the thief; the pot flies to the catcher as coins (to the guard for a guard catch). Phone: red **CAUGHT!** banner with the pot lost.
@@ -330,7 +350,7 @@ Top banner on every in-round screen: the player's color, name (Cinzel), connecti
 
 - **Round start:** "THIS IS YOU" card with the new outfit on a travertine circle and a short countdown.
 - **Controller:** floating joystick on the left; outfit card ("You") small in a corner. On the right:
-  - **Context-sensitive main button** (amber, stamped coin edge): **PICKPOCKET** behind someone (hold; a progress bar above the button shows time left), **SELL** beside an NPC shopper (opens the sell sheet). Blank and disabled when none applies. Priority when several apply: SELL > PICKPOCKET. There is no BROWSE (§11 #37): walking up to a stall opens its view.
+  - **Context-sensitive main button** (amber, stamped coin edge): **PICK UP** near a coin on the ground (a tap: walks to the coin's side and picks it up, §6.9; C4, §11 #41), **PICKPOCKET** behind someone (hold; a progress bar above the button shows time left; the stick still walks, §6.8), **SELL** beside an NPC shopper (opens the sell sheet). Blank and disabled when none applies. Priority when several apply: PICK UP > SELL > PICKPOCKET. There is no BROWSE (§11 #37): walking up to a stall opens its view.
   - **Secondary buttons** (bronze outline): **Toss coin** (shows cooldown), **Tip guard**, **Catch!** (red outline).
 - **Stall view (private):** header in the stall's canopy color; **joystick stays on the left**, items on the right. "Counter · hold to grab" row of large item tiles (hold bar on the tile; tiles use rarity borders: common gray, uncommon bronze, rare gold border + warm tile). "Back shelf · out of reach" row dimmed, which becomes grabbable while the merchant is away (§6.7). Items the merchant brings forward move to the counter row. **Walking away closes the view** (no Leave button). **No merchant status on the phone**: players must watch the merchant on the TV.
 - **Merchant dialog:** bottom sheet over the stall view with the merchant's face, "WHAT'LL IT BE?" and **Just browsing** / **Buy…** (all items with prices) / **Ask about…** (back-shelf items). No Leave: walking away ends it (§11 #37).
@@ -351,7 +371,7 @@ Top banner on every in-round screen: the player's color, name (Cinzel), connecti
   - **Tip-offs paid:** tip-offs you sent, landed or missed, that cost the fee (§6.13).
   - **Biggest haul item:** your most valuable single item stolen from a stall and kept in your pack at the time (name and value; "—" when none).
 - **Hands up!:** Cinzel "HANDS UP!" in amber; Bag, Items and an amber Total tile with the coin edge; controls frozen until the reveal ends.
-- **Toasts** (phone only, small): "+value" on a grab, "+N" on a pickpocket, "+N" tip payout, "Tip missed −N", "Your purse feels lighter… −N", "Wrong grab −N".
+- **Toasts** (phone only, small): "+N" on a coin pick-up (§6.9), "+value" on a grab, "+N" on a pickpocket, "+N" tip payout, "Tip missed −N", "Your purse feels lighter… −N", "Wrong grab −N".
 
 ### 6.18 Lobby, join and disconnects
 
@@ -366,13 +386,15 @@ Follows the Sunny Side / Fort Frenzy patterns unless noted:
 
 ### 6.19 How to play
 
+**C4 redesign (§11 #45):** cards 3–5 change with §6.6–§6.9 and are redrafted by TF15's fix (the user re-reviews C3): Swipe (being faced means caught; release on the wind-up only when he isn't facing you), Pickpocket (walk with your victim; don't let them or a bystander face you), Distract (coins attract shoppers, not merchants; Ask about gives you one safe counter grab; pick up coins). The outline below is updated; the scenes follow.
+
 Rules cards on the TV using the shared kit (`game-kit` sequencer + `controller-kit` phone screen), the same flow as Sunny Side §6.9 and Say Cheese §6.2.1. This game owns the copy, illustrations and styling. Card outline (copy to be drafted in the build, for Foster's review):
 
 1. **Blend in.** You're one of the shoppers. Your phone shows your outfit. Nobody else knows which one is you.
 2. **Most denarii wins.** Buy cheap, sell to shoppers, or… help yourself. Everything in your pack counts at full value.
-3. **Swipe from the counter.** Browse a stall, hold GRAB on an item. Let go when the merchant starts to turn!
-4. **Pickpocket.** Get behind someone and hold. Shoppers may look back.
-5. **Distract.** Toss a coin and the merchant walks over to get it. Ask about a back-shelf item and he turns around.
+3. **Swipe from the counter.** Browse a stall, hold GRAB on an item when the merchant isn't facing you. If he looks at you, you're caught; let go when he starts to turn!
+4. **Pickpocket.** Get behind someone and hold, walking with them. Don't let them, or anyone nearby, face you.
+5. **Distract.** Toss a coin: a shopper stops to pick it up. Ask about a back-shelf item: he turns away, and you get one safe grab. Pick up coins you find.
 6. **Guards.** Don't get seen in the act. If someone shouts THIEF, break line of sight and blend back in.
 7. **Catch other thieves.** Grab them mid-steal for their purse, or tip the guard from anywhere to stay hidden.
 
@@ -417,7 +439,7 @@ Art is produced in this project as concept passes, then delivered to the repo as
 
 - **Approved:** projection and proportions (§6.3); stall concept v3 (merchant waist-up at the counter, rising on screen as he moves back to the cabinet, counter hiding his lower legs; back-shelf cabinet with depth); closed-stall look; full market layout v1; 34 item icons (rugs v3 as rolled cylinders; grand carpet 36 × 32); effects v2 (coin toss v3, glance wind-up, guard spot, point-and-shout, catch starburst); brand kit and mark v4.
 - **Characters:** front, side and back views, drawn as tinted cut-out parts (tunic, mantle, hair, skin) so one rig serves the whole outfit pool; every part appears in the same color in all three views. Rigs: **citizen** (short shoulder mantle, belt), **merchant** (bleached-linen apron `#efe6d2`, full beard, wrapped cap with knot over citizen hair), **legionary guard** (§6.12 details; shield back-most in back view).
-- **Poses/animations needed:** walk, idle, browse, reach/grab (shared with browse, so it's not a tell), pickpocket reach, **throw** (coin toss), **point-and-shout**, hands-up, run, stocks; merchant glance (three stages), fetch, carry item forward; guard patrol, jog, catch, march.
+- **Poses/animations needed:** walk, idle, browse, reach/grab (shared with browse, so it's not a tell), pickpocket reach, **throw** (coin toss), **point-and-shout**, hands-up, run, stocks, **coin look-down** and **bend to pick up** (C4, §11 #41: side view only, on the citizen rig shared by NPCs and players); merchant glance (three stages), fetch, carry item forward; guard patrol, jog, catch, march.
 - Anything missing at build time falls back to dev-only shapes, as in Fort Frenzy.
 
 ---
@@ -429,7 +451,7 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Value | Start | Notes |
 |---|---|---|
 | Rounds per match | 3 | |
-| Round length | 270 s | Range 180–300 |
+| Round length | 210 s | Range 180–300 (was 270 s; §11 #44) |
 | Players-only opening | 4 s | |
 | Starting purse | 20 d | Per round |
 | Pack capacity | 15 weight | |
@@ -466,6 +488,16 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | NPC pickpocket glance chance | ~25% per attempt | Higher if recently robbed |
 | Rare stock | ~1 per stall per round | No restock |
 | Stock per item | common 6, uncommon 3, rare 1 | Rows start full; the merchant refills from the rest (§6.5; was timed restock, §11 #37) |
+| Merchant front arc | ±60° of his facing | A grab at his stall inside it is caught at once, no glance, unless he serves another customer (§6.6, §11 #39) |
+| Ask about shelf trip | 3 s | The asker's one safe counter grab (§6.6, §11 #43) |
+| Commotion step-out | 70% per THIEF!/catch within 6 tiles, out 3–5 s | Tuning for the C4 rerun (§6.6, §11 #43) |
+| Restock trip | every 45–75 s (random), ≤ 4 s | Only when not serving; tuning for the C4 rerun (§6.6, §11 #43) |
+| Citizen front arc | ±60° of its facing | Pickpocket victim facing the thief catches; bystanders use it too (§6.8, §11 #42) |
+| Bystander notice | 15% per pickpocket hold, within 2 tiles | Facing the thief (§6.8, §11 #42) |
+| Coin claim range | 5 tiles | Each NPC rolls its distractibility once per coin (§6.9, §11 #40) |
+| Coin look-down / pick-up | 1.0 s / 1.5 s | NPCs and players alike, side view (§6.10, §11 #41) |
+| Coin claim abandon | 2 tiles | A player other than the thrower that close ends an NPC's claim (§6.9, §11 #40) |
+| NPC coin drop | 0.03 per NPC per minute, 1 d | §6.10, §11 #40 |
 
 The fee-setting rule (decided): once playtests show how many coins a thief earns per minute, set the **tip fee ≈ 15–20 s of earnings**, the **wrong-grab penalty a bit higher**, and the **pickpocket amount in the same range**.
 
@@ -502,6 +534,7 @@ Build v1 so these can be added without rewrites.
 3. **Balance numbers** (§7): all starting values, to be set from playtesting, especially the escape window, tip fee, pickpocket amount, merchant glance timing and how often merchants bring items forward or leave them out.
 4. ~~**Open-stall selection rule** (§6.3)~~ **Settled 2026-11-25** (§6.3, §11 #24): pawnbroker + jewelry + bakery or pottery, then random to players + 2. Review in playtesting. **Reopened by the user at C1 (2026-11-27, §11 #31):** same rule, now random to players + 4 (clamped 6–10).
 5. **Art still to draw:** final character rigs in all poses (§6.21), title screen, podium, reveal cards.
+6. **C4 disguise edges (§11 #40), for the user:** (a) an NPC abandoning its coin claim when someone comes within 2 tiles tells the room that someone is a player (NPCs never cause it); (b) only NPCs drop coins, so a drop rules that character out as a player. Proposed if playtests show it: NPCs sometimes abandon a claim when another NPC comes close too, and a drop has no visible moment (the coin appears at the heel of a walking NPC). Built as decided until the user says otherwise.
 
 ## 11. Decision log
 
@@ -545,6 +578,13 @@ Design decisions made in the project before this spec (full history: `claude/mar
 36. 2026-12-04 (user at C2): **each phone's final screen shows a private "Your match" stats panel** (thefts succeeded/failed, pickpockets and their average value, times caught, close calls, Catch!es made, tip-offs paid, biggest haul item), for the whole match, on that player's phone only after the match; never on the TV or mid-round (§6.15, §6.17). Built in TF16 from sim events.
 37. 2026-12-04 (user at C2): **merchant behavior rework** (§6.5–§6.7, §7). (a) **Targeted glance:** a merchant glances only at one specific character at his counter that he isn't facing (busy serving someone else along the counter, at the back shelf, refilling, calling out); nobody at his counter → no glance, never at empty space; the wind-up beat is 700 ms (was 600), the look 900 ms. (b) **Players first:** if any player is at his counter the target is a player (the one grabbing at his stall, else the nearest) and NPCs are never targeted; only with no player there does he glance at NPC customers. (c) **"Just browsing"** gets a friendly reply on that player's phone only (one of ~10 lines, at random), a nod, and he walks off to the next customer or goes idle; suspicion still rises. The dialog has **no Leave** (walking away ends it). (d) **Idle cycle:** wait, call out (shout + wave, pulls nearby NPCs to the stall), check the back shelf (moves an item), refill empty spots; any new customer interrupts. (e) **Finite stock:** rows full at round start, the merchant refills emptied spots from back stock when he's free, empty once it runs out; no timed restock. (f) **Auto-browse:** walking up to a stall opens its view and makes you a customer, no BROWSE button; it stays open along the counter and closes a character width past either end or a short step "down" away from it.
 38. 2026-12-08 (user at C3): **How to play is acted out, not illustrated.** The three still pictures per card "don't really make sense"; each card's picture is now a short scripted, looping Phaser scene (like Sunny Side Slam's), and every card that performs an action on the phone shows the phone's real controls with the one in use highlighted and animated in sync (§6.19). Copy unchanged (DRAFT).
+39. 2026-12-09 (user, C4 review): **"If someone watches you steal, you get caught, always."** A merchant instantly catches any grab at his stall by a character in his front arc (he is facing them), serving them or not, with no glance; the glance (wind-up, then look) stays only for characters he isn't facing. Exception: while he serves **another** customer (NPC or player) a player may grab counter and back-shelf items; when he finishes, the front-arc rule applies at once. "Caught" keeps its consequence (THIEF! + guard alert + chase, escape possible); releasing on a wind-up no longer helps when the watcher already faces you (§6.6, §6.7, §6.13, §7 "Merchant front arc").
+40. 2026-12-09 (user, C4 review): **coins attract shoppers, not merchants.** No merchant or guard reacts to a coin. NPCs within ~5 tiles each roll once against their distractibility; the nearest that passes claims it (one per coin); if none passes the coin lies there and a passing NPC may claim it later the same way. Toss cost 1 d and cooldown 8 s unchanged. A player other than the thrower within 2 tiles before the pick-up makes the claimant leave it. NPCs occasionally drop coins themselves, so a coin on the ground isn't a player tell (§6.9, §6.10, §7; disguise edges in §10.6).
+41. 2026-12-09 (user, C4 review): **picking up a coin is a stationary ~2.5 s, side on.** The claimant walks to a spot beside the coin (side view only), looks down ~1.0 s (head down, body leaning), bends and picks it up ~1.5 s, then resumes; it never glances back meanwhile, so its back is safe and its front is not. Players can pick up any coin (their own too) with the main button **Pick up**: the character first walks (normal walk, never a teleport) to the same side spot, faces the coin side on, then plays the same look-down and bend (stick input during the walk cancels; from the look-down on the stick is ignored), and the coin goes to their purse; Catch! still works meanwhile. The look-down and bend exist only in the side view of the citizen rig shared by NPCs and players (§6.9, §6.10, §6.17, §6.21).
+42. 2026-12-09 (user, C4 review): **pickpocketing is watched too.** A victim NPC turning to face the thief mid-hold catches them (shout); bystander NPCs within ~2 tiles facing the thief have a 15% chance per hold to notice and shout. During the hold the stick walks the thief with the victim; the hold breaks only on leaving reach or the behind arc, or the victim facing them. Stall grabs still need standing still (§6.8, §7 "Citizen front arc", "Bystander notice").
+43. 2026-12-09 (user, C4 review): **back-shelf access reworked.** (a) Ask about: he goes to the back shelf ~3 s and back; the asker gets exactly one safe counter pickup in that window, others swipe under the normal rules. (b) Commotion: a THIEF! or a catch near his stall (a chance per event) makes him step out round the counter (never through it) to look for a few seconds, then back; shelf and counter reachable meanwhile, front-arc rule relative to his facing. (c) Restock trips: now and then he walks out and behind his stall, out of its view, ≤ 4 s; shelf and counter reachable. (d) The ~20% NPC call-away stays. Back-shelf item values unchanged (§6.6, §6.7, §7).
+44. 2026-12-09 (user, C4 review): **round length 210 s** (was 270 s; within 180–300) (§6.1, §7).
+45. 2026-12-09 (user, C4 review): **design principle: higher-risk plays yield higher rewards; no earning method beyond legal buy/resell may be guaranteed or near-guaranteed** (§6 intro). Follow-ups: the economy harness's bots walk with their pickpocket victims and use the new mechanics, the report is rerun, §7 proposals updated and any method with success above ~70% flagged; fee changes wait for the user (TF17 fix, then C4 again). How to play cards 3–5 are redrafted (coins attract shoppers, Ask about's safe grab, walking with the victim, picking up coins) and the user re-reviews C3 (TF15 fix; §6.19).
 
 ---
 
@@ -800,6 +840,7 @@ interface RoundStart {
   no-op. Calling out pulls NPCs through `callOutPull` (`sim/merchants/callOut.ts`), asked by the NPC
   brain's detour check. Idle-cycle weights and durations, the nod and the pull are in
   `balance.merchants`.
+- **C4 redesign (TF0-fix-1, additive; §11 #39–#45):** citizen poses `coinLook` and `coinPickUp` (side view only, clips on the citizen rig); `Activity` `pickingUp {coin, stage: walk | look | bend, until, spot?}` and `NpcState` `pickingUp` (an NPC walks to the coin's side spot under `chasingCoin`, a player's Pick up under the `walk` stage, which stick input cancels); `Coin.source` (`toss` | `drop`), `Coin.spot` (the side spot) and `Coin.rolled` (NPCs that already rolled to claim it); `SimCommand` `pickUp {player}`; tv `coinDropped {coin, by, at}` (an NPC's own drop) and phone `pickedUp {coin, amount}`; a pick-up shows on the TV only as poses and the existing `coinPicked`, the same for NPCs and players. Merchants (`sim/merchants/types.ts`): `AwayReason` `commotion` and `restock`, the away task's `lookAt?`, `fetch.safeFor?` (the Ask about asker's one safe counter grab) `MerchantDesk.restockAt?` and `MerchantsApi.shelfOpenFor?(world, merchant, actor)` (the shelf for that actor: he is out, or serving someone else; the hold machine prefers it to `isAway`). Balance: `coins`, `merchants.frontArcDeg`/`askAboutMs`/`commotion`/`restock`, `npcGlance.frontArcDeg`/`bystanderChance`/`bystanderRange`; `toss.merchantRange` and `npcs.coinChaseChance` stay but are unused once the TF13 fix lands. No new step slot: claims, drops and pick-ups run in `distractions`, front-arc catches in `merchants` and `pickpocket`.
 - **Disguise invariants** (tests, TF7, TF12, TF21): `WorldView` and every `tv` event are identical in
   shape for a player-controlled character and an NPC; `SfxCue` has no grab or pickpocket cue; player
   characters walk with NPC gait speeds below jog; outfits for players and NPCs come from one `assignOutfit`
@@ -972,13 +1013,13 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 
 | File | Holds |
 | --- | --- |
-| `src/shared/messages.ts` | `GAME_ID`, `PROTOCOL_VERSION`, phone → host input and events, host → phone screens and private events, guards; additive at TF12-fix-1: host → phone `merchantReply { stall, line }` (`browse` and the `leave` pick stay accepted, unused); additive at TF12-fix-2: `PriceRow.weight?` (the dialog's Buy… rows carry each item's pack weight, so the phone marks rows over the cap "Too heavy"); additive at TF16: `MatchStats` and the `matchEnd` screen's optional `stats` (the private "Your match" panel, §6.17) |
+| `src/shared/messages.ts` | `GAME_ID`, `PROTOCOL_VERSION`, phone → host input and events, host → phone screens and private events, guards; additive at TF12-fix-1: host → phone `merchantReply { stall, line }` (`browse` and the `leave` pick stay accepted, unused); additive at TF12-fix-2: `PriceRow.weight?` (the dialog's Buy… rows carry each item's pack weight, so the phone marks rows over the cap "Too heavy"); additive at TF16: `MatchStats` and the `matchEnd` screen's optional `stats` (the private "Your match" panel, §6.17); additive at TF0-fix-1 (C4): phone → host `pickUp`, `MainAction` `pickUp` |
 | `src/shared/hold.ts` | `HoldKind`, `holdStart` / `holdEnd`, `HoldEstimator` |
 | `src/shared/viewer/types.ts`, `src/shared/blob-transfer/types.ts` | `StallView`, `TipSnapshot`, `HitArea`; `Chunk`, `Ack`, limits |
 | `src/shared/sfx.ts`, `src/shared/audio/types.ts` | `SfxCue`, `Sfx`, `noopSfx`; `AudioMap` |
-| `src/content/types.ts` | items, shops, rarity, balance, layout; additive at TF9-fix-1: `guards.escortSpeed` |
-| `src/host/sim/types.ts`, `snapshot.ts`, `events.ts`, `systems.ts` | `World` and its entities, `PlayerInput`, `SimCommand`, `RoundStart`; `WorldView`, `RevealView`, `DebugView`; `SimEvent`; the step order and `StepContext`; additive at TF12-fix-1: `MerchantView.glanceToward?` (the glance's aim point, a ground position, never an id); additive at TF14: phone `SimEvent`s `pickpocketFailed`, `closeCall {cause}`, `tipPaid {tip, fee, landed}` (match stats; no `tv` event), and `movement.ts` `POSE_OVERRIDES` (systems that own a pose register a `(c) => PoseId \| null`); additive at TF16: `World.lifecycle?` (`LifecycleState` in `sim/lifecycle/types.ts`: walk-ons, leavers, the transition rush) |
-| `src/host/sim/<subsystem>/{index,types}.ts` | each subsystem's step and API (`raiseAlert`, the ledger keyed by `Side` (additive at TF10: `settleCatch`, `chargeWrongGrab`, `chargeTipFee`, `roundHauls`, optional `createLedger(packCapacity)`), the distraction handler list, `assignOutfit`, …) |
+| `src/content/types.ts` | items, shops, rarity, balance, layout; additive at TF9-fix-1: `guards.escortSpeed`; additive at TF0-fix-1 (C4): `coins`, `merchants.frontArcDeg`/`askAboutMs`/`commotion`/`restock`, `npcGlance.frontArcDeg`/`bystanderChance`/`bystanderRange` |
+| `src/host/sim/types.ts`, `snapshot.ts`, `events.ts`, `systems.ts` | `World` and its entities, `PlayerInput`, `SimCommand`, `RoundStart`; `WorldView`, `RevealView`, `DebugView`; `SimEvent`; the step order and `StepContext`; additive at TF12-fix-1: `MerchantView.glanceToward?` (the glance's aim point, a ground position, never an id); additive at TF14: phone `SimEvent`s `pickpocketFailed`, `closeCall {cause}`, `tipPaid {tip, fee, landed}` (match stats; no `tv` event), and `movement.ts` `POSE_OVERRIDES` (systems that own a pose register a `(c) => PoseId \| null`); additive at TF16: `World.lifecycle?` (`LifecycleState` in `sim/lifecycle/types.ts`: walk-ons, leavers, the transition rush); additive at TF0-fix-1 (C4): `PoseId` `coinLook`/`coinPickUp`, `Activity` `pickingUp`, `NpcState` `pickingUp`, `Coin.source`/`spot`/`rolled`, `SimCommand` `pickUp`, tv `coinDropped`, phone `pickedUp` |
+| `src/host/sim/<subsystem>/{index,types}.ts` | each subsystem's step and API (`raiseAlert`, the ledger keyed by `Side` (additive at TF10: `settleCatch`, `chargeWrongGrab`, `chargeTipFee`, `roundHauls`, optional `createLedger(packCapacity)`), the distraction handler list, `assignOutfit`, …); additive at TF0-fix-1 (C4): merchants `AwayReason` `commotion`/`restock`, away `lookAt?`, `fetch.safeFor?`, `MerchantDesk.restockAt?`, `MerchantsApi.shelfOpenFor?` |
 | `src/host/match/types.ts`, `src/host/ui/types.ts` | `MatchPhase`, `Side`, `MatchState`, `RoundResult`; `TvView`; additive at TF6: `TvControl`, `TvAnchors`; additive at TF18: `TvPodiumRow.outfit?` (last-round outfit for the podium character, §6.15); additive at TF16: `MatchPlayer.outfit?` (last-round outfit, filled into `TvPodiumRow.outfit` at the podium) |
 | Mode entries (`host/{gallery,spike}/index.ts`, `host/ui/preview.ts`, `controller/dev.ts`, `controller/tipoff/spike.ts`) | `mount(root)` |
 | `src/host/scene/rules/types.ts` (TF15-fix-1) | `RulesScript` (actors with position tracks and step cues, stalls, props, effect and coin cues, guard cones, labels, the phone-controls timeline `ControlsState`), `BOX_W` × `BOX_H`; pure, no Phaser; plus `src/content/rules.ts` `RulesCopy.controls` (replaces `art`); debug: `window.__pcgRules`, `?rulesT=`, `data-rules-*` on the card slot |

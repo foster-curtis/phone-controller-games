@@ -950,6 +950,26 @@ Checkpoint notes become fix milestones with the owning milestone's model and Own
 user's notes verbatim. Acceptance = the owner's acceptance plus a test or e2e reproducing each note
 where one can run in the sandbox.
 
+#### C4 redesign fix wave (2026-12-09)
+
+The user's C4 review redesigned stealing, coins and pickpocketing (SPEC §11 #39–#45, decisions D1–D17
+in the briefs). TF0-fix-1 recorded them in SPEC §6/§7/§11/§12, set `roundMs` to 210 s and added the
+contracts and balance keys below (§8 `[TF0-fix-1]`). Wave 1 runs in parallel (Owns disjoint), wave 2
+after wave 1 is merged. Each brief quotes its decisions from SPEC §11 verbatim. Acceptance = the
+owner's acceptance (its milestone entry) + one unit test per decision (named after the D-number) + the
+e2e named.
+
+| Wave | Fix | Model | Decisions (SPEC §11) | Scope | Owns |
+| --- | --- | --- | --- | --- | --- |
+| 1 | TF8-fix-2 | opus | D1–D3, D13, D14 (#39, #43) | Front-arc instant catch, no glance (unless serving another customer, then counter + back shelf open to others); glance only for characters he isn't facing; Ask about ~3 s shelf trip with the asker's one safe counter grab (`fetch.safeFor`); commotion step-out (chance per THIEF!/catch within the radius, look time) and restock trips (interval, ≤ 4 s, only when not serving), both walking **around** the counter end (never through it), the restock route behind the stall; keep the 20% NPC call-away; implement `MerchantsApi.shelfOpenFor`; back-shelf values unchanged. Keys `merchants.frontArcDeg`/`askAboutMs`/`commotion`/`restock`. | `src/host/sim/merchants/**`, `src/host/sim/stalls/**`, `e2e/tf8-*.spec.ts` |
+| 1 | TF13-fix-1 | opus | D7–D11 + the Pick up walk (#40, #41) | No merchant or guard reacts to coins (stop `callAway` from the toss); NPC claim (one roll per NPC per coin vs distractibility × `coins.claimMult` within `claimRange`, nearest passer claims, one per coin, later passers roll); walk to the side spot (`Coin.spot`, `besideGap`), `pickingUp` look 1.0 s → bend 1.5 s with pose overrides `coinLook`/`coinPickUp`, coin to the NPC purse; abandon when a non-thrower player is within `abandonRange` before the pick-up; NPC drops (`dropPerMin`, `coinDropped`); player Pick up: `net/context/pickUp.ts` (priority Pick up > SELL > PICKPOCKET), `net/handlers/pickUp.ts` → `SimCommand pickUp`, walk to the side spot (stick cancels during `walk`, ignored from `look`), same animation, `pickedUp` + "+N" toast, Catch! still works; phone button label + tap; dropped coins drawn by the scene. | `src/host/sim/distractions/**`, `src/host/sim/npc/**`, `src/host/net/handlers/pickUp.ts`, `src/host/net/context/pickUp.ts`, `src/controller/state.ts`, `src/controller/screens/play.ts`, `src/controller/samples.ts`, `src/host/scene/coinToss.ts`, `src/host/debugHooks/tf13fix.ts`, `e2e/tf13-*.spec.ts` |
+| 1 | TF14-fix-3 | opus | D4–D6, D8's "no glance while picking up a coin" (#41, #42) | Victim NPC facing the thief (front arc `npcGlance.frontArcDeg`) mid-hold = catch (shout, alert); bystanders within `bystanderRange` facing the thief roll `bystanderChance` once per hold; the stick walks the thief during a PICKPOCKET hold (input + hold machine), breaking only on leaving reach / the behind arc or being faced; stall grabs still cancel on stick; no NPC glance while `pickingUp`; the hold machine calls `merchants.shelfOpenFor?.(…) ?? isAway` (TF8-fix-2 implements it; fakes in tests). | `src/host/sim/pickpocket/**`, `src/host/sim/holds/**`, `src/host/sim/input.ts`, `src/host/net/context/pickpocket.ts`, `src/controller/holds.ts`, `e2e/tf14-*.spec.ts` |
+| 1 | TF1-fix-5 | opus | D12 (#41) | Citizen clips `coinLook` (head angled down, body leaning) and `coinPickUp` (bend, reach down, straighten), side view only on the citizen rig (forced side view facing the coin, mirrored by facing), in the gallery; scene changes only if the clip can't force the view. | `src/host/render/clips/**`, `src/host/render/__tests__/**`, `src/host/gallery/**`, `src/host/scene/market.ts`, `e2e/tf1-*.spec.ts` |
+| 2 | TF15-fix-3 | sonnet | D17 (#45) | How to play cards 3–5 copy (SPEC §6.19 outline) and their scenes: being faced = caught; walk with your pickpocket victim; coins attract shoppers, not merchants; Ask about's one safe grab; Pick up. Then the user re-reviews C3. | `src/content/rules.ts`, `src/host/ui/rules/**`, `src/host/scene/rules/**`, `e2e/tf15-*.spec.ts` |
+| 2 | TF17-fix-1 | opus | D15, D16 (#44, #45) | Bots walk with the victim while holding a pickpocket and use the new mechanics (front arc, serving-another window, Ask about safe grab, commotion/restock windows, coin claims and Pick up); rerun the report at 210 s rounds; update the §7 proposals; flag any earning method with success > ~70% (SPEC §6 principle); no fee changes until the user approves. Then C4 again. | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
+
+Unit tests per decision (minimum): D1 front-arc grab caught with no wind-up; D2 serving another → counter and shelf grab allowed, caught on the first step after service ends; D3 catch still emits shout + alert and the chase can be escaped; D4 victim turning to face = `pickpocketFailed` + shout; D5 bystander rolls once per hold, only in range and facing; D6 the stick moves the thief and the hold survives, leaving reach breaks it, a stall grab still cancels on stick; D7 no merchant reacts, one claimant per coin, nearest passer, later passer; D8 side spot, 1.0 s + 1.5 s stationary, no glance meanwhile, front arc still catches; D9 Pick up walks to the side spot (stick cancels the walk), same poses as an NPC, purse +1, Catch! works meanwhile; D10 a non-thrower player within 2 tiles ends the claim, the thrower doesn't; D11 drops at the configured rate and get claimed; D12 every rig view used by the two clips is the side view; D13 Ask about one safe grab only for the asker, commotion chance/radius, around-the-counter path never crosses the counter, restock ≤ 4 s and shelf open meanwhile; D15 `roundMs` 210 000 (done in TF0-fix-1); D16 same seed → same report, a >70% method is flagged. e2e: TF13-fix-1 extends `e2e/tf13-economy.spec.ts` (toss → an NPC picks it up, no merchant leaves; a player's Pick up); TF14-fix-3 adds a walk-with-victim pickpocket check to `e2e/tf14-*`.
+
 ## 4. Subagent brief template
 
 ```text
@@ -1029,6 +1049,7 @@ Rules:
 - [x] Pre-flight green (S1)
 - **TF0**
   - [x] SPEC §12 written; §6.17, §10.4, §11 updated
+  - [x] TF0-fix-1: C4 redesign recorded (SPEC §6, §7, §11 #39–#45, §12), contracts + balance keys, `roundMs` 210 s, fix wave planned
   - [x] Content data: balance (every §7 value), items, shops, layout + tests
   - [x] Contracts: messages, hold, viewer, blob-transfer types, sim types/snapshot/systems/events, match + TvView, sfx + AudioMap
   - [x] Subsystem stubs, LICENSES.json + test, devDeps + lockfile
@@ -1040,6 +1061,7 @@ Rules:
   - [x] Rigs (citizen, merchant, guard) + pose clips + tests
   - [x] `?gallery=1` + stress view + gallery e2e
   - [x] Merged to `thieves-forum` and pushed
+  - [ ] TF1-fix-5: side-view coin look-down and bend/pick-up clips (citizen) + gallery (D12)
 - **TF2**
   - [x] Sim core, nav, LOS + determinism test
   - [x] NPC module (five techniques) + churn + tests
@@ -1073,6 +1095,7 @@ Rules:
   - [x] Merchant attention, glance, suspicion, dialog, fetch/bring forward + tests
   - [x] Stall theft + merchant catch + tests
   - [x] Merged to `thieves-forum` and pushed
+  - [ ] TF8-fix-2: front-arc catches, serving-another window, Ask about safe grab, commotion and restock trips around the counter (D1–D3, D13–D14)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1100,12 +1123,14 @@ Rules:
   - [x] Coin toss handler + scene + tests
   - [x] Economy e2e
   - [x] Merged to `thieves-forum` and pushed
+  - [ ] TF13-fix-1: coins attract NPCs only, claims, side-on pick-up, abandon, NPC drops, player Pick up with walk + button (D7–D11)
 - **TF14**
   - [x] Pickpocket + NPC glance/shout + tests
   - [x] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
   - [x] Tip-off e2e
   - [x] TF14-fix-1: registry unit tests (stale Vitest transform cache) and the NPC-glance e2e (NPC not yet arrived / still turning) fixed
   - [x] TF14-fix-2: tip-off e2e accepts the Lucky pickpocket toast ("+N" or "Lucky! +N"), deterministic
+  - [ ] TF14-fix-3: victim facing = catch, bystander notice, walk with the victim, no glance while picking up a coin (D4–D6, D8)
   - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1113,6 +1138,8 @@ Rules:
   - [x] TF15-fix-1: How to play as scripted Phaser scenes + controls panel (C3)
   - [x] TF15-fix-2: rules scenes at the counter front, stall and merchant to scale (C3)
   - [x] User approved C3 (How to play copy)
+  - [ ] TF15-fix-3: How to play cards 3–5 redrafted for the C4 redesign (D17)
+  - [ ] User re-approved C3 (redesign copy)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
   - [x] Round transition + 3 rounds + podium + Play again
@@ -1124,6 +1151,8 @@ Rules:
   - [x] `docs/economy-report.md`
   - [x] Merged to `thieves-forum` and pushed
   - [ ] User approved C4 (report + §7 values)
+  - [ ] TF17-fix-1: bots use the C4 redesign (walk with victim, new mechanics), report rerun at 210 s, §7 proposals, >70% methods flagged (D15–D16)
+  - [ ] User re-approved C4 (rerun report)
 - **TF18**
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (TF16 outfit wiring merged)
   - [x] Merged to `thieves-forum` and pushed
@@ -1495,6 +1524,19 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF18] decision: eight-player and tied fixtures are opt-in (`&players=8`, `&tie=1`), because TF6's specs and unit tests rely on the default 3- and 5-player samples. Debug-only `window.__pcgPodium()` (`?debug=1`) lists what the podium stage drew, for e2e.
 - [TF18] decision: HUD polish is the timer ring and time pulsing in the last 30 s (no color change) and a pop on HANDS UP!; the title coin floats, because SPEC §6.16 allows nothing identifying on the HUD.
 - [TF14-fix-2] decision: the tip-off e2e accepts A's pickpocket toast as `+N` or `Lucky! +N` and reads N from either, instead of seeding or forcing the `loot` roll, because a top-quarter pickpocket roll is Lucky by design (SPEC §6.4, TF12-fix-2 swapped in TF13's `lowRoll`), so the game is right and the old `^\+\d+$` match failed whenever the roll came up Lucky. The tipper's cut (`tipPayout`) is never Lucky and keeps its exact `+N` match.
+
+- [TF0-fix-1] contract+: `src/shared/messages.ts` phone → host `{ t: 'pickUp' }` and `MainAction` `'pickUp'` (guards updated); `src/controller/state.ts` `MAIN_LABEL.pickUp = 'PICK UP'` added only to keep the exhaustive record compiling (TF13-fix-1 wires it). SPEC §12.11 updated.
+- [TF0-fix-1] contract+: `src/host/sim/types.ts` `PoseId` `coinLook`/`coinPickUp`, `Activity` `pickingUp {coin, stage: walk | look | bend, until, spot?}`, `NpcState` `pickingUp`, `Coin.source?`/`spot?`/`rolled?`, `SimCommand` `pickUp`; `events.ts` tv `coinDropped {coin, by, at}`, phone `pickedUp {coin, amount}`; `sim/merchants/types.ts` `AwayReason` `commotion`/`restock`, away `lookAt?`, `fetch.safeFor?`, `MerchantDesk.restockAt?`, `MerchantsApi.shelfOpenFor?`. No new step slot. SPEC §12.3 and §12.11 updated.
+- [TF0-fix-1] contract+: `src/content/types.ts` `Balance.coins` (claimRange 5, claimMult 1, besideGap 0.6, lookMs 1000, pickUpMs 1500, abandonRange 2, pickUpReach 1.5, dropPerMin 0.03, dropValue 1), `merchants.frontArcDeg` 60, `askAboutMs` 3000, `commotion {chance 0.7, radius 6, ms 3000–5000}`, `restock {intervalMs 45–75 s, maxMs 4000}`, `npcGlance.frontArcDeg` 60, `bystanderChance` 0.15, `bystanderRange` 2; `match.roundMs` 270 000 → 210 000. Ten new SPEC §7 rows; `content.test.ts` §7 list updated. Commotion and restock values are tuning for the C4 rerun.
+- [TF0-fix-1] decision: `toss.merchantRange` and `npcs.coinChaseChance` keep their names (frozen) but are marked unused; TF13-fix-1 stops reading them, because removing keys is a contract change nobody needs.
+- [TF0-fix-1] decision: the 210 s round broke tests that asserted 270 s literally: `host/match/__tests__/match.test.ts` (TF10's), `shared/__tests__/messages.test.ts` sample timers and the `sim.test.ts` churn run (TF2's, which ran past the round end); they now expect 210 000 or read `roundMs`, because the user's D15 changes the value they check.
+- [TF0-fix-1] decision: front arc = ±60° of the watcher's facing (merchant and citizen alike), because "facing them" needs a number and 120° reads as "looking at you" on the TV; tuning.
+- [TF0-fix-1] decision: Ask about returns with the item to show as before (the bring-forward rules unchanged); the ~3 s is the shelf trip, and a counter grab the asker *starts* inside it is safe to completion, because D13a names one safe pickup in the window, not one that must finish in it.
+- [TF0-fix-1] decision: while the merchant serves another customer the instant catch is off but his glance still applies to the thief, because D2 opens the counter and shelf, and D1 keeps the glance for characters he isn't facing (risk pays, §11 #45).
+- [TF0-fix-1] decision (user addition to D9): Pick up walks the player at normal walk speed to the coin's side spot; stick input during that walk cancels the pick-up (the coin stays); from the look-down on the stick is ignored until the bend ends, because NPCs never stop mid-bend and a cancel there would be a player tell. Commotion is a chance per event (0.7) and restock a 45–75 s random interval, ≤ 4 s (user addition to D13).
+- [TF0-fix-1] decision: Pick up comes first in the main-button priority (Pick up > SELL > PICKPOCKET) and shows within `coins.pickUpReach` (1.5 tiles), because standing near a coin is the narrowest context.
+- [TF0-fix-1] decision: the hold machine (TF14-fix-3's) asks the merchant for shelf access per actor through the optional `MerchantsApi.shelfOpenFor` (TF8-fix-2 implements it), so the two wave-1 fixes stay disjoint: TF14-fix-3 falls back to `isAway` until TF8-fix-2 merges.
+- [TF0-fix-1] decision: two disguise edges from D10/D11 (an abandoned claim marks a nearby player; only NPCs drop coins) are listed as SPEC §10.6 for the user, built as decided meanwhile.
 
 ## 9. Final handoff (and early setup)
 

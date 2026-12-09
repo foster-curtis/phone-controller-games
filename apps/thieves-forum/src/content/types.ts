@@ -3,6 +3,8 @@
 // (the sim converts to ticks at load), distances in tiles (SPEC §12.2: 48 px wide, ground factor 0.6),
 // speeds in tiles/s, rates and shares as fractions, money in denarii. Presentation never lives here.
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only. Tuning values in src/content/ are not frozen.
+// TF0-fix-1 (additive, C4 redesign, SPEC §11 #39–#43): `Balance.coins`, merchant front arc, Ask about,
+// commotion and restock trips, citizen front arc and bystander notice.
 import type { theme } from '../shared/theme';
 
 // ---- geometry -----------------------------------------------------------------------------------
@@ -153,7 +155,10 @@ export interface Balance {
     personality: Personality;
     /** Seconds over which NPCs stream in after the opening (build value). */
     streamInMs: number;
-    /** Chance an NPC chases a tossed coin it sees (SPEC §6.10 technique 5). */
+    /**
+     * Chance an NPC chases a tossed coin it sees (SPEC §6.10 technique 5). Unused since §11 #40: the
+     * claim roll is distractibility × `coins.claimMult`.
+     */
     coinChaseChance: number;
   };
   /** SPEC §6.18 walk-on joins. */
@@ -223,8 +228,27 @@ export interface Balance {
     range: number;
     /** Flight + bounce + glint, ms (SPEC §6.9 "under 1 s"). */
     flightMs: number;
-    /** Merchants within this distance of the coin react, tiles. */
+    /** Merchants within this distance of the coin react, tiles. Unused since §11 #40 (no merchant reacts). */
     merchantRange: number;
+  };
+  /**
+   * TF0-fix-1 (SPEC §6.9, §6.10, §11 #40–#41): coins on the ground, tossed or dropped. NPCs within
+   * `claimRange` of a lying coin each roll once against distractibility × `claimMult`; the nearest that
+   * passes claims it, walks to a spot `besideGap` beside it (side on), looks down `lookMs`, picks it
+   * up `pickUpMs`. A player other than the thrower within `abandonRange` before the pick-up ends the
+   * claim. A player's Pick up works within `pickUpReach`. NPCs drop `dropValue` coins at `dropPerMin`
+   * each, per minute.
+   */
+  coins: {
+    claimRange: number;
+    claimMult: number;
+    besideGap: number;
+    lookMs: number;
+    pickUpMs: number;
+    abandonRange: number;
+    pickUpReach: number;
+    dropPerMin: number;
+    dropValue: number;
   };
   /** SPEC §6.3 open stalls. */
   stalls: { openExtra: number; openMin: number; openMax: number };
@@ -267,6 +291,20 @@ export interface Balance {
      * either counter end, or `downExit` further from the counter than the zone's front edge.
      */
     browse: { margin: number; depth: number; sideExit: number; downExit: number };
+    /**
+     * TF0-fix-1 (SPEC §6.6, §11 #39): half-angle of his front arc, degrees. A grab at his stall by a
+     * character inside it is caught at once, with no glance, unless he is serving another customer.
+     */
+    frontArcDeg: number;
+    /** TF0-fix-1 (§6.7, §11 #43): Ask about: turned to the back shelf and back, ms (the safe window). */
+    askAboutMs: number;
+    /**
+     * TF0-fix-1 (§6.6, §11 #43): each THIEF! shout or catch within `radius` tiles of his counter sends
+     * him out round the counter, with probability `chance`, to look for a random time in `ms`.
+     */
+    commotion: { chance: number; radius: number; ms: Range };
+    /** TF0-fix-1 (§6.6, §11 #43): a restock trip every `intervalMs` (random), at most `maxMs` long. */
+    restock: { intervalMs: Range; maxMs: number };
   };
   /** SPEC §6.8 NPC victims. */
   npcGlance: {
@@ -275,6 +313,14 @@ export interface Balance {
     robbedMs: number;
     windupMs: number;
     lookMs: number;
+    /**
+     * TF0-fix-1 (SPEC §6.8, §11 #42): half-angle of a citizen's front arc, degrees. A victim facing the
+     * thief mid-hold catches them; so may a bystander.
+     */
+    frontArcDeg: number;
+    /** TF0-fix-1: a bystander within `bystanderRange` tiles facing the thief notices, per hold. */
+    bystanderChance: number;
+    bystanderRange: number;
   };
   /** SPEC §6.5 stock (per-shop slot counts live in shops.ts). */
   stock: {

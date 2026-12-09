@@ -205,4 +205,5 @@ export const MAIN_LABEL: Record<NonNullable<MainAction>, string> = {
   browse: '', // never shown (TF12-fix-1)
   sell: 'SELL',
   pickpocket: 'PICKPOCKET',
+  pickUp: 'PICK UP', // TF0-fix-1 contract label; TF13-fix wires the context and priority (SPEC §6.17)
 };

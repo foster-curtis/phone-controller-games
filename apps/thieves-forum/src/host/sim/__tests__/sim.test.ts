@@ -60,14 +60,14 @@ describe('round start (SPEC §6.2)', () => {
 
 describe('churn (SPEC §6.10)', () => {
   for (const players of [2, 5, 8]) {
-    it(`keeps the live count within ±8% every second for ${players} players over 270 s`, () => {
+    it(`keeps the live count within ±8% every second for ${players} players over a whole round (roundMs)`, () => {
       const sim = createSim(roundStart(players * 7, players));
       const drive = stickDriver(players, players);
       const band = bandFor(plannedNpcs(players, b), b);
       const settle = OPENING + Math.round((b.npcs.streamInMs / 1000) * SIM_HZ) + SIM_HZ;
       let arrivals = 0;
       let exits = 0;
-      for (let t = 0; t < OPENING + 270 * SIM_HZ; t++) {
+      for (let t = 0; t < OPENING + (b.match.roundMs / 1000) * SIM_HZ; t++) {
         sim.step(drive(t));
         for (const e of sim.events()) {
           if (e.ch === 'tv' && e.e === 'enter') arrivals++;

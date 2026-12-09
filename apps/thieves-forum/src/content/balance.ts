@@ -8,7 +8,7 @@ import type { Balance } from './types';
 export const balance = {
   match: {
     rounds: 3, // §7 Rounds per match
-    roundMs: 270_000, // §7 Round length
+    roundMs: 210_000, // §7 Round length (270 → 210 s at C4, §11 #44)
     roundMsRange: [180_000, 300_000], // §7 Round length range
     openingMs: 4000, // §7 Players-only opening (§6.2)
     startPurse: 20, // §7 Starting purse, per round (§6.4)
@@ -39,7 +39,7 @@ export const balance = {
       hurriedChance: 0.15, // build value (§6.10 gaits)
     },
     streamInMs: 4000, // build value: "over a few seconds" (§6.2)
-    coinChaseChance: 0.2, // build value (§6.10 technique 5)
+    coinChaseChance: 0.2, // build value (§6.10 technique 5); unused since §11 #40 (coins.claimMult)
   },
   join: {
     handOffMs: 1500, // §7 Join hand-off delay (§6.18)
@@ -99,7 +99,18 @@ export const balance = {
     cooldownMs: 8000, // §7 Coin toss cooldown
     range: 3, // build value: "a short distance ahead"
     flightMs: 900, // build value: "under 1 s"
-    merchantRange: 7, // build value: "nearest merchant within range"
+    merchantRange: 7, // build value; unused since §11 #40 (no merchant reacts to coins)
+  },
+  coins: {
+    claimRange: 5, // §7 Coin claim range (§6.9, §11 #40)
+    claimMult: 1, // build value: claim chance = NPC distractibility × this, rolled once per coin
+    besideGap: 0.6, // build value: the side spot's distance from the coin, tiles (§6.10)
+    lookMs: 1000, // §7 Coin look-down (§6.10, §11 #41)
+    pickUpMs: 1500, // §7 Coin pick-up
+    abandonRange: 2, // §7 Coin claim abandon: another player within 2 tiles (§6.9, §11 #40)
+    pickUpReach: 1.5, // build value: Pick up shows within this distance of a coin, tiles (§6.17)
+    dropPerMin: 0.03, // §7 NPC coin drop, per NPC per minute (§6.10, §11 #40)
+    dropValue: 1, // §7 a dropped coin is 1 d
   },
   stalls: {
     openExtra: 4, // §7 Open stalls = players + 4 (§6.3; user at C1)
@@ -124,6 +135,10 @@ export const balance = {
     },
     callOut: { radius: 5, pullPerS: 1 }, // build value: × NPC distractibility (0.05–0.35) per s (§6.6)
     browse: { margin: 0.1, depth: 1.2, sideExit: 0.7, downExit: 1.0 }, // build value (§6.6, §6.17)
+    frontArcDeg: 60, // §7 Merchant front arc ±60°: instant catch, no glance (§6.6, §11 #39)
+    askAboutMs: 3000, // §7 Ask about shelf trip (§6.7, §11 #43)
+    commotion: { chance: 0.7, radius: 6, ms: [3000, 5000] }, // §7 Commotion step-out (§6.6, §11 #43; tuning for the C4 rerun)
+    restock: { intervalMs: [45_000, 75_000], maxMs: 4000 }, // §7 Restock trip (§6.6, §11 #43; tuning for the C4 rerun)
   },
   npcGlance: {
     chance: 0.25, // §7 NPC pickpocket glance chance (§6.8)
@@ -131,6 +146,9 @@ export const balance = {
     robbedMs: 30_000, // build value: "for a while"
     windupMs: 700, // build value: head-turn wind-up, as the merchant's (500 → 700 at TF14, C2)
     lookMs: 800, // build value
+    frontArcDeg: 60, // §7 Citizen front arc ±60°: a victim facing the thief catches (§6.8, §11 #42)
+    bystanderChance: 0.15, // §7 Bystander notice, per pickpocket hold (§6.8, §11 #42)
+    bystanderRange: 2, // §7 within 2 tiles, facing the thief
   },
   stock: {
     raresPerStall: 1, // §7 Rare stock ~1 per stall per round, no restock (§6.5)

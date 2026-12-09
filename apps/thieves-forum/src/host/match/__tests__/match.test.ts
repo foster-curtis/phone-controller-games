@@ -120,13 +120,13 @@ describe('transition table', () => {
     expect(phase(s.m)).toBe('handsUp');
   });
 
-  it('the round timer is 270 s', () => {
-    expect(balance.match.roundMs).toBe(270_000);
+  it('the round timer is 210 s (SPEC §7, §11 #44)', () => {
+    expect(balance.match.roundMs).toBe(210_000);
     const s = started();
     s.advance(balance.match.openingMs);
-    expect(s.m.tvView()).toMatchObject({ phase: 'play', timeLeftMs: 270_000 });
+    expect(s.m.tvView()).toMatchObject({ phase: 'play', timeLeftMs: 210_000 });
     s.advance(70_000);
-    expect(s.m.tvView()).toMatchObject({ timeLeftMs: 200_000 });
+    expect(s.m.tvView()).toMatchObject({ timeLeftMs: 140_000 });
   });
 
   it('hands up waits for the hauls before the reveal', () => {
@@ -406,7 +406,7 @@ describe('round start', () => {
       endsInMs: 4000,
     });
     s.advance(balance.match.openingMs);
-    expect(s.m.screenFor('p1')).toMatchObject({ s: 'play', name: 'Name p1', endsInMs: 270_000 });
+    expect(s.m.screenFor('p1')).toMatchObject({ s: 'play', name: 'Name p1', endsInMs: 210_000 });
     expect(Object.keys(s.m.tvView()).sort()).toEqual([
       'code',
       'phase',

@@ -145,7 +145,7 @@ const SEVEN: [string, () => unknown, unknown][] = [
   [
     'Round length',
     () => [balance.match.roundMs, ...balance.match.roundMsRange],
-    [270_000, 180_000, 300_000],
+    [210_000, 180_000, 300_000],
   ],
   ['Players-only opening', () => balance.match.openingMs, 4000],
   ['Starting purse', () => balance.match.startPurse, 20],
@@ -208,6 +208,32 @@ const SEVEN: [string, () => unknown, unknown][] = [
   ['NPC pickpocket glance chance', () => balance.npcGlance.chance, 0.25],
   ['Rare stock', () => balance.stock.raresPerStall, 1],
   ['Stock per item', () => ({ ...balance.stock.perItem }), { common: 6, uncommon: 3, rare: 1 }],
+  ['Merchant front arc', () => balance.merchants.frontArcDeg, 60],
+  ['Ask about shelf trip', () => balance.merchants.askAboutMs, 3000],
+  [
+    'Commotion step-out',
+    () => [
+      balance.merchants.commotion.chance,
+      balance.merchants.commotion.radius,
+      ...balance.merchants.commotion.ms,
+    ],
+    [0.7, 6, 3000, 5000],
+  ],
+  [
+    'Restock trip',
+    () => [...balance.merchants.restock.intervalMs, balance.merchants.restock.maxMs],
+    [45_000, 75_000, 4000],
+  ],
+  ['Citizen front arc', () => balance.npcGlance.frontArcDeg, 60],
+  [
+    'Bystander notice',
+    () => [balance.npcGlance.bystanderChance, balance.npcGlance.bystanderRange],
+    [0.15, 2],
+  ],
+  ['Coin claim range', () => balance.coins.claimRange, 5],
+  ['Coin look-down / pick-up', () => [balance.coins.lookMs, balance.coins.pickUpMs], [1000, 1500]],
+  ['Coin claim abandon', () => balance.coins.abandonRange, 2],
+  ['NPC coin drop', () => [balance.coins.dropPerMin, balance.coins.dropValue], [0.03, 1]],
 ];
 
 describe('balance', () => {
