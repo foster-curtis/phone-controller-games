@@ -10,6 +10,7 @@ import type { Content, ItemDef, ItemId, ShopId, StallId } from '../../../content
 import type { StallView, StallViewItem, ViewItemState } from '../../../shared/viewer/types';
 import type { StepContext } from '../systems';
 import type { Character, EntityId, Stall, StallSlot, World } from '../types';
+import { shelfOpenFor } from '../merchants/sight';
 import { THEFT_HOOKS } from './hooks';
 import type { StallsApi } from './types';
 
@@ -139,6 +140,15 @@ export function merchantAway(world: World, stall: Stall): boolean {
   return m?.spot === 'away';
 }
 
+/**
+ * The back shelf is reachable for `viewer` (SPEC §6.7, TF8-fix-2): the merchant is out from behind his
+ * counter, or serving a customer other than `viewer` (and not at the shelf himself).
+ */
+export function shelfOpen(world: World, stall: Stall, viewer: EntityId): boolean {
+  const m = stall.merchant === null ? null : world.merchants.find((mm) => mm.id === stall.merchant);
+  return m != null && shelfOpenFor(world, m, viewer);
+}
+
 /** A tile's grab time now: the §6.5 rule plus the back-shelf reach penalty (SPEC §6.7). */
 export const tileGrabMs = (def: ItemDef, sl: StallSlot): number => grabMs(def, sl.row === 'shelf');
 
@@ -153,7 +163,7 @@ export function slotState(
   content: Content,
 ): ViewItemState {
   if (sl.heldBy !== null && sl.heldBy !== viewer) return 'takenByOther';
-  if (sl.row === 'shelf' && !merchantAway(world, stall)) return 'outOfReach';
+  if (sl.row === 'shelf' && !shelfOpen(world, stall, viewer)) return 'outOfReach';
   if (packWeight + def.weight > content.balance.match.packCapacity) return 'tooHeavy';
   return 'free';
 }

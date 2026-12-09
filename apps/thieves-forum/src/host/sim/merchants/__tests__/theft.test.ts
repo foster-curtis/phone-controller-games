@@ -2,7 +2,8 @@
 // time; one holder per item; complete → item to the pack with only `stallChanged` on the TV; a look
 // landing mid-grab is a merchant catch (item stays, alert, no money lost), a release during the wind-up
 // is safe; merchants catch only at their own stall; the back shelf only while he is out, cancelled (not
-// caught) when he steps back.
+// caught) when he steps back. Since TF8-fix-2 a grab he faces is caught at once (c4.test.ts), so these
+// glance and grab rules run with his back turned (at the back shelf, `backTurned`).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTENT, grabMs, item } from '../../../../content';
 import { guards } from '../../guards';
@@ -10,7 +11,19 @@ import { holds } from '../../holds';
 import { stalls, THEFT_HOOKS } from '../../stalls';
 import type { SimEvent } from '../../types';
 import { merchants } from '../index';
-import { BAKERY, noGlances, phone, rig, SPICES, tv, withLedger, type Rig } from './fixtures';
+import {
+  backTurned,
+  BAKERY,
+  noGlances,
+  noRestock,
+  phone,
+  rig,
+  SPICES,
+  tv,
+  until,
+  withLedger,
+  type Rig,
+} from './fixtures';
 
 const b = CONTENT.balance;
 const ticks = (ms: number) => Math.round(ms / (1000 / 60));
@@ -37,6 +50,7 @@ describe('grab (SPEC §6.7)', () => {
     noGlances(r);
     const ledger = withLedger();
     r.browse(1, BAKERY);
+    backTurned(r);
     const sl = counterSlot(r);
     const def = item(sl.item!);
     const ev = press(r, 1, BAKERY, sl.slot);
@@ -64,6 +78,7 @@ describe('grab (SPEC §6.7)', () => {
     const r = rig(1);
     noGlances(r);
     r.browse(1, BAKERY);
+    backTurned(r);
     const sl = counterSlot(r);
     press(r, 1, BAKERY, sl.slot);
     r.run(10);
@@ -80,6 +95,7 @@ describe('grab (SPEC §6.7)', () => {
     noGlances(r);
     r.browse(1, BAKERY, 0.2);
     r.browse(2, BAKERY, 0.8);
+    backTurned(r);
     const sl = counterSlot(r);
     const ev = press(r, 1, BAKERY, sl.slot);
     // p2's open view is refreshed with the tile taken.
@@ -102,7 +118,7 @@ describe('merchant catches (SPEC §6.6)', () => {
     const ledger = withLedger();
     const alert = vi.spyOn(guards, 'raiseAlert');
     r.browse(1, BAKERY);
-    const m = r.merchant(BAKERY);
+    const m = backTurned(r);
     // The slowest counter item, so the look lands well inside its grab time.
     const sl = r
       .stall(BAKERY)
@@ -128,7 +144,7 @@ describe('merchant catches (SPEC §6.6)', () => {
     noGlances(r);
     const alert = vi.spyOn(guards, 'raiseAlert');
     r.browse(1, BAKERY);
-    const m = r.merchant(BAKERY);
+    const m = backTurned(r);
     const sl = counterSlot(r);
     press(r, 1, BAKERY, sl.slot);
     m.nextGlanceAt = r.sim.world.tick;
@@ -148,6 +164,7 @@ describe('merchant catches (SPEC §6.6)', () => {
     const r = rig(1);
     noGlances(r);
     r.browse(1, SPICES);
+    backTurned(r, SPICES);
     const sl = counterSlot(r, SPICES);
     press(r, 1, SPICES, sl.slot);
     r.merchant(BAKERY).nextGlanceAt = r.sim.world.tick;
@@ -172,16 +189,20 @@ describe('back shelf (SPEC §6.7)', () => {
     const alert = vi.spyOn(guards, 'raiseAlert');
     r.browse(1, BAKERY);
     const m = r.merchant(BAKERY);
+    noRestock(r);
     const ctx = r.sim.context();
     merchants.callAway(ctx, m.id, { x: m.x + 1, y: m.y + 3 }, 'npc');
+    // Out only once he has walked round the counter end (TF8-fix-2).
+    expect(merchants.isAway(m)).toBe(false);
+    until(r, () => merchants.isAway(m), 600);
     expect(merchants.isAway(m)).toBe(true);
     const sl = shelfSlot(r);
-    // Press as he walks the last few steps back behind his counter.
+    // Press as he walks the last few steps back in round the counter end (facing the shelf).
     const t = m.desk!.task;
     for (let i = 0; i < 2000; i++) {
       if (
         t.k === 'away' &&
-        t.back.length === 1 &&
+        t.back.length === 2 &&
         Math.hypot(t.back[0]!.x - m.x, t.back[0]!.y - m.y) < 0.6
       )
         break;

@@ -3,6 +3,8 @@
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only.
 // TF0-fix-1 (additive, C4 redesign, SPEC §11 #39, #43): `commotion` and `restock` away reasons with a
 // `lookAt`, the Ask about safe grab on `fetch`, the desk's next restock trip, and `MerchantsApi.shelfOpenFor?`.
+// TF8-fix-2 (additive, SPEC §6.6, §11 #43): the Ask about trip's end tick (`fetch.until`) and the asker's
+// safe hold (`MerchantDesk.safeHold`).
 import type { ItemId, Vec2 } from '../../../content/types';
 import type { StepContext } from '../systems';
 import type { EntityId, Merchant, Tick, World } from '../types';
@@ -58,6 +60,12 @@ export type MerchantTask =
        * turned (from the turn until he is back at the counter); cleared once a grab by them starts.
        */
       safeFor?: EntityId | null;
+      /**
+       * TF8-fix-2 (Ask about, SPEC §6.6): the tick his ~3 s shelf trip (`merchants.askAboutMs`) ends,
+       * back at the counter; he stays at the shelf until it's time to walk back. Unset for an NPC's
+       * bring forward.
+       */
+      until?: Tick;
     }
   /** Showing a fetched item to `customer` at the counter until `until`. */
   | { k: 'show'; slot: number; customer: EntityId; until: Tick }
@@ -107,4 +115,9 @@ export interface MerchantDesk {
   leftOut: number | null;
   /** TF0-fix-1: his next restock trip is due at this tick (SPEC §6.6, `merchants.restock`). */
   restockAt?: Tick;
+  /**
+   * TF8-fix-2 (SPEC §6.6 Ask about): the hold id of the asker's one safe counter grab, started while
+   * his back was turned; neither his sight nor a glance catches it. Null once it has ended.
+   */
+  safeHold?: number | null;
 }

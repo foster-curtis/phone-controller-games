@@ -18,6 +18,13 @@ export const MERCHANT_TUNING = {
   npcCallChance: 0.2,
   /** A player may BROWSE a stall within this distance of its customer line, tiles. */
   browseReach: 1.2,
+  /**
+   * TF8-fix-2: the counter end he walks out round, this far in from the stall wall (inside the
+   * counter's end, which is where the customer line starts, 0.6), tiles.
+   */
+  endInset: 0.5,
+  /** TF8-fix-2: a restock trip waits this far behind his back-shelf line (out of view), tiles. */
+  behindShelf: 0.8,
   /** Close enough to a walk target to count as there, tiles. */
   arrive: 0.05,
 } as const;

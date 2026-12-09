@@ -6,6 +6,10 @@
 // counter, out from behind the counter, and with nobody to serve the idle cycle: refill, wait, call out,
 // check the back shelf), and the glance (only at someone at his counter he isn't facing: wind-up beat,
 // then the look; a look landing on a live grab at his own stall is a merchant catch → shout + alert).
+// TF8-fix-2 (C4, SPEC §11 #39, #43): a grab he sees (in his front arc, or by the customer he attends)
+// is caught at once with no glance, unless he is serving another customer (then counter and back shelf
+// are open to the others); Ask about is a ~3 s shelf trip with the asker's one safe counter grab; a
+// commotion near his stall and timed restock trips take him out round the counter end (never through it).
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the bodies are the owner's.
 import type { Rng } from '@pcg/game-kit';
 import { MERCHANT_LINES } from '../../../content/merchantLines';
@@ -29,6 +33,7 @@ import {
   STEP_MS,
   type Character,
   type EntityId,
+  type Hold,
   type Merchant,
   type PlayerId,
   type SimCommand,
@@ -36,8 +41,20 @@ import {
   type StallId,
   type World,
 } from '../types';
-import { browseZoneStall } from './browse';
+import { browseZoneStall, toCustomerLine } from './browse';
+import { newCommotions } from './commotion';
 import { glanceIntervalTicks, pickGlanceTarget, strongestSuspicion } from './glance';
+import {
+  attending,
+  behindCounter,
+  behindStall,
+  endOnLine,
+  inFrontArc,
+  outFront,
+  servingOther,
+  shelfOpenFor,
+  sideToward,
+} from './sight';
 import { MERCHANT_TUNING as T } from './tuning';
 import type { AwayReason, MerchantDesk, MerchantsApi, MerchantTask } from './types';
 
@@ -51,6 +68,19 @@ export {
 } from './glance';
 export { browseZoneStall, inBrowseZone, keepsBrowsing, toCustomerLine } from './browse';
 export { callingOut, callOutPull } from './callOut';
+export { commotionsNow, newCommotions, type Commotion } from './commotion';
+export {
+  attending,
+  behindCounter,
+  behindStall,
+  counterEndX,
+  crossesCounter,
+  endOnLine,
+  inFrontArc,
+  outFront,
+  servingOther,
+  shelfOpenFor,
+} from './sight';
 export { MERCHANT_TUNING } from './tuning';
 
 const DT = STEP_MS / 1000;
@@ -306,35 +336,93 @@ function fetchable(s: Stall, slot: number): boolean {
   return !!sl && sl.row === 'shelf' && sl.item !== null && sl.heldBy === null;
 }
 
-// ---- out from behind the counter (SPEC §6.7, §6.9) ---------------------------------------------
+// ---- out from behind the counter (SPEC §6.6, §6.7, §6.9) ---------------------------------------
 
-function sendAway(ctx: StepContext, m: Merchant, to: Vec2, reason: AwayReason): void {
+/** Ticks to walk `d` tiles at his walking speed (rounded up, plus the arrival step). */
+const walkTicks = (ctx: StepContext, d: number) =>
+  Math.ceil(d / (ctx.content.balance.merchants.walkSpeed * DT)) + 1;
+
+/** A restock trip's wait behind the stall, so his whole time out stays within `restock.maxMs`. */
+function restockWaitTicks(ctx: StepContext, d: StallSlotDef): number {
+  const out = d.merchantCounterY - behindStall(d, -1).y;
+  const max = ctx.ticks(ctx.content.balance.merchants.restock.maxMs);
+  return Math.max(0, max - 2 * walkTicks(ctx, out) - 2);
+}
+
+/**
+ * Sends him out from behind his counter (TF8-fix-2: always round the counter end on the side toward
+ * where he's going, never through the counter, SPEC §6.6). `to` is where he goes out front (an NPC, a
+ * coin); a commotion stands him just out front looking at `lookAt`; a restock trip takes him round
+ * behind the stall. He waits `wait` ticks there, then walks back the same way. He counts as out (`away`,
+ * back shelf open) only once he has left the space behind his counter.
+ */
+function sendAway(
+  ctx: StepContext,
+  m: Merchant,
+  reason: AwayReason,
+  opts: { to?: Vec2; lookAt?: Vec2; wait: number },
+): void {
   const s = stallOf(ctx.world, m.stall);
   if (!s) return;
   const d = defOf(ctx, s);
   dropCarried(ctx, m);
   closeDialog(ctx, m);
   m.glance = null;
-  const t = desk(m).task;
-  const back = [d.exit, counterSpot(d, (d.customer.x0 + d.customer.x1) / 2)];
-  const path = t.k === 'away' ? [{ ...to }] : [d.exit, { ...to }];
-  setTask(m, { k: 'away', reason, path, back, until: 0, waiting: false });
-  m.spot = 'away';
+  const home = counterSpot(d, m.x);
+  const goal = opts.to ?? opts.lookAt ?? { x: m.x, y: m.y };
+  const side = sideToward(d, reason === 'restock' ? m.x : goal.x);
+  let path: Vec2[];
+  let back: Vec2[];
+  if (reason === 'restock') {
+    path = [endOnLine(d, side), behindStall(d, side)];
+    back = [endOnLine(d, side), home];
+  } else if (m.y > d.counterY && opts.to) {
+    // Already out front (called again): straight there, then back round the end.
+    path = [{ ...opts.to }];
+    back = [
+      outFront(d, side),
+      endOnLine(d, side),
+      counterSpot(d, d.footprint.x + d.footprint.w / 2),
+    ];
+  } else {
+    path = [endOnLine(d, side), outFront(d, side), ...(opts.to ? [{ ...opts.to }] : [])];
+    back = [outFront(d, side), endOnLine(d, side), home];
+  }
+  setTask(m, {
+    k: 'away',
+    reason,
+    path,
+    back,
+    until: opts.wait, // a duration until he gets there, then the tick he leaves
+    waiting: false,
+    ...(opts.lookAt ? { lookAt: { ...opts.lookAt } } : {}),
+  });
+  m.spot = behindCounter(d, m.x, m.y) ? 'counter' : 'away';
   if (reason === 'coin') ctx.emit({ ch: 'tv', e: 'merchantQuestion', merchant: m.id });
 }
 
 function stepAway(ctx: StepContext, m: Merchant, t: Extract<MerchantTask, { k: 'away' }>): void {
   const w = ctx.world;
-  m.spot = 'away';
+  const d = defOf(ctx, stallOf(w, m.stall)!);
+  const where = () => void (m.spot = behindCounter(d, m.x, m.y) ? 'counter' : 'away');
   if (t.path.length > 0) {
     if (walk(ctx, m, t.path[0]!)) t.path.shift();
+    where();
     if (t.path.length > 0) return;
   }
   if (!t.waiting) {
     t.waiting = true;
-    t.until = w.tick + ctx.ticks(T.awayWaitMs);
+    t.until += w.tick;
   }
-  if (w.tick < t.until) return stand(m, m.facing);
+  if (w.tick < t.until) {
+    // Looking toward the commotion (or the NPC who called); behind the stall he faces away from it.
+    const look = t.lookAt;
+    if (t.reason === 'restock') stand(m, FACE_SHELF);
+    else if (look && Math.hypot(look.x - m.x, look.y - m.y) > 1e-6)
+      stand(m, Math.atan2(look.y - m.y, look.x - m.x));
+    else stand(m, m.facing);
+    return where();
+  }
   if (m.coin !== null) {
     const coin = m.coin;
     m.coin = null;
@@ -343,12 +431,38 @@ function stepAway(ctx: StepContext, m: Merchant, t: Extract<MerchantTask, { k: '
     ctx.emit({ ch: 'tv', e: 'coinPicked', coin, by: m.id });
   }
   if (t.back.length > 0 && walk(ctx, m, t.back[0]!)) t.back.shift();
+  where();
   if (t.back.length === 0) {
     // Back behind his counter: the shelf is out of reach again (holds cancel any reach, SPEC §6.7).
     m.spot = 'counter';
     stand(m, FACE_COUNTER);
+    if (t.reason === 'restock') scheduleRestock(ctx, m);
     setTask(m, { k: 'idle' });
   }
+}
+
+/** His next restock trip (SPEC §6.6, §7 "Restock trip"): a random interval from now. */
+function scheduleRestock(ctx: StepContext, m: Merchant): void {
+  const rng = ctx.rng(`restock:${m.stall}`);
+  desk(m).restockAt =
+    ctx.world.tick + ctx.ticks(between(rng, ctx.content.balance.merchants.restock.intervalMs));
+}
+
+/**
+ * A shout or a catch near his stall (SPEC §6.6 commotion): a chance per event within the radius
+ * (`merchants.commotion`) that he steps out round the counter end to look toward it for a few seconds.
+ * Not while he's already out or shouting himself.
+ */
+function stepOutFor(ctx: StepContext, m: Merchant, at: Vec2): void {
+  const s = stallOf(ctx.world, m.stall);
+  if (!s || m.shouting !== null || desk(m).task.k === 'away') return;
+  const c = ctx.content.balance.merchants.commotion;
+  if (toCustomerLine(defOf(ctx, s), at.x, at.y) > c.radius) return;
+  const rng = ctx.rng(`commotion:${m.stall}`);
+  if (rng.next() >= c.chance) return;
+  const wait = ctx.ticks(between(rng, c.ms));
+  if (IDLE_TASKS.has(desk(m).task.k)) abandonIdle(ctx, m);
+  sendAway(ctx, m, 'commotion', { lookAt: at, wait });
 }
 
 // ---- the idle cycle (SPEC §6.6, TF8-fix-1) -----------------------------------------------------
@@ -519,6 +633,21 @@ function stepTask(ctx: StepContext, m: Merchant, arrived: readonly EntityId[]): 
 
   // A customer to serve interrupts any idle activity (TF8-fix-1).
   if (next !== undefined && IDLE_TASKS.has(dk.task.k)) abandonIdle(ctx, m);
+
+  // A restock trip when it's due and he isn't serving anyone (SPEC §6.6, TF8-fix-2); a refill or a
+  // left-out item comes first.
+  if (dk.restockAt === undefined) scheduleRestock(ctx, m);
+  if (
+    w.tick >= dk.restockAt! &&
+    next === undefined &&
+    dk.leftOut === null &&
+    refillTarget(ctx, s) === null &&
+    (dk.task.k === 'idle' || (IDLE_TASKS.has(dk.task.k) && dk.task.k !== 'refill'))
+  ) {
+    abandonIdle(ctx, m);
+    sendAway(ctx, m, 'restock', { wait: restockWaitTicks(ctx, d) });
+    return;
+  }
   const t = dk.task;
 
   // Another customer arrives while he shows a shelf item: he may leave it on the counter (§6.6).
@@ -569,7 +698,11 @@ function stepTask(ctx: StepContext, m: Merchant, arrived: readonly EntityId[]): 
           // An NPC may call him out from behind the counter (SPEC §6.7 "called away by an NPC").
           if (rngOf(ctx, m).next() < T.npcCallChance) {
             served(m, c.id);
-            sendAway(ctx, m, { x: c.x, y: (d.counterY + c.y) / 2 }, 'npc');
+            sendAway(ctx, m, 'npc', {
+              to: { x: c.x, y: (d.counterY + c.y) / 2 },
+              lookAt: { x: c.x, y: c.y },
+              wait: ctx.ticks(T.awayWaitMs),
+            });
           }
         }
         return;
@@ -603,6 +736,11 @@ function stepTask(ctx: StepContext, m: Merchant, arrived: readonly EntityId[]): 
           return;
         }
         if (!walk(ctx, m, shelfSpot(d, m.x))) return;
+        stand(m, FACE_SHELF);
+        // Ask about (TF8-fix-2): he stays at the shelf until it's time to walk back, so the trip
+        // takes about `askAboutMs` from the turn to being back at the counter (SPEC §6.6).
+        const walkBack = walkTicks(ctx, d.merchantCounterY - d.merchantShelfY);
+        if (t.until !== undefined && w.tick < t.until - walkBack) return;
         m.carrying = sl!.item;
         t.phase = 'bring';
         return;
@@ -656,18 +794,27 @@ function facedCustomer(m: Merchant): EntityId | null {
   return t.k === 'show' || t.k === 'nod' ? t.customer : null;
 }
 
-/** Whom a glance would be aimed at now (TF8-fix-1), or null: see `pickGlanceTarget`. */
-function glanceTargetOf(w: World, m: Merchant): EntityId | null {
+/**
+ * Whom a glance would be aimed at now (TF8-fix-1), or null: see `pickGlanceTarget`. Since TF8-fix-2
+ * someone in his front arc counts as faced (he already watches them), unless he is serving another
+ * customer, when the glance is the only watch on them (SPEC §6.6).
+ */
+function glanceTargetOf(ctx: StepContext, m: Merchant): EntityId | null {
+  const w = ctx.world;
+  const arc = ctx.content.balance.merchants.frontArcDeg;
   const faced = facedCustomer(m);
+  const safe = desk(m).safeHold ?? null;
   const at = [];
   for (const id of desk(m).queue) {
     const c = charOf(w, id);
     if (!c) continue;
+    const seen = !servingOther(m, id) && inFrontArc(m, c.x, c.y, arc);
+    const h = c.activity.k === 'holding' ? c.activity.hold : null;
     at.push({
       id,
       player: c.control.k === 'player',
-      grabbing: grabbingAt(w, c, m.stall),
-      faced: id === faced,
+      grabbing: grabbingAt(w, c, m.stall) && (h === null || h !== safe),
+      faced: id === faced || seen,
       d: Math.hypot(c.x - m.x, c.y - m.y),
     });
   }
@@ -689,20 +836,32 @@ export function glanceToward(world: World, merchant: EntityId): Vec2 | null {
   return (m && m.glance && towardOf(world, m)) ?? null;
 }
 
-/** A look landing on live grabs at his own stall: each is a merchant catch. */
-function catchGrabs(ctx: StepContext, m: Merchant): void {
+/**
+ * Live grabs at his own stall that `seen` says he catches (each one a merchant catch: shout, alert,
+ * item stays). The Ask about asker's safe grab is never caught (SPEC §6.6, TF8-fix-2).
+ */
+function catchGrabs(
+  ctx: StepContext,
+  m: Merchant,
+  seen: (h: Hold, thief: Character) => boolean = () => true,
+): void {
   const w = ctx.world;
+  let caught = false;
   for (const h of [...w.holds]) {
     if (h.result !== null || h.kind !== 'grab' || h.target.k !== 'item') continue;
     if (h.target.stall !== m.stall) continue; // only at his own stall
+    if (h.id === (desk(m).safeHold ?? null)) continue;
+    const c = charOf(w, h.actor);
+    if (!c || !seen(h, c)) continue;
     const thief = h.actor;
     holds.caught(ctx, thief); // the item never left its slot: it stays on the counter, no money lost
     m.shouting = { at: thief, until: w.tick + ctx.ticks(T.shoutMs) };
     ctx.emit({ ch: 'tv', e: 'shout', by: m.id, at: thief });
     const lane = ctx.content.layout.stalls[m.stall]!.lane;
     guards.raiseAlert(ctx, thief, lane, 'merchantCall');
+    caught = true;
   }
-  if (m.shouting !== null) {
+  if (caught) {
     dropCarried(ctx, m);
     closeDialog(ctx, m);
     if (desk(m).task.k !== 'away') {
@@ -712,11 +871,48 @@ function catchGrabs(ctx: StepContext, m: Merchant): void {
   }
 }
 
+/**
+ * The Ask about asker's one safe counter grab (SPEC §6.6, §11 #43): the first counter grab at his stall
+ * they start between his turn to the shelf and his return to the counter. Safe to completion.
+ */
+function markSafeGrab(ctx: StepContext, m: Merchant): void {
+  const w = ctx.world;
+  const dk = desk(m);
+  const live = (id: number) => w.holds.some((h) => h.id === id && h.result === null);
+  if (dk.safeHold != null && !live(dk.safeHold)) dk.safeHold = null;
+  const t = dk.task;
+  if (t.k !== 'fetch' || t.phase === 'stow' || t.safeFor == null || t.until === undefined) return;
+  const from = t.until - ctx.ticks(ctx.content.balance.merchants.askAboutMs);
+  for (const h of w.holds) {
+    if (h.actor !== t.safeFor || h.kind !== 'grab' || h.target.k !== 'item') continue;
+    if (h.target.stall !== m.stall || h.target.fromShelf || h.startTick < from) continue;
+    if (h.result !== null) continue;
+    dk.safeHold = h.id;
+    t.safeFor = null; // one safe grab
+    return;
+  }
+}
+
+/**
+ * Caught by sight (SPEC §6.6, §11 #39; TF8-fix-2): a live grab at his stall by someone in his front arc,
+ * or by the customer he is attending, is caught at once, no glance, unless he is serving another
+ * customer (then only the glance can catch them).
+ */
+function catchBySight(ctx: StepContext, m: Merchant): void {
+  const arc = ctx.content.balance.merchants.frontArcDeg;
+  const who = attending(m);
+  catchGrabs(
+    ctx,
+    m,
+    (_h, c) => !servingOther(m, c.id) && (c.id === who || inFrontArc(m, c.x, c.y, arc)),
+  );
+}
+
 function stepGlance(ctx: StepContext, m: Merchant): void {
   const w = ctx.world;
   const b = ctx.content.balance.merchants;
-  // Out from behind the counter or shouting, any glance is dropped (the back shelf is open then).
-  if (m.spot === 'away' || m.shouting !== null) {
+  // Out from behind the counter (or on his way out) or shouting, any glance is dropped.
+  if (m.spot === 'away' || desk(m).task.k === 'away' || m.shouting !== null) {
     m.glance = null;
     return;
   }
@@ -725,7 +921,7 @@ function stepGlance(ctx: StepContext, m: Merchant): void {
     strongestSuspicion(m, desk(m).queue, w.tick, b.suspicion.glanceMult, decay).factor;
   if (m.glance === null) {
     if (w.tick < m.nextGlanceAt) return;
-    const target = glanceTargetOf(w, m);
+    const target = glanceTargetOf(ctx, m);
     if (target === null) {
       // Nobody at his counter he isn't facing: no glance; the timer runs on (TF8-fix-1).
       m.nextGlanceAt = w.tick + glanceIntervalTicks(rngOf(ctx, m), b, factor(), ctx.ticks);
@@ -809,10 +1005,19 @@ function dialogPick(
     if (p) ctx.emit({ ch: 'phone', player: p, e: 'merchantReply', stall: m.stall, line });
     nodTo(ctx, m, c.id);
   } else if (cmd.pick === 'ask') {
-    // He turns around to fetch it: his back to the counter (SPEC §6.6, §6.9).
+    // He turns around to fetch it, his back to the counter, for about `askAboutMs`; meanwhile the
+    // asker gets one safe counter grab (SPEC §6.6, §11 #43; TF8-fix-2).
     const s = stallOf(ctx.world, m.stall);
     if (s && fetchable(s, cmd.slot)) {
-      setTask(m, { k: 'fetch', phase: 'get', slot: cmd.slot, customer: c.id });
+      const until = ctx.world.tick + ctx.ticks(ctx.content.balance.merchants.askAboutMs);
+      setTask(m, {
+        k: 'fetch',
+        phase: 'get',
+        slot: cmd.slot,
+        customer: c.id,
+        safeFor: c.id,
+        until,
+      });
     }
   }
   // `leave` (no longer on the phone since TF8-fix-1; walking away ends the dialog) just closes it.
@@ -921,6 +1126,20 @@ function refreshViews(ctx: StepContext, dirty: ReadonlySet<StallId>): void {
 
 // ---- the step (SPEC §12.3 step 4) --------------------------------------------------------------
 
+/** What decides his back shelf per actor (`shelfOpenFor`): where he is and whom he serves. */
+function shelfKey(m: Merchant): string {
+  const t = desk(m).task;
+  const who = 'customer' in t ? t.customer : null;
+  return `${m.spot}|${t.k}|${who ?? -1}|${m.shouting === null ? 0 : 1}`;
+}
+
+/** Shouting and pointing: he stands turned toward the thief (SPEC §6.6). */
+function faceShout(w: World, m: Merchant): void {
+  const c = charOf(w, m.shouting?.at ?? null);
+  if (!c || Math.hypot(c.x - m.x, c.y - m.y) < 1e-6) return stand(m, m.facing);
+  stand(m, Math.atan2(c.y - m.y, c.x - m.x));
+}
+
 export function step(ctx: StepContext): void {
   const w = ctx.world;
   initStalls(ctx);
@@ -933,15 +1152,22 @@ export function step(ctx: StepContext): void {
   autoBrowse(ctx);
   completeGrabs(ctx);
   const dirty = new Set<StallId>();
+  // Shouts and catches since last step: nearby merchants may step out to look (SPEC §6.6, TF8-fix-2).
+  for (const c of newCommotions(w)) {
+    for (const m of w.merchants) if (m.id !== c.by) stepOutFor(ctx, m, c.at);
+  }
   for (const m of w.merchants) {
-    const wasAway = m.spot === 'away';
+    const before = shelfKey(m);
     const arrived = updateQueue(w, m);
     if (m.shouting !== null && w.tick >= m.shouting.until) m.shouting = null;
-    if (m.shouting !== null) stand(m, FACE_COUNTER);
+    if (m.shouting !== null) faceShout(w, m);
     else stepTask(ctx, m, arrived);
+    markSafeGrab(ctx, m);
+    catchBySight(ctx, m);
     stepGlance(ctx, m);
     pose(m);
-    if (wasAway !== (m.spot === 'away')) dirty.add(m.stall);
+    // Who may reach his back shelf may have changed: re-send the stall views (SPEC §6.7).
+    if (before !== shelfKey(m)) dirty.add(m.stall);
   }
   refreshViews(ctx, dirty);
 }
@@ -953,9 +1179,19 @@ export const merchants: MerchantsApi = {
     const m = merchantOf(ctx.world, merchant);
     if (!m || m.shouting !== null) return;
     if (IDLE_TASKS.has(desk(m).task.k)) abandonIdle(ctx, m);
-    sendAway(ctx, m, to, reason ?? (m.coin !== null ? 'coin' : 'call'));
+    const why = reason ?? (m.coin !== null ? 'coin' : 'call');
+    const s = stallOf(ctx.world, m.stall);
+    if (why === 'restock' && s) {
+      sendAway(ctx, m, why, { wait: restockWaitTicks(ctx, defOf(ctx, s)) });
+      return;
+    }
+    const wait = ctx.ticks(
+      why === 'commotion' ? ctx.content.balance.merchants.commotion.ms[0] : T.awayWaitMs,
+    );
+    sendAway(ctx, m, why, why === 'commotion' ? { lookAt: to, wait } : { to, wait });
   },
   isAway: (m) => m.spot === 'away',
+  shelfOpenFor,
   suspect(ctx, merchant, of) {
     const m = merchantOf(ctx.world, merchant);
     if (m) suspectOf(ctx, m, of);

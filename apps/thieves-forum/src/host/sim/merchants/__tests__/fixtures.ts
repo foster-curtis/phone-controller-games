@@ -139,6 +139,38 @@ export function noGlances(r: Rig): void {
   for (const m of r.sim.world.merchants) m.nextGlanceAt = 1e9;
 }
 
+/**
+ * TF8-fix-2: keeps the stall's merchant at his back shelf with his back to the counter (a long shelf
+ * check; everyone at his counter counts as already served, no restock trips), so a grab there is not in
+ * his front arc and only a glance can catch it (SPEC §6.6). Steps until he stands at the shelf.
+ */
+export function backTurned(r: Rig, stall = BAKERY): Merchant {
+  const m = r.merchant(stall);
+  const shelf = r.stall(stall).slots.find((s) => s.row === 'shelf')!.slot;
+  r.pins.push(() => {
+    const dk = m.desk!;
+    dk.restockAt = 1e9;
+    dk.served = [...dk.queue];
+    if (dk.task.k !== 'shelfCheck' && m.shouting === null)
+      dk.task = {
+        k: 'shelfCheck',
+        from: shelf,
+        to: shelf,
+        until: 1e9,
+        arrived: false,
+        moved: true,
+      };
+  });
+  until(r, () => m.desk!.task.k === 'shelfCheck' && m.desk!.task.arrived, 600);
+  r.step();
+  return m;
+}
+
+/** TF8-fix-2: no restock trips at this stall until a test asks for one. */
+export function noRestock(r: Rig, stall = BAKERY): void {
+  r.merchant(stall).desk!.restockAt = 1e9;
+}
+
 export function withLedger(): ReturnType<typeof fakeLedger> {
   const l = fakeLedger();
   THEFT_HOOKS.ledger = l;

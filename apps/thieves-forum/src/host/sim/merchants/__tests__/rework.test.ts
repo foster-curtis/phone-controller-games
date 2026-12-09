@@ -19,7 +19,17 @@ import {
   pickGlanceTarget,
 } from '../index';
 import type { MerchantTask } from '../types';
-import { BAKERY, npcAt, phone, rig, tv, until, untilDialog, type Rig } from './fixtures';
+import {
+  backTurned,
+  BAKERY,
+  npcAt,
+  phone,
+  rig,
+  tv,
+  until,
+  untilDialog,
+  type Rig,
+} from './fixtures';
 
 const b = CONTENT.balance.merchants;
 const ticks = (ms: number) => Math.round(ms / (1000 / 60));
@@ -71,6 +81,7 @@ describe('glance trigger and target (SPEC §6.6, §11 #37)', () => {
     const r = rig(2);
     servedAt(r, 1, 0.2);
     npcAt(r, 2, BAKERY, 0.6); // nearer the merchant's middle spot than the player
+    backTurned(r); // nobody in his front arc (TF8-fix-2), so every glance is a choice
     const g = windups(r, ticks(90_000));
     expect(g.length).toBeGreaterThan(5);
     for (const x of g) expect(x.at).toBe(r.player(1).id);
@@ -79,6 +90,7 @@ describe('glance trigger and target (SPEC §6.6, §11 #37)', () => {
   it('with only NPCs at his counter, he glances at them', () => {
     const r = rig(1);
     const npc = npcAt(r, 1, BAKERY);
+    backTurned(r);
     const g = windups(r, ticks(60_000));
     expect(g.length).toBeGreaterThan(3);
     for (const x of g) expect(x.at).toBe(npc.id);
@@ -87,7 +99,7 @@ describe('glance trigger and target (SPEC §6.6, §11 #37)', () => {
   it('aims at a position, never an id: `toward` is the target’s spot', () => {
     const r = rig(1);
     servedAt(r, 1);
-    const m = r.merchant(BAKERY);
+    const m = backTurned(r);
     let e: Extract<TvEvent, { e: 'glanceWindup' }> | undefined;
     for (let i = 0; i < ticks(30_000) && !e; i++) {
       e = tv(r.step()).find((x) => x.e === 'glanceWindup' && x.by === m.id) as typeof e;

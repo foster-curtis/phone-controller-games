@@ -7,7 +7,17 @@ import { CONTENT } from '../../../../content';
 import { THEFT_HOOKS } from '../../stalls';
 import { glanceIntervalTicks, merchants, strongestSuspicion, suspicionFactor } from '../index';
 import { MERCHANT_TUNING } from '../tuning';
-import { BAKERY, noGlances, npcAt, phone, rig, tv, until, untilDialog } from './fixtures';
+import {
+  backTurned,
+  BAKERY,
+  noGlances,
+  npcAt,
+  phone,
+  rig,
+  tv,
+  until,
+  untilDialog,
+} from './fixtures';
 
 const b = CONTENT.balance.merchants;
 const ticks = (ms: number) => Math.round(ms / (1000 / 60));
@@ -164,7 +174,9 @@ describe('out from behind the counter (SPEC §6.7, §6.9)', () => {
     const ctx = r.sim.context();
     merchants.callAway(ctx, m.id, { x: 12, y: 14 });
     expect(r.sim.world.events).toContainEqual({ ch: 'tv', e: 'merchantQuestion', merchant: m.id });
-    expect(m.spot).toBe('away');
+    expect(m.desk!.task.k).toBe('away');
+    // Out round the counter end (TF8-fix-2), then back.
+    until(r, () => m.spot === 'away', 600);
     const ev = until(r, () => m.spot !== 'away', 1500);
     expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'coinPicked', coin: 7, by: m.id });
     expect(r.sim.world.coins).toEqual([]);
@@ -220,7 +232,7 @@ describe('glance timing and suspicion (SPEC §6.6, §7)', () => {
   it('every look follows its wind-up by exactly the balance beat (700 ms)', () => {
     const r = rig(1);
     npcAt(r, 1, BAKERY); // a customer at his counter, so he glances
-    const m = r.merchant(BAKERY);
+    const m = backTurned(r); // facing away, so the customer is not already in his front arc
     expect(b.windupMs).toBe(700);
     const starts: number[] = [];
     const looks: number[] = [];
