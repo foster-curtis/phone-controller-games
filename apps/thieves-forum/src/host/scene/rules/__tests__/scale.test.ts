@@ -39,10 +39,9 @@ describe('rules scenes at the live scale', () => {
     },
   );
 
-  it('walking-out merchants use the same scale as their stall merchant', () => {
+  it('no merchant walks out of the distract scene: coins attract shoppers, not merchants (D7)', () => {
     const d = RULES_SCRIPTS.find((s) => s.id === 'distract')!;
-    const scale = d.actors.find((a) => a.id === 'merchant')!.scale;
-    expect(d.actors.find((a) => a.id === 'merchantOut')!.scale).toBe(scale);
+    expect(d.actors.filter((a) => a.rig === 'merchant')).toHaveLength(1);
   });
 
   it.each(withStalls.map((s) => [s.id, s] as const))(

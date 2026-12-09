@@ -148,12 +148,11 @@ describe('scene scripts', () => {
     expect(catchCard.phone!.state(catchCard.stillMs).press).toBe('catch');
   });
 
-  it('the grab card releases before the merchant looks, then grabs for real', () => {
+  it('the grab card waits while he faces you, then grabs once he turns to serve someone', () => {
     const s = RULES_SCRIPTS[2]!;
     const holdAt = (t: number) => s.phone!.state(t);
-    // Held through the wind-up's start, let go inside it, held again later until the bar is full.
-    expect(holdAt(3000).press).toBe('grab');
-    expect(holdAt(3600).press).toBeNull();
-    expect(holdAt(7500).hold).toBeCloseTo(1, 1);
+    expect(holdAt(2000).press).toBeNull();
+    expect(holdAt(4000).press).toBe('grab');
+    expect(holdAt(5500).hold).toBeCloseTo(1, 1);
   });
 });

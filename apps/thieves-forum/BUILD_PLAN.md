@@ -1139,7 +1139,7 @@ Rules:
   - [x] TF15-fix-1: How to play as scripted Phaser scenes + controls panel (C3)
   - [x] TF15-fix-2: rules scenes at the counter front, stall and merchant to scale (C3)
   - [x] User approved C3 (How to play copy)
-  - [ ] TF15-fix-3: How to play cards 3–5 redrafted for the C4 redesign (D17)
+  - [x] TF15-fix-3: How to play cards 3–5 redrafted for the C4 redesign (D17)
   - [ ] User re-approved C3 (redesign copy)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
@@ -1490,6 +1490,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF15-fix-1] decision: the phone panel is drawn in the same Phaser canvas (`phone.ts`), mirroring the controller's real layout (joystick left; round main button with its hold bar above and the Toss / Tip / Catch! row below; the stall view's GRAB tiles; the merchant dialog's Ask about…), from `shared/theme.ts` tokens, so it stays in sync with the scene by construction. Card 3 shows the stall view, not the round button, because that is where GRAB lives (SPEC §6.17); PICKPOCKET (card 4) is the round main button.
 - [TF15-fix-1] decision: `RulesCopy` swaps `art` (SVG names) for `controls` (the phone controls the card is about, empty = no panel); a unit test pins each scene's highlighted controls to it. Cards 1 and 2 (no action to perform) show scene only; card 6 highlights the joystick (breaking line of sight is moving).
 - [TF15-fix-1] decision: copy is unchanged (DRAFT, bodies ≤ 160), because the scenes act out the existing wording; the scene labels ("LET GO!", "BUY CHEAP", …) are scene captions, not card copy, and ride along with the C3 review.
+- [TF15-fix-3] decision: cards 3-5 redrafted for the C4 redesign (D17, SPEC §11 #45) and their scenes rewritten: Swipe shows the merchant facing the thief (wait), then turning to serve a customer (grab succeeds, no wind-up or LET GO); Pickpocket walks with the victim while holding, then the victim turns and "!" shows FACES YOU = CAUGHT; Distract shows a shopper walking to the coin, looking down, bending and picking it up (no merchant leaves), then Ask about and one safe grab. Card 5 now highlights `grab` as well (`controls: toss ask grab`); a player's Pick up is in the copy only, not acted out. Copy stays DRAFT; the review screenshots go to `e2e/__screens__/tf15/`.
 - [TF15-fix-1] decision: debug seam `window.__pcgRules` (`id`, `stillMs`, `seek(ms)`; on in dev or with `?debug=1`), `?rulesT=<ms>` (freezes every scene at a loop time) and `data-rules-*` attributes on the slot and `data-t` on the canvas, so e2e can screenshot each card mid-action; `seek` replays the script in 20 ms steps, so the still equals what the loop shows at that moment.
 - [TF15-fix-1] extraction candidate: `src/host/scene/rules/timeline.ts` is copied unchanged from Sunny Side Slam (`apps/sunny-side/src/host/howToPlay/timeline.ts`; header names the source). Sunny Side's `stage.ts` / `overlay.ts` / `phoneArt.ts` patterns were rewritten here for the TF1 renderer, not copied. A shared `@pcg/game-kit` scripted-scene runner is worth proposing once a third game needs one (PLATFORM decisions #1, #4).
 - [TF15-fix-1] contract+: new `src/host/scene/rules/types.ts` (`RulesScript` and friends, a new file, not frozen yet); `src/content/rules.ts` `RulesCopy.controls` / `RulesControl` replace `art`; SPEC §12.11 row added.

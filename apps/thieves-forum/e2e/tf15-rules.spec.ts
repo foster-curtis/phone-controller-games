@@ -5,10 +5,10 @@ import { mkdirSync } from 'node:fs';
 import { closeContexts, expect, joinPhone, openHost, skipRules, test } from './helpers';
 import { canvasVsSlot, collectErrors, openHdHost, sceneSlot, seekStill } from './helpers-tf15';
 
-/** Where the review screenshots go (outside the repo). */
-const SHOTS = '/tmp/claude-0/s/194181648214/scratchpad/rules';
+/** Where the review screenshots go (gitignored). */
+const SHOTS = new URL('./__screens__/tf15', import.meta.url).pathname;
 /** Cards that perform an action show the phone-controls panel; the first two are scene only. */
-const CONTROLS = ['', '', 'grab', 'stick main', 'toss ask', 'stick', 'catch tip'];
+const CONTROLS = ['', '', 'grab', 'stick main', 'toss ask grab', 'stick', 'catch tip'];
 
 test.afterEach(closeContexts);
 

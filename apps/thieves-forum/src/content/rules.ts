@@ -36,20 +36,20 @@ export const RULES_COPY: readonly RulesCopy[] = [
   {
     id: 'swipe',
     title: 'Swipe from the counter',
-    body: 'Browse a stall, then hold GRAB on an item. Let go when the merchant starts to turn!',
+    body: "Hold GRAB on an item while the merchant is serving someone else, turned away or out. If he's facing you, you're caught.",
     controls: ['grab'],
   },
   {
     id: 'pickpocket',
     title: 'Pickpocket',
-    body: 'Get behind someone and hold. Shoppers may look back.',
+    body: "Get behind someone and hold PICKPOCKET. You can walk with them. If they, or a shopper nearby, turn to face you, you're caught.",
     controls: ['stick', 'main'],
   },
   {
     id: 'distract',
     title: 'Distract',
-    body: 'Toss a coin and the merchant walks over to get it. Ask about a back-shelf item and he turns around.',
-    controls: ['toss', 'ask'],
+    body: 'Toss a coin: a shopper stops to pick it up. Ask about a back-shelf item: he fetches it and you get one safe grab. Pick up coins you find.',
+    controls: ['toss', 'ask', 'grab'],
   },
   {
     id: 'guards',

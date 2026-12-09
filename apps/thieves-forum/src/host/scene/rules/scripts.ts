@@ -425,29 +425,23 @@ const swipeStall = stallDef('spices', spiceStage, {
   counter: ['saffron-pouch', 'pepper-pouch', null, 'cinnamon-bundle'],
   shelf: ['sack-of-salt', 'pepper-pouch', null, null],
   counterAt: (t) =>
-    t >= 7600 && t < 9000
+    t >= 5600 && t < 9000
       ? [null, 'pepper-pouch', null, 'cinnamon-bundle']
       : ['saffron-pouch', 'pepper-pouch', null, 'cinnamon-bundle'],
 });
 const swipeThief = spiceStage.at(0.2);
-const swipeGlance = glance(
-  'merchant',
-  'merchant',
-  'front',
-  merchantFoot(swipeStall),
-  swipeThief,
-  'clear',
-  2900,
-);
-const SWIPE_RELEASE_1 = 3300;
-const SWIPE_PRESS_2 = 5500;
-const SWIPE_DONE = 7600;
+const swipeCustomer = spiceStage.at(0.62);
+/** He faces the thief until 2900 (grabbing now = caught), then turns to serve the customer (C4 D1, D2). */
+const SWIPE_TURN = 2900;
+const SWIPE_PRESS = 3400;
+const SWIPE_DONE = 5600;
+const SWIPE_BACK = 6600;
 
 const swipe: RulesScript = {
   ...EMPTY,
   id: 'swipe',
   loopMs: SWIPE_LOOP,
-  stillMs: 3150,
+  stillMs: 4300,
   stalls: [swipeStall],
   actors: [
     {
@@ -459,8 +453,8 @@ const swipe: RulesScript = {
       stall: { id: 'spices', depth: () => 0 },
       steps: [
         step(0, 'front', 'idle'),
-        ...swipeGlance.steps,
-        step(swipeGlance.end, 'front', 'idle'),
+        step(SWIPE_TURN, 'right', 'idle'),
+        step(SWIPE_BACK, 'front', 'idle'),
       ],
     },
     citizen('thief', OUTFITS.thief, {
@@ -475,11 +469,20 @@ const swipe: RulesScript = {
       steps: [
         step(0, 'left', 'walk'),
         // At the counter, facing it.
-        step(1100, 'back', 'browse'),
-        step(SWIPE_RELEASE_1, 'back', 'idle'),
-        step(SWIPE_PRESS_2, 'back', 'browse'),
+        step(1100, 'back', 'idle'),
+        step(SWIPE_PRESS, 'back', 'browse'),
         step(SWIPE_DONE, 'back', 'idle'),
       ],
+    }),
+    citizen('customer', OUTFITS.c, {
+      pos: path([
+        [0, BOX_W + 70, swipeCustomer.y],
+        [1500, swipeCustomer.x, swipeCustomer.y],
+        [7400, swipeCustomer.x, swipeCustomer.y],
+        [8900, BOX_W + 70, swipeCustomer.y],
+      ]),
+      alpha: edgeFade(SWIPE_LOOP),
+      steps: [step(0, 'left', 'walk'), step(1500, 'back', 'idle'), step(7400, 'right', 'walk')],
     }),
   ],
   props: [
@@ -497,20 +500,27 @@ const swipe: RulesScript = {
             ),
     },
   ],
-  fx: [swipeGlance.swoosh],
   labels: [
     label({
-      text: 'LET GO!',
+      text: 'FACING YOU: WAIT',
       at: pt(780, 140),
-      from: 2950,
-      to: 3900,
-      size: 28,
+      from: 1500,
+      to: 2800,
+      size: 26,
       tone: 'danger',
+    }),
+    label({
+      text: 'SERVING SOMEONE: GRAB',
+      at: pt(780, 140),
+      from: 3000,
+      to: 5500,
+      size: 26,
+      tone: 'travertine',
     }),
     label({
       text: 'GOT IT',
       at: pt(780, 140),
-      from: 7650,
+      from: 5650,
       to: 8800,
       size: 28,
       tone: 'gold',
@@ -522,12 +532,8 @@ const swipe: RulesScript = {
       ctl({
         mode: 'stall',
         highlight: 'grab',
-        press:
-          (t >= 1300 && t < SWIPE_RELEASE_1) || (t >= SWIPE_PRESS_2 && t < SWIPE_DONE)
-            ? 'grab'
-            : null,
-        hold:
-          t < 4500 ? hold(1300, SWIPE_RELEASE_1, 0.85)(t) : hold(SWIPE_PRESS_2, SWIPE_DONE, 1)(t),
+        press: t >= SWIPE_PRESS && t < SWIPE_DONE ? 'grab' : null,
+        hold: hold(SWIPE_PRESS, SWIPE_DONE, 1)(t),
       }),
   },
 };
@@ -536,33 +542,29 @@ const swipe: RulesScript = {
 
 const PICK_LOOP = 9600;
 const PICK_Y = 300;
+/** The thief holds PICKPOCKET and walks with the shopper (C4 D6), then the shopper turns: caught (D4). */
+const PICK_WALK_FROM = 1900;
+const PICK_WALK_TO = 4600;
+const PICK_DONE = 5400;
+const PICK_TURN = 6500;
 const pickShopper = path([
   [0, 196, PICK_Y],
   [1500, 302, PICK_Y],
-  [5300, 302, PICK_Y],
-  [6100, 372, PICK_Y],
+  [PICK_WALK_FROM, 302, PICK_Y],
+  [PICK_WALK_TO, 540, PICK_Y],
 ]);
 const pickThief = path([
   [0, -45, PICK_Y],
   [1500, 178, PICK_Y],
-  [5300, 178, PICK_Y],
-  [6100, 248, PICK_Y],
+  [PICK_WALK_FROM, 178, PICK_Y],
+  [PICK_WALK_TO, 416, PICK_Y],
 ]);
-const pickGlance = glance(
-  'shopper',
-  'citizen',
-  'right',
-  pickShopper(3300),
-  pickThief(3300),
-  'clear',
-  3300,
-);
 
 const pickpocket: RulesScript = {
   ...EMPTY,
   id: 'pickpocket',
   loopMs: PICK_LOOP,
-  stillMs: 3450,
+  stillMs: 3300,
   actors: [
     citizen('shopper', OUTFITS.a, {
       pos: pickShopper,
@@ -570,10 +572,10 @@ const pickpocket: RulesScript = {
       steps: [
         step(0, 'right', 'walk'),
         step(1500, 'right', 'idle'),
-        ...pickGlance.steps,
-        step(pickGlance.end, 'right', 'idle'),
-        step(5300, 'right', 'walk'),
-        step(6100, 'right', 'idle'),
+        step(PICK_WALK_FROM, 'right', 'walk'),
+        step(PICK_WALK_TO, 'right', 'idle'),
+        // He turns to face the thief: that is a catch (D4).
+        step(PICK_TURN, 'left', 'idle'),
       ],
     }),
     citizen('thief', OUTFITS.thief, {
@@ -582,35 +584,43 @@ const pickpocket: RulesScript = {
       steps: [
         step(0, 'right', 'walk'),
         step(1500, 'right', 'idle'),
-        step(1900, 'right', 'pickpocket'),
-        step(3700, 'right', 'idle'),
-        step(5300, 'right', 'walk'),
-        step(6100, 'right', 'idle'),
-        step(6500, 'right', 'pickpocket'),
-        step(8500, 'right', 'idle'),
+        step(PICK_WALK_FROM, 'right', 'walk'),
+        step(PICK_WALK_TO, 'right', 'pickpocket'),
+        step(PICK_DONE, 'right', 'idle'),
       ],
     }),
   ],
-  fx: [pickGlance.swoosh],
-  coins: [{ t: 8500, from: { actor: 'shopper' }, to: { actor: 'thief' }, ms: 600 }],
+  fx: [{ t: PICK_TURN, kind: 'alertBang', at: { actor: 'shopper', attach: 'head-top' } }],
+  coins: [{ t: PICK_DONE, from: { actor: 'shopper' }, to: { actor: 'thief' }, ms: 600 }],
   labels: [
-    label({ text: 'LET GO!', at: pt(240, 110), from: 3300, to: 4300, size: 28, tone: 'danger' }),
-    label({ text: '+6', at: pt(250, 130), from: 9000 - 450, to: 9400, size: 28, tone: 'gold' }),
+    label({
+      text: 'WALK WITH THEM',
+      at: pt(300, 110),
+      from: PICK_WALK_FROM,
+      to: PICK_WALK_TO,
+      size: 26,
+      tone: 'travertine',
+    }),
+    label({ text: '+6', at: pt(500, 130), from: 5900, to: 6400, size: 28, tone: 'gold' }),
+    label({
+      text: 'FACES YOU = CAUGHT',
+      at: pt(300, 110),
+      from: PICK_TURN,
+      to: 9100,
+      size: 26,
+      tone: 'danger',
+    }),
   ],
   phone: {
     state: (t) => {
-      const near = (t >= 1500 && t < 3800) || (t >= 6100 && t < 8700);
-      const walking = t < 1500 || (t >= 5300 && t < 6100);
+      const walking = t < 1500;
+      const holding = t >= 1500 && t < PICK_DONE;
       return ctl({
         highlight: walking ? 'stick' : 'main',
-        stick: walking ? pt(0.8, 0) : NO_STICK,
-        press: walking
-          ? 'stick'
-          : (t >= 1900 && t < 3700) || (t >= 6500 && t < 8500)
-            ? 'main'
-            : null,
-        main: near ? 'PICKPOCKET' : '',
-        hold: t < 5000 ? hold(1900, 3700, 0.7)(t) : hold(6500, 8500, 1)(t),
+        stick: walking || (t >= PICK_WALK_FROM && t < PICK_WALK_TO) ? pt(0.8, 0) : NO_STICK,
+        press: walking ? 'stick' : t >= PICK_WALK_FROM && t < PICK_DONE ? 'main' : null,
+        main: holding || (t >= PICK_DONE && t < 5900) ? 'PICKPOCKET' : '',
+        hold: hold(PICK_WALK_FROM, PICK_DONE, 1)(t),
       });
     },
   },
@@ -618,24 +628,28 @@ const pickpocket: RulesScript = {
 
 // ---- card 5: Distract --------------------------------------------------------------------------
 
-const DISTRACT_LOOP = 10000;
+const DISTRACT_LOOP = 11000;
 const distractStage = stallStage(2, STALL_X, 56);
 const distractStall = stallDef('pots', distractStage, {
   counter: ['amphora', 'clay-cup', 'oil-lamp', 'painted-vase'],
   shelf: ['painted-vase', 'amphora', 'wine-amphora', null],
+  counterAt: (t) =>
+    t >= 8800 && t < 10400
+      ? [null, 'clay-cup', 'oil-lamp', 'painted-vase']
+      : ['amphora', 'clay-cup', 'oil-lamp', 'painted-vase'],
 });
 const dMerchant = merchantFoot(distractStall);
 const D_YOU = distractStage.at(0.85);
-const COIN_AT = pt(580, D_YOU.y + 4);
-/** Where the merchant steps out of his stall: in front of the counter. */
-const EXIT_AT = distractStage.at(0.5);
-const distractOut = path([
-  [2100, EXIT_AT.x, EXIT_AT.y],
-  [3300, COIN_AT.x - 24, COIN_AT.y],
-  [3900, COIN_AT.x - 24, COIN_AT.y],
-  [5100, EXIT_AT.x, EXIT_AT.y],
-]);
-const AWAY = (t: number) => t >= 2100 && t < 5150;
+const COIN_AT = pt(500, D_YOU.y + 4);
+/** The shopper stands on the coin's far side, looks down, bends and picks it up (C4 D8). */
+const D_SHOPPER_X = COIN_AT.x + 34;
+const D_ARRIVE = 3100;
+const D_LOOK = 1000;
+const D_PICK = 1500;
+const D_SHELF = 6600;
+const D_GRAB = 7300;
+const D_GRABBED = 8800;
+const dPack = pt(D_YOU.x - 6, D_YOU.y - 66);
 
 const distract: RulesScript = {
   ...EMPTY,
@@ -650,36 +664,42 @@ const distract: RulesScript = {
       tints: MERCHANT,
       scale: distractStage.merchantScale,
       pos: still(dMerchant.x, dMerchant.y),
-      alpha: (t) => (AWAY(t) ? 0 : 1),
       stall: {
         id: 'pots',
-        // Asked about a back-shelf item: he walks to the shelf and turns his back.
+        // Asked about a back-shelf item: he walks to the shelf, turns his back, and comes back.
         depth: (t) =>
-          t < 6300 ? 0 : t < 6900 ? phase(t, 6300, 6900) : t < 8100 ? 1 : 1 - phase(t, 8100, 8700),
+          t < D_SHELF
+            ? 0
+            : t < D_SHELF + 600
+              ? phase(t, D_SHELF, D_SHELF + 600)
+              : t < 9000
+                ? 1
+                : 1 - phase(t, 9000, 9600),
       },
       steps: [
         step(0, 'front', 'idle'),
-        step(1500, 'front', 'idle'),
-        step(6300, 'back', 'walk'),
-        step(6900, 'back', 'idle'),
-        step(8100, 'front', 'walk', { hold: 'wine-amphora' }),
-        step(8700, 'front', 'idle', { hold: null }),
+        step(D_SHELF, 'back', 'walk'),
+        step(D_SHELF + 600, 'back', 'idle'),
+        step(9000, 'front', 'walk', { hold: 'wine-amphora' }),
+        step(9600, 'front', 'idle', { hold: null }),
       ],
     },
-    {
-      id: 'merchantOut',
-      rig: 'merchant',
-      tints: MERCHANT,
-      scale: distractStage.merchantScale,
-      pos: distractOut,
-      alpha: (t) => (AWAY(t) ? 1 : 0),
+    citizen('shopper', OUTFITS.b, {
+      pos: path([
+        [0, BOX_W + 70, COIN_AT.y],
+        [1700, BOX_W + 70, COIN_AT.y],
+        [D_ARRIVE, D_SHOPPER_X, COIN_AT.y],
+        [D_ARRIVE + D_LOOK + D_PICK, D_SHOPPER_X, COIN_AT.y],
+        [D_ARRIVE + D_LOOK + D_PICK + 1500, BOX_W + 70, COIN_AT.y],
+      ]),
+      alpha: edgeFade(DISTRACT_LOOP),
       steps: [
-        step(0, 'right', 'idle'),
-        step(2100, 'right', 'walk'),
-        step(3300, 'right', 'idle'),
-        step(3950, 'left', 'walk'),
+        step(0, 'left', 'walk'),
+        step(D_ARRIVE, 'left', 'coinLook'),
+        step(D_ARRIVE + D_LOOK, 'left', 'coinPickUp'),
+        step(D_ARRIVE + D_LOOK + D_PICK, 'right', 'walk'),
       ],
-    },
+    }),
     citizen('you', OUTFITS.you, {
       pos: path(
         [
@@ -688,50 +708,96 @@ const distract: RulesScript = {
         ],
         true,
       ),
-      alpha: edgeFade(DISTRACT_LOOP),
+      alpha: (t) => Math.min(edgeFade(DISTRACT_LOOP)(t), clamp01((10500 - t) / 400)),
       steps: [
         step(0, 'left', 'walk'),
         step(900, 'right', 'idle'),
         step(1000, 'right', 'throw'),
         // At the counter, facing the stall.
         step(1800, 'back', 'idle'),
+        step(D_GRAB, 'back', 'browse'),
+        step(D_GRABBED, 'back', 'idle'),
       ],
     }),
   ],
-  fx: [
-    { t: 1850, kind: 'questionBubble', at: { actor: 'merchant', attach: 'head-top' } },
-    { t: 5300, kind: 'questionBubble', at: { actor: 'merchant', attach: 'head-top' } },
+  props: [
+    {
+      id: 'loot',
+      frame: 'amphora',
+      size: ITEM_PX,
+      pos: (t) =>
+        t < D_GRABBED || t >= 10400
+          ? null
+          : lerpPt(
+              spot(distractStage, 0),
+              dPack,
+              easeOutQuad(phase(t, D_GRABBED, D_GRABBED + 600)),
+            ),
+    },
   ],
-  coins: [{ t: 1380, from: { actor: 'you' }, to: COIN_AT, ms: 700, restMs: 1700 }],
+  coins: [
+    {
+      t: 1380,
+      from: { actor: 'you' },
+      to: COIN_AT,
+      ms: 700,
+      // Lies there until the shopper's hand closes on it.
+      restMs: D_ARRIVE + D_LOOK + Math.round(D_PICK * 0.6) - 2080,
+    },
+  ],
   labels: [
     label({
       text: 'TOSS A COIN',
       at: pt(740, 90),
       from: 800,
-      to: 4600,
+      to: 3000,
       size: 24,
       tone: 'travertine',
     }),
     label({
-      text: 'ASK ABOUT THE BACK SHELF',
+      text: 'A SHOPPER PICKS IT UP',
       at: pt(740, 90),
-      from: 5100,
-      to: 9000,
+      from: 3100,
+      to: 5600,
       size: 24,
       tone: 'travertine',
     }),
+    label({
+      text: 'ASK ABOUT AN ITEM',
+      at: pt(740, 90),
+      from: 5900,
+      to: 7200,
+      size: 24,
+      tone: 'travertine',
+    }),
+    label({
+      text: 'ONE SAFE GRAB',
+      at: pt(740, 90),
+      from: 7300,
+      to: 10200,
+      size: 24,
+      tone: 'gold',
+    }),
   ],
   phone: {
+    items: ['amphora', 'clay-cup', 'oil-lamp'],
     state: (t) => {
-      if (t < 5000)
+      if (t < 5700)
         return ctl({
           highlight: 'toss',
           press: t >= 950 && t < 1900 ? 'toss' : null,
         });
+      if (t < D_GRAB - 200)
+        return ctl({
+          mode: 'dialog',
+          highlight: 'ask',
+          press: t >= 6000 && t < 6500 ? 'ask' : null,
+        });
       return ctl({
-        mode: 'dialog',
-        highlight: 'ask',
-        press: t >= 5600 && t < 6100 ? 'ask' : null,
+        mode: 'stall',
+        highlight: 'grab',
+        press: t >= D_GRAB && t < D_GRABBED ? 'grab' : null,
+        hold: hold(D_GRAB, D_GRABBED, 1)(t),
       });
     },
   },
