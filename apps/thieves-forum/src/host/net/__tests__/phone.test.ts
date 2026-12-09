@@ -1,6 +1,7 @@
 // Phone router integration (SPEC §6.4, §6.9, §6.17, §12.5; BUILD_PLAN TF12-fix-2): the context carries
 // the real Toss coin cooldown in wall ms (÷ timeScale) and isn't re-sent every step while it runs; a
 // lucky sale or pickpocket reads "Lucky! +N"; the dialog's Buy… rows carry each item's weight.
+// TF12-fix-3: a coin Pick up (`pickedUp`) toasts "+N" to the picking phone only (SPEC §6.9, §6.11).
 import { describe, expect, it } from 'vitest';
 import { CONTENT } from '../../../content';
 import { isHostMsg, type HostMsg } from '../../../shared/messages';
@@ -19,20 +20,24 @@ function setup(timeScale = 1) {
   sim.step();
   sim.world.phase = 'play';
   const sent: HostMsg[] = [];
+  const to: string[] = [];
   const char = sim.world.characters[0]!;
   const r = createPhoneRouter({
     content: CONTENT,
     world: () => sim.world,
     ledger: () => null,
     character: () => char,
-    send: (msg) => void sent.push(msg),
+    send: (msg, player) => {
+      sent.push(msg);
+      to.push(player);
+    },
     timeScale: () => timeScale,
     providers: [],
     onReleased: () => {},
   });
   const of = <T extends HostMsg['t']>(t: T) =>
     sent.filter((m): m is Extract<HostMsg, { t: T }> => m.t === t);
-  return { sim, char, r, sent, of };
+  return { sim, char, r, sent, to, of };
 }
 
 describe('phone router (TF12-fix-2)', () => {
@@ -68,6 +73,15 @@ describe('phone router (TF12-fix-2)', () => {
       ['gain', '+9'],
       ['lucky', 'Lucky! +18'],
     ]);
+  });
+
+  it('a coin Pick up toasts "+N" to the picking phone only (TF12-fix-3)', () => {
+    const { r, sent, to, of } = setup();
+    r.event({ ch: 'phone', player: 'p1', e: 'pickedUp', coin: 4, amount: 1 }, 0);
+    expect(of('toast').map((t) => [t.kind, t.text, t.amount])).toEqual([['gain', '+1', 1]]);
+    expect(isHostMsg(of('toast')[0])).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(to).toEqual(['p1']);
   });
 
   it("the dialog's Buy… rows carry the item's weight", () => {

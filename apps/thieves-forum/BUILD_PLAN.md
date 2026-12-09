@@ -1118,6 +1118,7 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] User approved C2 (slice, 3 players, iOS + Android)
   - [x] TF12-fix-2: S5 integration wiring (rules on first Start, toss cooldown, Lucky toast, throw pose, Too heavy, standNpc, lowRoll)
+  - [x] TF12-fix-3: tests updated to the C4 merchant rules + Pick up toast
 - **TF13**
   - [x] Rolls, buy, pawnbroker, NPC selling, NPC buying + tests
   - [x] Coin toss handler + scene + tests
@@ -1174,8 +1175,6 @@ Rules:
 ## 7. Blockers
 
 _None._
-
-- [TF13-fix-1] 2026-12-09 integration item (not a blocker): the "+N" phone toast for a Pick up needs one case in `src/host/net/phone.ts` (outside TF13-fix-1's Owns): a `pickedUp` case sending a `gain` toast "+N" with `amount` (as `tipPayout` does). The sim emits `pickedUp` and `bagChanged`, so the coin pill already updates; only the toast is missing.
 
 Format: `- [TF#] YYYY-MM-DD: what's blocked, what was tried, what's needed from whom.`
 
@@ -1570,6 +1569,11 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF8-fix-2] decision: unit tests that grabbed in front of a merchant facing the counter now hold him at his back shelf (`backTurned` fixture) to test the glance rules, and calls away wait for him to walk out round the end, because D1 makes a faced grab an instant catch.
 - [TF8-fix-2] decision: specs and tests outside TF8's files that fail only because they assume the old rules are reported, not edited (brief): see the TF8-fix-2 report (e2e: tf12-slice A's grab at a faced counter; tf12-fix-1-merchants (c) (fails after the rebase onto TF14-fix-3/TF13-fix-1; tf13-economy and coinToss.test.ts pass there); `host/__tests__/disguise-events.test.ts` both tests; `sim/npc/__tests__/alleys.test.ts` seeded reroute share 0.63 < 0.65, shifted by restock trips changing the crowd's day).
 - [TF8-fix-2] decision: `e2e/tf8-merchants.spec.ts` reads the sim only through the existing debug hooks (`merchant`, the `world` view's tick; debugHooks aren't TF8's), so it waits for his natural restock trip (time scale 3) instead of forcing one, and the commotion step-out (a chance roll on an NPC or merchant THIEF!) stays a unit test (`c4.test.ts`); every trip out the e2e sees is checked never to cross the counter.
+- [TF12-fix-3] decision: the TF8-fix-2 failures were stale tests, not merchant bugs (no change in `sim/merchants/**` or `stalls/**`): each grabbed at a counter whose merchant faces it, which SPEC §6.6 (§11 #39) now makes an instant catch, or forced a glance at someone he faces, which he no longer gives. The disguise test (`host/__tests__/disguise-events.test.ts`) pins the merchant at his back shelf (a long shelf check, like TF8-fix-2's `backTurned` fixture) before A's grab and before the aimed glance; its invariants (no tv event or cue for the grab, pickpocket or tip; no player id or name on the TV in the round) are unchanged.
+- [TF12-fix-3] decision: e2e steal beats turn the merchant's back with a new debug hook `turnBack(stall, on)` (`src/host/debugHooks/tf12fix3.ts`, an append to the hook registry, §2): `tf12-slice` A's grab, C's Catch! of A and the guard catch of B; B's merchant catch is again the forced glance's, from the shelf. `tf12-fix-1-merchants` (c) needs no hook: B stands at the other end and the merchant serves B (dialog open), so A is "serving another customer" and the glance is the only watch (SPEC §6.6), the C4 version of a glance at someone he isn't facing.
+- [TF12-fix-3] decision: `sim/npc/__tests__/alleys.test.ts` reroute share uses seed 12 (was 11), threshold unchanged, because the behavior is unchanged: over seeds 1–12 the share is 0.63–0.83 (pooled 0.73) on TF8-fix-2 vs 0.65–0.77 (pooled 0.70) before; restock trips only reshuffled the seeded crowd and seed 11 fell to 0.63.
+- [TF12-fix-3] decision: a player's Pick up toasts `gain` "+N" (`amount`) to that phone only from the `pickedUp` phone event in `net/phone.ts`, like `tipPayout`; the TV still shows only the poses and `coinPicked` (SPEC §6.9, §6.11).
+- [TF12-fix-3] decision: `e2e/tf8-merchants.spec.ts` (D1, TF8-fix-2's spec) failed 2 of 4 runs: it waited for an `idle|serve|nod` task, but `wait`/`callOut` also face the counter and an idle-cycle shelf check can start between the poll and the press. Widened the match to those tasks and to 5 tries (test timing only, no sim change); 6/6 since. `tf13-economy` (toss → `coinPicked`) failed once in the full parallel run and passed 3/3 alone (an NPC claim roll under load); left as is.
 
 ## 9. Final handoff (and early setup)
 

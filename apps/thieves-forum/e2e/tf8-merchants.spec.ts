@@ -55,10 +55,12 @@ test('(D1) a grab at his counter, in his front arc, is caught at once: no glance
   // Press while he faces his counter (not on a shelf check or refill, his back turned). A stall-view
   // refresh mid-press can drop a press under load (tf12-slice), so press again.
   let before = await bag();
-  for (let i = 0; i < 3 && !(await caught()); i++) {
+  // TF12-fix-3: `wait` and `callOut` face the counter too, and an idle-cycle task can start between
+  // the poll and the press, so up to 5 tries (the full-suite run was flaky with 3 and no `wait`).
+  for (let i = 0; i < 5 && !(await caught()); i++) {
     await expect
       .poll(async () => (await merchantNow(tv, s.id)).task, { timeout: 30_000 })
-      .toMatch(/^(idle|serve|nod)$/);
+      .toMatch(/^(idle|serve|nod|wait|callOut)$/);
     before = await bag();
     await press(A, await dearestTile(A));
     await expect

@@ -6,6 +6,8 @@
 // reveal. TF14 extends the pickpocket and tip parts once those systems pay out for real.
 // TF12-fix-1: the merchant rework's events (`merchantCallOut`, glances aimed with `toward`) carry no
 // player id on the TV stream, and the "Just browsing" reply (`merchantReply`) reaches only that phone.
+// TF12-fix-3: a merchant facing his counter now catches a grab there at once (SPEC §6.6, §11 #39) and
+// never glances at someone he faces, so both tests turn his back (a pinned shelf check) first.
 import { describe, expect, it } from 'vitest';
 import { cuesFor } from '../audio/cues';
 import { createRuntime } from '../game';
@@ -14,7 +16,7 @@ import { guards as guardsApi } from '../sim/guards';
 import { holds } from '../sim/holds';
 import type { PhoneEvent, TvEvent } from '../sim/events';
 import type { Sim } from '../sim/world';
-import type { Character } from '../sim/types';
+import type { Character, Merchant } from '../sim/types';
 
 const PLAYERS = [
   { id: 'pid-aulus-77', name: 'Aulus' },
@@ -49,8 +51,11 @@ function setup() {
   /** What the TV shows, per tick, with the match phase it was shown in. */
   const shown: { phase: string; json: string }[] = [];
   const held = new Set<string>();
+  /** Run before every tick (tests pin sim state). */
+  const pins: (() => void)[] = [];
   const tick = (n = 1) => {
     for (let i = 0; i < n; i++) {
+      for (const pin of pins) pin();
       t += 16;
       for (const p of PLAYERS)
         fake.msg(p.id, { t: 'input', x: 0, y: 0, bits: held.has(p.id) ? 1 : 0 });
@@ -82,7 +87,42 @@ function setup() {
       g.vy = 0;
     }
   };
-  return { fake, rt, sim, steps, shown, held, tick, char, quiet };
+  /**
+   * Keeps `stall`'s merchant at his back shelf, his back to the counter (a long shelf check, everyone
+   * at the counter already served, no restock trip), so a grab there is outside his front arc (SPEC
+   * §6.6, §11 #39). Ticks until he stands there; returns the unpin.
+   */
+  const backTurned = (stall: number): { m: Merchant; unpin: () => void } => {
+    const m = sim.world.merchants.find((x) => x.stall === stall)!;
+    const shelf = sim.world.stalls
+      .find((x) => x.id === stall)!
+      .slots.find((x) => x.row === 'shelf')!;
+    const pin = () => {
+      const dk = m.desk!;
+      dk.restockAt = 1e9;
+      dk.served = [...dk.queue];
+      if (dk.task.k !== 'shelfCheck' && m.shouting === null)
+        dk.task = {
+          k: 'shelfCheck',
+          from: shelf.slot,
+          to: shelf.slot,
+          until: 1e9,
+          arrived: false,
+          moved: true,
+        };
+    };
+    pins.push(pin);
+    for (let i = 0; i < 600; i++) {
+      const tk = m.desk!.task;
+      if (tk.k === 'shelfCheck' && tk.arrived) break;
+      tick(1);
+    }
+    tick(1);
+    const tk = m.desk!.task;
+    expect(tk.k === 'shelfCheck' && tk.arrived).toBe(true);
+    return { m, unpin: () => void pins.splice(pins.indexOf(pin), 1) };
+  };
+  return { fake, rt, sim, steps, shown, held, tick, char, quiet, backTurned };
 }
 
 /** The steps (index ≥ from) whose phone events include one of these kinds for `player`. */
@@ -98,15 +138,17 @@ function openSellingStall(sim: Sim) {
 
 describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
   it('runs a scripted round with no tell on the TV', () => {
-    const { rt, sim, steps, shown, held, tick, char, quiet, fake } = setup();
+    const { rt, sim, steps, shown, held, tick, char, quiet, fake, backTurned } = setup();
     quiet();
 
-    // ---- A grabs from a stall counter until it completes ----
+    // ---- A grabs from a stall counter until it completes (his back turned, TF12-fix-3) ----
     const { s, at } = openSellingStall(sim);
     const a = char(A.id);
     a.x = at.x;
     a.y = at.y;
     tick(3); // auto-browse (TF12-fix-1): standing at the counter opens the stall view
+    expect(a.activity).toEqual({ k: 'browsing', stall: s.id });
+    const turned = backTurned(s.id);
     expect(a.activity).toEqual({ k: 'browsing', stall: s.id });
     quiet();
     const slot = s.slots.find((x) => x.row === 'counter' && x.item !== null)!;
@@ -115,6 +157,7 @@ describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
     held.add(A.id);
     tick(Math.ceil(4000 / 16));
     held.delete(A.id);
+    turned.unpin();
     const grabbed = stepsWith(steps, from, 'grabbed', A.id);
     expect(grabbed).toHaveLength(1);
     for (const st of grabbed) {
@@ -200,7 +243,7 @@ describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
 
 describe('disguise: the merchant rework (TF12-fix-1)', () => {
   it('call-outs and aimed glances name no player; the reply reaches one phone', () => {
-    const { sim, steps, shown, tick, char, quiet, fake } = setup();
+    const { sim, steps, shown, tick, char, quiet, fake, backTurned } = setup();
     quiet();
     const merchantIds = new Set(sim.world.merchants.map((m) => m.id));
     const playerIds = new Set(PLAYERS.map((p) => char(p.id).id));
@@ -228,12 +271,14 @@ describe('disguise: the merchant rework (TF12-fix-1)', () => {
     // An old phone's Leave is ignored (no Leave since TF12-fix-1).
     fake.msg(A.id, { t: 'dialog', pick: 'leave' });
 
-    // ---- he walks off; a glance at A (not faced now) is aimed at a spot, never an id ----
+    // ---- he walks off to his back shelf; a glance at A (not faced, SPEC §6.6) is aimed at a spot,
+    // never an id ----
     tick(Math.ceil(1500 / 16));
-    const m = sim.world.merchants.find((x) => x.stall === s.id)!;
+    const { m, unpin } = backTurned(s.id);
     m.nextGlanceAt = sim.world.tick;
     const gFrom = steps.length;
     tick(Math.ceil(2500 / 16));
+    unpin();
     // Let the idle merchants call out for a while too.
     for (const x of sim.world.merchants) x.nextGlanceAt = sim.world.tick + 1_000_000;
     tick(Math.ceil(30_000 / 16));

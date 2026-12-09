@@ -5,6 +5,9 @@
 // catches B (20 s in the stocks, B's phone shows IN THE STOCKS); the timer ends (HANDS UP! on every
 // phone) and the TV reveals the cards lowest haul → highest. Host debug hooks (`?debug=1`,
 // debugHooks/slice.ts) place characters and guards and quiet the merchants so each beat is staged.
+// TF12-fix-3 (C4, SPEC §6.6, §11 #39): a grab in front of a merchant facing his counter is caught at
+// once, so each steal beat first turns that merchant's back (`turnBack`, debugHooks/tf12fix3.ts: he
+// stays at his back shelf); B's caught grab is then still the forced glance's.
 import type { Page } from '@playwright/test';
 import { closeContexts, expect, joinPhone, pcg, skipRules, test, type Phone } from './helpers';
 import { openSpikeHost, phoneId } from './helpers-tf7';
@@ -114,6 +117,10 @@ async function pressUntilHolding(tv: Page, p: Phone, player: string) {
   }
 }
 
+/** Turns that stall's merchant's back (he stays at his back shelf) and waits until he stands there. */
+const turnBack = (tv: Page, stall: number) =>
+  expect.poll(() => pcg<boolean>(tv, 'turnBack', stall, true), { timeout: 15_000 }).toBe(true);
+
 const tvLog = (tv: Page) => pcg<TvEv[]>(tv, 'tvLog');
 async function logHas(tv: Page, pred: (e: TvEv) => boolean) {
   try {
@@ -170,6 +177,7 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await browse(A);
   // "Just browsing" makes him suspicious (an earlier glance): quiet him again for the staged beat.
   await pcg(tv, 'calmMerchants', 600_000);
+  await turnBack(tv, s1.id); // facing the counter he would catch A at once (SPEC §6.6)
   const aId = (await charId(a)).id;
   const mark = Math.max(0, ...(await tvLog(tv)).map((e) => e.seq));
   const t1 = await freeTile(A);
@@ -214,6 +222,7 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await browse(B);
   // "Just browsing" makes him suspicious (an earlier glance): quiet him again for the staged beat.
   await pcg(tv, 'calmMerchants', 600_000);
+  await turnBack(tv, s2.id); // so the forced glance, not his front arc, catches B
   const bId = (await charId(b)).id;
   // One guard on duty in B's lane, a few tiles off and looking away from B.
   const gx = s2.x > 20 ? s2.x - 5 : s2.x + 5;
@@ -248,6 +257,7 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await pcg(tv, 'shoo', s2.x, s2.y, 2);
   await pcg(tv, 'place', b, s2.x, s2.y, -Math.PI / 2);
   await expect(sheet(B, 'stall')).toBeVisible();
+  await turnBack(tv, s2.id); // back at his shelf after the shout, so only the guard sees B
   // A guard steps up 2.5 tiles in front of B, facing B, on the step B's grab starts.
   await pcg(tv, 'guardOnHold', b, 0, s2.x, s2.y + 2.5, -Math.PI / 2);
   await pressUntilHolding(tv, B, b);

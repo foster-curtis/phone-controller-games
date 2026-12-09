@@ -221,6 +221,10 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
       case 'tipPayout':
         toast(p, 'gain', `+${e.amount}`, e.amount);
         return;
+      case 'pickedUp':
+        // A coin Pick up lands in the bag: "+N" on that phone only (SPEC §6.9, §6.11; TF12-fix-3).
+        toast(p, 'gain', `+${e.amount}`, e.amount);
+        return;
       case 'tipResult':
         o.send({ t: 'tipResult', result: e.result, fee: e.fee }, p);
         return;

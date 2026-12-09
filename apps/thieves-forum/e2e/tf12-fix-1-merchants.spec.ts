@@ -3,7 +3,9 @@
 // stepping past either end or a short way "down" closes it; (b) "Just browsing" gets the merchant's
 // reply on that phone alone (gone after ~4 s, or on Close), nothing on the TV or other phones;
 // (c) a glance is aimed on the TV at the player at his counter (head, arm, swoosh from `plan.aim`) and
-// a release during the wind-up is safe; (d) an emptied counter spot is refilled from back stock;
+// a release during the wind-up is safe (TF12-fix-3: while he serves B at the other end, since a grab
+// in his front arc is caught at once and he glances only at someone he isn't facing, SPEC §6.6, §11
+// #39); (d) an emptied counter spot is refilled from back stock;
 // (e) the dialog has no Leave. Host debug hooks: debugHooks/slice.ts and debugHooks/merchants.ts.
 import type { Browser, Page } from '@playwright/test';
 import { closeContexts, expect, joinPhone, pcg, skipRules, test, type Phone } from './helpers';
@@ -179,7 +181,7 @@ test('(c) the TV glance aims at the player at the counter; a release in the wind
   browser,
 }) => {
   test.setTimeout(120_000);
-  const { host, tv, A, a, stalls } = await round(browser);
+  const { host, tv, A, B, a, b, stalls } = await round(browser);
   const s = stalls[0]!;
   const z = await pcg<Zone>(tv, 'stallZone', s.id);
   const aId = (await pcg<{ id: number }>(tv, 'character', a)).id;
@@ -191,6 +193,10 @@ test('(c) the TV glance aims at the player at the counter; a release in the wind
   await sheet(A, 'reply').locator('[data-pick=close]').click();
   await pcg(tv, 'calmMerchants', 600_000);
   await pcg(tv, 'place', a, ax, z.customer.y, -Math.PI / 2);
+  // B at the other end: he walks over and serves B (dialog open), so A's grab isn't caught by sight
+  // and his glance is the only watch on A (SPEC §6.6 "serving another customer"; TF12-fix-3).
+  await stand(tv, b, z.customer.x1 - 0.2, z.customer.y);
+  await dialogOpens(B);
 
   // A holds GRAB on the dearest tile, slowed down; the merchant's wind-up starts, A lets go in it.
   await pcg(tv, 'setTimeScale', 0.5);
