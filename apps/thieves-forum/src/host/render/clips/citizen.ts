@@ -7,6 +7,9 @@
 // TF1-fix-3 (user C2: NPCs get the merchant's wind-up so a pickpocket's tell is clear): the same
 // over-the-shoulder `glanceShoulder` wind-up, timed from `balance.npcGlance`; `glanceWindup` is an
 // alias of it. One clip for every citizen, so it serves any outfit and never singles out a player.
+// TF1-fix-5 (C4 redesign D12, SPEC §6.10, §11 #41): picking up a coin, `coinLook` then
+// `coinPickUp`, drawn in the side view only, NPCs and players alike.
+import { balance } from '../../../content';
 import type { Clip } from '../types';
 import { GLANCE_FREEZE_MS, glanceTiming } from '../glance';
 import {
@@ -184,6 +187,78 @@ const { glanceLook, glanceBack } = glanceClips(P, {
 /** The aimed wind-up, look and settle (TF1-fix-2/3), from render/glance.ts. */
 const aimed = aimedGlanceClips(P, TIMING, GLANCE_FREEZE_MS);
 
+/**
+ * Picking up a coin (TF1-fix-5, D12; SPEC §6.10, §6.9, §11 #41): the character stands beside the
+ * coin, side on, looks down at it (head angled down, body starting to lean), then bends from the
+ * hips, reaches down with the near arm and straightens. Side view only: a stage draws the whole body
+ * in the side view whatever the rig's facing view, so a front or back facing can never show it (the
+ * scene mirrors the rig toward the coin with `coinPoseMirror`). Times are the balance's (§7 "Coin
+ * look-down / pick-up"), so the clip ends with the sim's stage. NPCs and players share both clips.
+ */
+const LOOK_MS = balance.coins.lookMs;
+const PICK_MS = balance.coins.pickUpMs;
+/** The look-down's end pose, where the bend starts. */
+const LOOK_END = { tunic: { rot: 12, dy: 0.4 }, head: { rot: 24, dy: 0.4 } } as const;
+const sideOnly = [{ t: 0, body: 'side' as const }];
+const coinLook: Clip = {
+  ...once(LOOK_MS, sideStand(), {
+    tunic: keys(
+      [0, { rot: 0, dy: 0 }],
+      [LOOK_MS * 0.3, { rot: 10, dy: 0.3 }],
+      [LOOK_MS, LOOK_END.tunic],
+    ),
+    head: keys(
+      [0, { rot: 0, dy: 0 }],
+      [LOOK_MS * 0.25, { rot: 22, dy: 0.4 }],
+      [LOOK_MS, LOOK_END.head],
+    ),
+    // The arms hang straight down as the body tips forward.
+    'arm-r': keys([0, { rot: 0 }], [LOOK_MS * 0.3, { rot: -8 }], [LOOK_MS, { rot: -10 }]),
+    'arm-l': keys([0, { rot: 0 }], [LOOK_MS * 0.3, { rot: -8 }], [LOOK_MS, { rot: -10 }]),
+  }),
+  stages: sideOnly,
+};
+/** Bend at the hips (the hip drops a little, as if the knees give), grab, straighten. */
+const BENT = { tunic: { rot: 55, dy: 2.5 }, head: { rot: 22, dy: 0.4 } } as const;
+const down = Math.round(PICK_MS * 0.37);
+const grab = Math.round(PICK_MS * 0.6);
+const up = Math.round(PICK_MS * 0.93);
+const coinPickUp: Clip = {
+  ...once(PICK_MS, sideStand(), {
+    tunic: keys(
+      [0, LOOK_END.tunic],
+      [down, BENT.tunic],
+      [grab, BENT.tunic],
+      [up, { rot: 0, dy: 0 }],
+    ),
+    head: keys([0, LOOK_END.head], [down, BENT.head], [grab, BENT.head], [up, { rot: 0, dy: 0 }]),
+    // Near arm: reaches down a little ahead of the feet to the coin (stretched a touch, the arms
+    // are short), closes on it, comes back up.
+    'arm-r': keys(
+      [0, { rot: -10, sy: 1 }],
+      [down, { rot: -64, sy: 1.12 }],
+      [grab - 120, { rot: -62, sy: 1.1 }],
+      [grab, { rot: -56, sy: 0.96 }],
+      [up, { rot: 0, sy: 1 }],
+    ),
+    // Far arm: hangs (a touch behind vertical) while bent.
+    'arm-l': keys([0, { rot: -10 }], [down, { rot: -48 }], [grab, { rot: -48 }], [up, { rot: 0 }]),
+  }),
+  stages: sideOnly,
+};
+
+/** Poses drawn only in the side view (D12): the scene forces the side view, mirrored toward the coin. */
+export const SIDE_ONLY_CLIPS: readonly string[] = ['coinLook', 'coinPickUp'];
+
+/**
+ * The view a side-only pose is drawn in for a sim facing (radians): always the side view, mirrored
+ * when the facing points screen-left (the character faces the coin from its side spot). A facing
+ * straight up or down the screen keeps the right-facing drawing.
+ */
+export function coinPoseMirror(radians: number): boolean {
+  return Math.cos(radians) < -1e-9;
+}
+
 /** Every citizen clip by `PoseId` (and `<clip>@<view>` variants). Keyed by rig only. */
 export const clips: Record<string, Clip> = {
   idle,
@@ -215,4 +290,9 @@ export const clips: Record<string, Clip> = {
   'glanceWindup@side': aimed['glanceShoulder@side']!,
   glanceLook,
   glanceBack,
+  // Coin pick-up (TF1-fix-5, D12): one clip per pose, side view in every facing view.
+  coinLook,
+  'coinLook@side': coinLook,
+  coinPickUp,
+  'coinPickUp@side': coinPickUp,
 };

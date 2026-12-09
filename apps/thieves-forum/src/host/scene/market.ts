@@ -5,7 +5,8 @@
 // merchants inside their stalls (the glance staged as wind-up → look → point or settle, TF1-fix-2) and
 // the guards; on the overlay the effects the TV events call for: the directional glance swoosh,
 // "THIEF!" bubbles, the guard's "!", the catch starburst with the pot's coin flight, and the grab
-// flourish.
+// flourish. The coin look-down and pick-up are forced into the side view facing the coin (TF1-fix-5,
+// D12).
 // Disguise (SPEC §6.11): everything comes from `WorldView` and `tv` events (no player state is
 // imported; scene/__tests__/disguise.test.ts). A merchant's glance is aimed over his shoulder at the
 // ground spot the sim gives (`MerchantView.glanceToward`, the one character at his counter he isn't
@@ -19,6 +20,7 @@ import { CONTENT } from '../../content';
 import type { FabricId, Vec2 } from '../../content/types';
 import { theme } from '../../shared/theme';
 import { ATLASES } from '../render/assets';
+import { SIDE_ONLY_CLIPS, coinPoseMirror } from '../render/clips/citizen';
 import { addPiece, pickAtlasScale, placePiece, preloadAtlases } from '../render/atlas';
 import { CANVAS_H, CANVAS_W, GROUND_FACTOR, MAP_UNIT_PX } from '../render/camera';
 import { glanceTiming, planGlance, playGlanceStep, resolveGlance } from '../render/glance';
@@ -75,6 +77,8 @@ interface CharSprite {
   look: string;
   /** The facing the rig's view was last picked from (view hysteresis). */
   facing: number;
+  /** A side-only pose (coin pick-up, D12) forced the side view; restore the facing view after it. */
+  sideOnly?: boolean;
 }
 
 /**
@@ -332,7 +336,13 @@ export class MarketScene extends Phaser.Scene {
       const at = camera.toScreen({ x, y });
       // Y-sort by foot point; ties break by entity id (SPEC §12.2).
       s.rig.setPosition(at.x, at.y, at.y + c.id * 1e-6);
-      if (angleDiff(c.facing, s.facing) > FACE_HYSTERESIS) {
+      if (SIDE_ONLY_CLIPS.includes(c.pose)) {
+        // Coin look-down / pick-up (TF1-fix-5, D12): side view only, mirrored toward the coin, even
+        // when the sim's facing would pick a front or back view.
+        s.rig.setView('side', coinPoseMirror(c.facing));
+        s.sideOnly = true;
+      } else if (s.sideOnly || angleDiff(c.facing, s.facing) > FACE_HYSTERESIS) {
+        s.sideOnly = false;
         s.facing = c.facing;
         s.rig.face(c.facing);
       }

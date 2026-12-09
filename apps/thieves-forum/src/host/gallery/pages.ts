@@ -7,12 +7,15 @@
 // TF1-fix-3 (user C2 notes): the new merchant clips show on the merchant page (carry and the shelf
 // check hold an item), the stalls cycle through the idle routine (wait, call out, check the shelf,
 // carry an item forward, nod), and the `aim` page runs the over-the-shoulder glance at a target
-// that circles each merchant and citizen, with the directional swoosh arc.
+// that circles each merchant and citizen, with the directional swoosh arc. TF1-fix-5 (D12) adds the
+// `coin` page: citizens walk to the side of a coin, look down at it and bend to pick it up, always in
+// the side view, as the scene draws it.
 import { balance, itemsOf, ITEMS, SHOP_IDS, type Outfit, type ShopId } from '../../content';
 import type { Vec2 } from '../../content/types';
 import { theme } from '../../shared/theme';
-import { placePiece, addPiece } from '../render/atlas';
-import { CANVAS_H, CANVAS_W } from '../render/camera';
+import { placePiece, addPiece, setPieceVisible } from '../render/atlas';
+import { CANVAS_H, CANVAS_W, CHAR_UNIT_PX } from '../render/camera';
+import { coinPoseMirror } from '../render/clips/citizen';
 import { clipNames } from '../render/clips/index';
 import { GROUND_FACTOR } from '../render/camera';
 import {
@@ -49,6 +52,7 @@ export const PAGES = [
   'stocks',
   'effects',
   'confetti',
+  'coin',
   'stress',
 ] as const;
 export type PageId = (typeof PAGES)[number];
@@ -482,6 +486,96 @@ function aimPage(kit: PageKit) {
   );
 }
 
+/**
+ * Picking up a coin (TF1-fix-5, D12; SPEC §6.9, §6.10, §11 #41): each citizen walks to the spot
+ * beside a coin (`coins.besideGap` tiles), looks down at it (`coinLook`) and bends to pick it up
+ * (`coinPickUp`), then the coin is gone and the loop restarts. The coin poses take the side view
+ * mirrored toward the coin exactly as the scene does (`coinPoseMirror`), even for the citizen that
+ * walks in from above with a front-facing heading. Below, both clips loop on their own, facing
+ * right and left, at the same scale.
+ */
+function coinPage(kit: PageKit) {
+  const S = 2;
+  const gap = balance.coins.besideGap * 48 * S;
+  const lookMs = balance.coins.lookMs;
+  const pickMs = balance.coins.pickUpMs;
+  const WALK_MS = 1800;
+  const REST_MS = 900;
+  kit.label(
+    'coin pick-up: walk to the side of the coin → look down (1.0 s) → bend and pick it up (1.5 s), side view only',
+    CANVAS_W / 2,
+    56,
+    18,
+  );
+  // Approaches: from the left, from the right, from above (a front-facing heading) and from below.
+  const actors: { x: number; from: Vec2; facing: number; label: string }[] = [
+    { x: 260, from: { x: -260, y: 0 }, facing: 0, label: 'from the left' },
+    { x: 720, from: { x: 260, y: 0 }, facing: Math.PI, label: 'from the right' },
+    { x: 1180, from: { x: 0, y: -200 }, facing: Math.PI / 2, label: 'from above (heading down)' },
+    { x: 1640, from: { x: 0, y: 110 }, facing: -Math.PI / 2, label: 'from below (heading up)' },
+  ];
+  const y = 520;
+  actors.forEach((a, i) => {
+    kit.label(a.label, a.x, y + 24, 16);
+    const mirror = coinPoseMirror(a.facing);
+    // The coin lies ahead of the side spot, on the side the pose faces.
+    const coin = kit.world.lib.piece('coin-flat');
+    placePiece(coin, a.x + (mirror ? -gap : gap), y, CHAR_UNIT_PX * S);
+    addPiece(coin, kit.world.layers.ground);
+    const r = kit.world.rig('citizen', { outfit: randomOutfit(), scale: S, clip: 'walk' });
+    r.face(a.facing);
+    const plan = [WALK_MS, lookMs, pickMs, REST_MS];
+    let stage = 0;
+    let t = -i * 250;
+    kit.tick((dt) => {
+      t += dt;
+      while (t >= plan[stage]!) {
+        t -= plan[stage]!;
+        stage = (stage + 1) % plan.length;
+        if (stage === 0) {
+          setPieceVisible(coin, true);
+          r.face(a.facing);
+          r.play('walk', { restart: true, fadeMs: 0 });
+        } else if (stage === 1 || stage === 2) {
+          r.setView('side', coinPoseMirror(a.facing));
+          r.play(stage === 1 ? 'coinLook' : 'coinPickUp', { restart: true, fadeMs: 0 });
+        } else {
+          r.face(a.facing);
+          r.play('idle', { restart: true, fadeMs: 0 });
+        }
+      }
+      // Walking in to the spot; the coin leaves the ground at the grab, 60% into the bend.
+      const u = stage === 0 ? Math.max(0, t) / WALK_MS : 1;
+      r.setPosition(a.x + a.from.x * (1 - u), y + a.from.y * (1 - u));
+      if (stage === 2 && t > pickMs * 0.6) setPieceVisible(coin, false);
+    });
+  });
+  // The two clips on their own, looping with a short rest, facing right and left.
+  const loops: { clip: string; mirror: boolean }[] = [
+    { clip: 'coinLook', mirror: false },
+    { clip: 'coinLook', mirror: true },
+    { clip: 'coinPickUp', mirror: false },
+    { clip: 'coinPickUp', mirror: true },
+  ];
+  loops.forEach(({ clip, mirror }, i) => {
+    const x = 260 + i * 460;
+    const ly = 960;
+    kit.label(`${clip} ${mirror ? '←' : '→'}`, x, ly + 24, 16);
+    const coin = kit.world.lib.piece('coin-flat');
+    placePiece(coin, x + (mirror ? -gap : gap), ly, CHAR_UNIT_PX * S);
+    addPiece(coin, kit.world.layers.ground);
+    const r = kit.world.rig('citizen', {
+      outfit: randomOutfit(),
+      scale: S,
+      view: 'side',
+      mirror,
+      clip,
+    });
+    r.setPosition(x, ly);
+    keepPlaying(kit, r, clip);
+  });
+}
+
 /** The occupied stocks (SPEC §6.13; user C1 note 4), front view, outfits cycling; empty for scale. */
 function stocksPage(kit: PageKit) {
   const y = 640;
@@ -544,4 +638,5 @@ export const PAGE_BUILDERS: Record<Exclude<PageId, 'stress'>, (kit: PageKit) => 
   stocks: stocksPage,
   effects: effectsPage,
   confetti: confettiPage,
+  coin: coinPage,
 };

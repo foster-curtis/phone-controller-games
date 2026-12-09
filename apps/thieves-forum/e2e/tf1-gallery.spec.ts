@@ -8,7 +8,8 @@ import { plannedNpcs } from '../src/host/sim/npc/churn';
 
 // TF1-fix-1 adds the staged glance, the occupied stocks and the confetti pages; TF1-fix-2 makes the
 // glance page a grid of glances aimed at a thief; TF1-fix-3 adds `aim` (the glance at a circling
-// target, merchant and citizen) and the new merchant clips on the merchant page.
+// target, merchant and citizen) and the new merchant clips on the merchant page; TF1-fix-5 (D12)
+// adds `coin` (walk to the side of a coin, look down, bend and pick it up).
 const PAGES = [
   'citizen',
   'merchant',
@@ -20,6 +21,7 @@ const PAGES = [
   'stocks',
   'effects',
   'confetti',
+  'coin',
   'stress',
 ] as const;
 
@@ -63,7 +65,12 @@ for (const page of PAGES) {
         expect(names).toContain(c);
       expect(probe.rigs).toBe(names.length * 4);
     }
-    if (page === 'citizen') expect(clipNames('citizen')).toContain('glanceShoulder');
+    if (page === 'citizen') {
+      expect(clipNames('citizen')).toContain('glanceShoulder');
+      for (const c of ['coinLook', 'coinPickUp']) expect(clipNames('citizen')).toContain(c);
+    }
+    // TF1-fix-5 (D12): four citizens walking to a coin and picking it up, four looping the clips.
+    if (page === 'coin') expect(probe.rigs).toBe(8);
     // TF1-fix-3: merchant and citizen × 4 body facings, each glancing at a circling target.
     if (page === 'aim') expect(probe.rigs).toBe(2 * 4);
     if (page === 'stress') {
@@ -81,9 +88,10 @@ for (const page of PAGES) {
     expect(errors.filter((e) => !/fonts\.(googleapis|gstatic)|ERR_FAILED/.test(e))).toEqual([]);
     await expect(tab.locator('#gallery-nav a')).toHaveCount(PAGES.length);
     await tab.screenshot({ path: `e2e/__screens__/tf1-gallery-${page}.png` });
-    if (page === 'glance' || page === 'aim' || page === 'confetti') {
+    if (page === 'glance' || page === 'aim' || page === 'confetti' || page === 'coin') {
       // The glance grid and the aim page: a later shot lands on the look / ending stages.
-      await tab.waitForTimeout(page === 'confetti' ? 1300 : 1800);
+      // The coin page: 1.8 s walk-in, so a later shot lands on the look-down / bend.
+      await tab.waitForTimeout(page === 'confetti' ? 1300 : page === 'coin' ? 1500 : 1800);
       await tab.screenshot({ path: `e2e/__screens__/tf1-gallery-${page}-later.png` });
       const later = (await tab.evaluate(
         () => (window as { __pcgGallery?: Probe }).__pcgGallery!,

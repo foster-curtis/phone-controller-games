@@ -128,6 +128,9 @@ describe('clips', () => {
         // The over-the-shoulder wind-up (TF1-fix-3, user C2: NPCs get the merchant's tell).
         'glanceShoulder',
         'glanceShoulderFlip',
+        // Picking up a coin, side view only (TF1-fix-5, D12).
+        'coinLook',
+        'coinPickUp',
       ],
       merchant: [
         'idle',

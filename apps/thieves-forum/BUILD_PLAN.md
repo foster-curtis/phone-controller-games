@@ -1061,7 +1061,7 @@ Rules:
   - [x] Rigs (citizen, merchant, guard) + pose clips + tests
   - [x] `?gallery=1` + stress view + gallery e2e
   - [x] Merged to `thieves-forum` and pushed
-  - [ ] TF1-fix-5: side-view coin look-down and bend/pick-up clips (citizen) + gallery (D12)
+  - [x] TF1-fix-5: side-view coin look-down and bend/pick-up clips (citizen) + gallery (D12)
 - **TF2**
   - [x] Sim core, nav, LOS + determinism test
   - [x] NPC module (five techniques) + churn + tests
@@ -1537,6 +1537,9 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF0-fix-1] decision: Pick up comes first in the main-button priority (Pick up > SELL > PICKPOCKET) and shows within `coins.pickUpReach` (1.5 tiles), because standing near a coin is the narrowest context.
 - [TF0-fix-1] decision: the hold machine (TF14-fix-3's) asks the merchant for shelf access per actor through the optional `MerchantsApi.shelfOpenFor` (TF8-fix-2 implements it), so the two wave-1 fixes stay disjoint: TF14-fix-3 falls back to `isAway` until TF8-fix-2 merges.
 - [TF0-fix-1] decision: two disguise edges from D10/D11 (an abandoned claim marks a nearby player; only NPCs drop coins) are listed as SPEC §10.6 for the user, built as decided meanwhile.
+- [TF1-fix-5] decision: `citizen.coinLook` (1.0 s: head down 24°, body tips 12°, arms hang) and `citizen.coinPickUp` (1.5 s: bend 55° at the hips with the hip dropping 2.5 units, near arm reaching down ahead of the feet, stretched ×1.1 because the one-piece arms are short, grab at 60%, straighten) are timed from `balance.coins.lookMs`/`pickUpMs`; each carries a stage `{t: 0, body: 'side'}`, so every facing view draws the side view (D12 test samples all four). No new art and no new render contract.
+- [TF1-fix-5] decision: a clip's stage can force the side view but not its mirror (a front/back facing is never mirrored), so `scene/market.ts` sets `setView('side', coinPoseMirror(facing))` while a character's pose is in `SIDE_ONLY_CLIPS` (mirrored when the sim facing points screen-left; straight up/down keeps right-facing) and restores the facing view when the pose ends. Hook for TF13-fix-1: face the character toward the coin from its side spot during `look`/`bend`; the scene already plays the sim's `coinLook`/`coinPickUp` poses by name. Hiding the coin at the grab stays with `coinToss.ts` (TF13-fix-1); the gallery hides it 60% into the bend.
+- [TF1-fix-5] decision: the gallery gains a `coin` page: four citizens walk in (from left, right, above, below) to the side spot `coins.besideGap` tiles from a flat coin, look down, bend and pick it up (coin gone at the grab), using the scene's side/mirror rule; below, both clips loop facing right and left. The citizen page shows both clips in every view (forced side).
 
 ## 9. Final handoff (and early setup)
 
