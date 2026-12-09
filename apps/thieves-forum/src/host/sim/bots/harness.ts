@@ -5,7 +5,8 @@
 // every catch by catcher, and samples activations and guards over time. TF17-fix-1 (C4, SPEC §6
 // risk/reward principle, §11 #45): every attempt is also booked by earning method (the window a grab
 // started in, the kind of pickpocket victim, tip-offs, Catch!, coin pick-ups, legal sales) with its
-// outcome and coins, read from the world just before the step that starts each hold. Pure and
+// outcome and coins, read from the world just before the step that starts each hold (TF17-fix-2: the
+// Ask about window replaces the retired safe grab, SPEC §11 #47). Pure and
 // deterministic: the same config gives the same `HarnessRun` (no clock, all randomness from seeded
 // streams).
 import { rngStream } from '@pcg/game-kit';
@@ -64,8 +65,10 @@ export type Catcher = (typeof CATCHERS)[number];
 /**
  * Earning methods (TF17-fix-1, SPEC §6 principle): a stall grab by the window it started in (the
  * merchant serving another customer, his back turned at the shelf, not facing the thief, out for a
- * commotion, a restock trip or called away, or facing the thief: a misread), the Ask about safe grab, a
- * pickpocket by its victim, tip-offs, in-person Catch!, coin pick-ups and legal sales.
+ * commotion, a restock trip or called away, or facing the thief: a misread), the Ask about window (a
+ * counter grab started while he fetches an Ask about item, his back turned, by the asker or anyone else
+ * at his counter; TF17-fix-2, SPEC §11 #47), a pickpocket by its victim, tip-offs, in-person Catch!,
+ * coin pick-ups and legal sales.
  */
 export const METHODS = [
   'counter:serving',
@@ -79,7 +82,7 @@ export const METHODS = [
   'shelf:commotion',
   'shelf:restock',
   'shelf:calledAway',
-  'askSafe',
+  'askWindow',
   'pocket:walking',
   'pocket:standing',
   'pocket:coin',
@@ -165,7 +168,7 @@ const zeroMethods = (): Record<Method, MethodTally> =>
 
 /**
  * The method a hold on `target` by `actor` starts as, read from the world as the TV shows it just
- * before the step that starts it (SPEC §6.6–§6.9). The Ask about safe grab is recognised after the step.
+ * before the step that starts it (SPEC §6.6–§6.9).
  */
 export function methodOf(w: World, actor: Character, target: HoldTarget, content: Content): Method {
   if (target.k === 'pocket') {
@@ -185,6 +188,9 @@ export function methodOf(w: World, actor: Character, target: HoldTarget, content
   const reason = m.spot !== 'away' ? null : t?.k === 'away' ? t.reason : 'call';
   const away =
     reason === 'commotion' ? 'commotion' : reason === 'restock' ? 'restock' : 'calledAway';
+  // Ask about window (§11 #47): his back turned on the fetch, before he turns back to the counter.
+  if (!target.fromShelf && t?.k === 'fetch' && t.phase === 'get' && t.until !== undefined)
+    return 'askWindow';
   const serving = servingOther(m, actor.id);
   if (target.fromShelf) return serving ? 'shelf:serving' : `shelf:${away}`;
   if (serving) return 'counter:serving';
@@ -298,10 +304,8 @@ function runRound(
               holdKind.set(e.hold, e.kind);
               r.holds[e.kind].started++;
               stats.attempts++;
-              // The Ask about safe grab is marked by the merchant on the step the hold starts.
-              const safe = w.merchants.some((m) => m.desk?.safeHold === e.hold);
               const fallback: Method = e.kind === 'grab' ? 'counter:notFacing' : 'pocket:standing';
-              const method: Method = safe ? 'askSafe' : (armed.get(e.player) ?? fallback);
+              const method: Method = armed.get(e.player) ?? fallback;
               holdMethod.set(e.hold, method);
               lastSteal.set(e.player, method);
               r.methods[method].attempts++;

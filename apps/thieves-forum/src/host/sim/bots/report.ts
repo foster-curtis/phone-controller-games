@@ -6,8 +6,9 @@
 // principle "risk pays", §11 #45): every earning method's attempts, success rate, coins per success and
 // per minute, a flag on any non-legal method that succeeds more than ~70% of the time with a proposed
 // fix, the §7 proposals against the first report's and the current values, and what changed since the
-// first report. A report, not a gate: it proposes values and changes none. Pure: the same run gives the
-// same report.
+// first report. TF17-fix-2 (C4 second report, §11 #47): the Ask about window grab (no safe grab), the
+// rule's verdict on the applied values, and what changed since the second report. A report, not a gate:
+// it proposes values and changes none. Pure: the same run gives the same report.
 import { balance as BALANCE } from '../../../content/balance';
 import type { Balance } from '../../../content/types';
 import {
@@ -44,6 +45,41 @@ export const FIRST_REPORT = {
   grab: { started: 1034, complete: 982, caught: 8 },
   pickpocket: { started: 320, complete: 57, caught: 15 },
   tips: { sent: 196, landed: 129 },
+} as const;
+
+/**
+ * The second report (TF17-fix-1: C4 rules, 210 s rounds, the old §7 values, Ask about's safe grab),
+ * for "since the second report" and the §7 comparison. Copied from that report: success rate and
+ * d/min per method row (its "Ask about safe grab" row under `askWindow`).
+ */
+export const SECOND_REPORT = {
+  thiefPerMin: 16.75,
+  proposed: { tipFee: 5, wrongGrab: 6, pickpocket: [4, 10] as [number, number] },
+  methods: {
+    counter: [0.67, 1.15],
+    'counter:serving': [0.79, 0.23],
+    'counter:backTurned': [0.68, 0.71],
+    'counter:notFacing': [0.6, 0.14],
+    'counter:commotion': [1, 0.03],
+    'counter:restock': [0.4, -0.03],
+    'counter:calledAway': [0.72, 0.09],
+    'counter:faced': [0, -0.02],
+    shelf: [0.41, 8.2],
+    'shelf:serving': [0.41, 6.16],
+    'shelf:commotion': [0.67, 0.55],
+    'shelf:restock': [0.25, 0.27],
+    'shelf:calledAway': [0.41, 1.21],
+    askWindow: [0.97, 1.59],
+    pocket: [0.46, 1.77],
+    'pocket:walking': [0.47, 1.16],
+    'pocket:standing': [0.28, 0.15],
+    'pocket:coin': [0.53, 0.23],
+    'pocket:player': [0.55, 0.24],
+    tip: [0.68, -1.74],
+    catch: [0.25, 0],
+    pickUp: [0.93, 0.13],
+    legal: [1, 1.75],
+  } as Record<string, readonly [number, number]>,
 } as const;
 
 /** `find`: picking coins up off the ground; not theft, but not buying and reselling either. */
@@ -85,7 +121,7 @@ const METHOD_INFO: Record<MethodRowId, { label: string; kind: MethodKind }> = {
   'shelf:commotion': { label: 'back shelf, he stepped out (commotion)', kind: 'theft' },
   'shelf:restock': { label: 'back shelf, he is on a restock trip', kind: 'theft' },
   'shelf:calledAway': { label: 'back shelf, called away (NPC, guard)', kind: 'theft' },
-  askSafe: { label: '**Ask about safe grab**', kind: 'theft' },
+  askWindow: { label: '**Ask about window grab**', kind: 'theft' },
   pocket: { label: '**Pickpocket (all victims)**', kind: 'theft' },
   'pocket:walking': { label: 'pickpocket, walking NPC (walk with it)', kind: 'theft' },
   'pocket:standing': { label: 'pickpocket, standing NPC', kind: 'theft' },
@@ -103,7 +139,7 @@ const ROW_ORDER: readonly MethodRowId[] = [
   ...METHODS.filter((m) => m.startsWith('counter:')),
   'shelf',
   ...METHODS.filter((m) => m.startsWith('shelf:')),
-  'askSafe',
+  'askWindow',
   'pocket',
   ...METHODS.filter((m) => m.startsWith('pocket:')),
   'tip',
@@ -128,19 +164,20 @@ export function proposeFix(r: Pick<MethodRow, 'id' | 'successRate' | 'perSuccess
   const scale = Math.min(1, FLAG_SUCCESS / Math.max(r.successRate, 1e-9) - 0.15);
   const cheaper = `or pay less: about ${pct(scale)} of today's ${r2(r.perSuccess)} d per success`;
   switch (r.id) {
-    case 'askSafe':
-      return `Harder: the safe grab is safe only while his back is turned; if he is back facing the counter before it completes, his sight catches it as usual (counter grab times run 0.6–2 s, so slow items become a gamble). Today it is safe to completion (BUILD_PLAN §8 [TF0-fix-1]). Alternatively ${cheaper.slice(3)}, e.g. the safe grab limited to the cheapest half of the counter.`;
+    case 'askWindow':
+      return `Harder: roll his turn-back per ask, anywhere in 0.5–3 s (\`askAboutMs\` a range; "up to about 3 s") instead of a fixed 3 s. Counter grab times run 0.6–1.15 s, so a fixed ~3 s back turn fits every counter item with time to spare and a player who knows it never loses (what-if runs: a fixed 2 s turn-back gave 92%, bots misreading the time by up to ±50% gave 89%); with a random turn-back a grab started on his turn is caught about a third of the time (estimate from the counter grab times: about 66% success for these bots, about 80% for a player who takes only the quickest, cheapest items). Alternatively ${cheaper.slice(3)}.`;
     case 'counter:serving':
     case 'shelf:serving':
-      return `Harder: while he serves another customer his glance at the other players at his counter comes twice as often (every 2–4 s instead of 4–8 s), so a grab there needs a quick release on the wind-up; ${cheaper}.`;
+      return `Harder: a counter-row penalty of +700 ms on every counter grab (as the back shelf has its +500 ms reach), so counter grabs run 1.3–1.85 s instead of 0.6–1.15 s. Today a counter grab is about as long as the glance's 700 ms wind-up plus a reaction, so a glance (any interval) rarely catches or stops one; a what-if run (same seeds and bots, all grabs +700 ms) put the counter windows at 37–57% (back turned 57%, serving another 37%, all counter grabs 48%), while 2–4 s, 1–6 s or 0–3 s base glance intervals left the back-turned window at 80–90%; ${cheaper}.`;
     case 'counter:notFacing':
     case 'counter:backTurned':
-      return `Harder: a merchant who isn't facing a player at his counter glances at them twice as often (every 2–4 s instead of 4–8 s); ${cheaper}.`;
+      return `Harder: a counter-row penalty of +700 ms on every counter grab (as the back shelf has its +500 ms reach), so counter grabs run 1.3–1.85 s instead of 0.6–1.15 s. Today a counter grab is about as long as the glance's 700 ms wind-up plus a reaction, so a glance (any interval) rarely catches or stops one; a what-if run (same seeds and bots, all grabs +700 ms) put the counter windows at 37–57% (back turned 57%, serving another 37%, all counter grabs 48%), while 2–4 s, 1–6 s or 0–3 s base glance intervals left the back-turned window at 80–90%. His back-shelf turns (checking it, fetching a refill) are the window here: he glances only at the base 4–8 s, and a bot that starts a grab as his glance ends always finishes first; ${cheaper}.`;
     case 'counter':
+      return `The family is over the line through its back-turned window. Harder: a counter-row penalty of +700 ms on every counter grab (as the back shelf has its +500 ms reach), so counter grabs run 1.3–1.85 s instead of 0.6–1.15 s. Today a counter grab is about as long as the glance's 700 ms wind-up plus a reaction, so a glance (any interval) rarely catches or stops one; a what-if run (same seeds and bots, all grabs +700 ms) put the counter windows at 37–57% (back turned 57%, serving another 37%, all counter grabs 48%), while 2–4 s, 1–6 s or 0–3 s base glance intervals left the back-turned window at 80–90%; ${cheaper}.`;
     case 'counter:commotion':
     case 'counter:restock':
     case 'counter:calledAway':
-      return `Harder: a merchant out from behind his counter (called away, commotion, restock) looks back at his stall now and then, the same glance with its 700 ms wind-up he gives at the counter (today any glance stops while he is out); ${cheaper}.`;
+      return `Harder: a counter-row penalty of +700 ms on every counter grab (as the back shelf has its +500 ms reach), so counter grabs run 1.3–1.85 s instead of 0.6–1.15 s. Today a counter grab is about as long as the glance's 700 ms wind-up plus a reaction, so a glance (any interval) rarely catches or stops one; a what-if run (same seeds and bots, all grabs +700 ms) put the counter windows at 37–57% (back turned 57%, serving another 37%, all counter grabs 48%), while 2–4 s, 1–6 s or 0–3 s base glance intervals left the back-turned window at 80–90%; ${cheaper}.`;
     case 'shelf':
     case 'shelf:commotion':
     case 'shelf:restock':
@@ -153,7 +190,7 @@ export function proposeFix(r: Pick<MethodRow, 'id' | 'successRate' | 'perSuccess
     case 'pocket:player':
       return `Harder: the NPC victim's glance chance rises from 25% to 40% per hold; ${cheaper}.`;
     case 'pickUp':
-      return `It already pays the least it can (1 d a coin) and earns about nothing per minute; most pick-ups are a thrower taking back a coin no shopper claimed. Harder, if a rule is wanted: a player can't pick up a coin they threw themselves (a toss is then always a sunk 1 d).`;
+      return `Kept as it is by the user at the second report (§11 #47 (c)): it pays 1 d a coin and about nothing per minute; most pick-ups are a thrower taking back a coin no shopper claimed. If a rule is wanted later: a player can't pick up a coin they threw themselves (a toss is then always a sunk 1 d).`;
     case 'tip':
       return `Harder: a tip lands only on a character hot at the snapshot (not at send time); ${cheaper}.`;
     case 'catch':
@@ -485,7 +522,7 @@ export function reportMarkdown(rep: EconomyReport, command: string): string {
   out.push(
     "# Thieves' Forum economy report",
     '',
-    '_Generated by the TF17 economy harness (SPEC §12.9), rerun under the C4 rules at TF17-fix-1. A report, not a gate: it proposes §7 values for',
+    '_Generated by the TF17 economy harness (SPEC §12.9), rerun at TF17-fix-2 under the C4 second-report rules and values (SPEC §11 #47). A report, not a gate: it proposes §7 values for',
     'the user at checkpoint C4 and changes none. Regenerate with:_',
     '',
     '```sh',
@@ -513,7 +550,7 @@ export function reportMarkdown(rep: EconomyReport, command: string): string {
       'llrrrrrrr',
     ),
     '',
-    `- Bot model (\`src/host/sim/bots/tuning.ts\`): wind-up reaction ${BOT_TUNING.reactMs.max}–${BOT_TUNING.reactMs.min} ms from skill 0 to 1 (± ${BOT_TUNING.reactJitterMs} ms; wind-ups are ${BALANCE.merchants.windupMs} ms); a grab is noticed on the TV with chance ${BOT_TUNING.noticeGrab.base} + ${BOT_TUNING.noticeGrab.perSkill} × skill, a pickpocket ${BOT_TUNING.noticePocket.base} + ${BOT_TUNING.noticePocket.perSkill} × skill; a wrong suspicion ${BOT_TUNING.falseSuspectPerS}/s × (1 − skill); Catch! only within ${BOT_TUNING.catchRange} tiles, else Tip guard.`,
+    `- Bot model (\`src/host/sim/bots/tuning.ts\`): wind-up reaction ${BOT_TUNING.reactMs.max}–${BOT_TUNING.reactMs.min} ms from skill 0 to 1 (± ${BOT_TUNING.reactJitterMs} ms; wind-ups are ${BALANCE.merchants.windupMs} ms); time spans (the Ask about turn-back, his next glance) misread by up to ± ${BOT_TUNING.timeErr * 100}% × (1 − skill), a grab started ${BOT_TUNING.askStartMs.max}–${BOT_TUNING.askStartMs.min} ms after he turns for an Ask about fetch; a grab is noticed on the TV with chance ${BOT_TUNING.noticeGrab.base} + ${BOT_TUNING.noticeGrab.perSkill} × skill, a pickpocket ${BOT_TUNING.noticePocket.base} + ${BOT_TUNING.noticePocket.perSkill} × skill; a wrong suspicion ${BOT_TUNING.falseSuspectPerS}/s × (1 − skill); Catch! only within ${BOT_TUNING.catchRange} tiles, else Tip guard.`,
     '',
     '## §7 fee rule applied',
     '',
@@ -549,40 +586,43 @@ export function reportMarkdown(rep: EconomyReport, command: string): string {
       'll',
     ),
     '',
-    'Against the first report (C4 proposals, 270 s rounds, pre-C4 rules) and the current §7 values:',
+    'Against the values applied at the second report (§11 #47) and what that report proposed:',
     '',
     table(
-      ['Value', 'Current §7', 'C4 proposal (first report)', '**Updated proposal**'],
+      ['Value', 'Current §7 (§11 #47)', 'Second report proposal', '**Now proposed**'],
       [
         [
           'Thief net earnings',
           '',
-          `${FIRST_REPORT.thiefPerMin} d/min`,
+          `${SECOND_REPORT.thiefPerMin} d/min`,
           `**${f.thiefPerMin} d/min**`,
         ],
         [
           'Tip-off fee',
           `${f.tipFee.current} d`,
-          `${FIRST_REPORT.proposed.tipFee} d`,
+          `${SECOND_REPORT.proposed.tipFee} d`,
           `**${f.tipFee.proposed} d**`,
         ],
         [
           'Wrong-grab penalty',
           `${f.wrongGrab.current} d`,
-          `${FIRST_REPORT.proposed.wrongGrab} d`,
+          `${SECOND_REPORT.proposed.wrongGrab} d`,
           `**${f.wrongGrab.proposed} d**`,
         ],
         [
           'Pickpocket amount',
           `${f.pickpocket.current[0]}–${f.pickpocket.current[1]} d`,
-          `${FIRST_REPORT.proposed.pickpocket[0]}–${FIRST_REPORT.proposed.pickpocket[1]} d`,
+          `${SECOND_REPORT.proposed.pickpocket[0]}–${SECOND_REPORT.proposed.pickpocket[1]} d`,
           `**${f.pickpocket.proposed[0]}–${f.pickpocket.proposed[1]} d**`,
         ],
       ],
       'lrrr',
     ),
     '',
+    feeVerdict(f),
+    '',
     ...methodSection(rep, c.players * c.seeds.length * c.rounds),
+    ...sinceSecondSection(rep),
     ...changedSection(rep),
     '## Earnings per minute by action',
     '',
@@ -743,6 +783,60 @@ function methodSection(rep: EconomyReport, playerRounds: number): string[] {
   return out;
 }
 
+/**
+ * The §7 rule's verdict on the applied values (TF17-fix-2): do they still fit, how many seconds of
+ * thief earnings the current fee is, and what the rule would now propose.
+ */
+export function feeVerdict(f: FeeProposal): string {
+  const same =
+    f.tipFee.proposed === f.tipFee.current &&
+    f.wrongGrab.proposed === f.wrongGrab.current &&
+    f.pickpocket.proposed[0] === f.pickpocket.current[0] &&
+    f.pickpocket.proposed[1] === f.pickpocket.current[1];
+  const secs = f.thiefPerMin > 0 ? r2((f.tipFee.current * 60) / f.thiefPerMin) : 0;
+  const head = `**Verdict:** the current ${f.tipFee.current} d tip fee is ${secs} s of net thief earnings (the rule's window is ${FEE_WINDOW_S[0]}–${FEE_WINDOW_S[1]} s).`;
+  if (same)
+    return `${head} The applied values still fit: the rule proposes the same ${f.tipFee.current} d / ${f.wrongGrab.current} d / ${f.pickpocket.current[0]}–${f.pickpocket.current[1]} d.`;
+  return `${head} The rule would now propose tip fee ${f.tipFee.proposed} d, wrong grab ${f.wrongGrab.proposed} d and pickpocket ${f.pickpocket.proposed[0]}–${f.pickpocket.proposed[1]} d. The pickpocket amount feeds back into the rule: thief earnings include pickpocket takes, so each cut to the range lowers the earnings that set the next fee. Nothing is changed here; the values are the user's call.`;
+}
+
+/** Since the second report (TF17-fix-2): each method's success and d/min, then and now. */
+function sinceSecondSection(rep: EconomyReport): string[] {
+  const S = SECOND_REPORT;
+  const pocketPerMin = rep.methods.find((r) => r.id === 'pocket')?.perMin ?? 0;
+  return [
+    '## Since the second report',
+    '',
+    `The second report (TF17-fix-1) ran the C4 rules with the old §7 values (tip fee 10 d, wrong grab 12 d, pickpocket 8–20 d) and Ask about's one safe grab. This one runs the §11 #47 rules and values: tip fee ${rep.fees.tipFee.current} d, wrong grab ${rep.fees.wrongGrab.current} d, pickpocket ${rep.fees.pickpocket.current[0]}–${rep.fees.pickpocket.current[1]} d; his glance at the others every 2–4 s while he serves another customer; a glance back at his stall every 2–4 s while he is out; and no safe grab on Ask about (anyone may grab during the ~3 s fetch; from his turn-back a grab still live in his front arc is caught), so the bots race the turn-back. Thief net earnings: ${S.thiefPerMin} → **${rep.fees.thiefPerMin} d/min**.`,
+    '',
+    table(
+      [
+        'Method',
+        'Success (second)',
+        '**Success (now)**',
+        'd/min (second)',
+        '**d/min (now)**',
+        'Flag',
+      ],
+      rep.methods.map((r) => {
+        const was = S.methods[r.id];
+        return [
+          r.id === 'askWindow' ? `${r.label} (was safe grab)` : r.label,
+          was ? pct(was[0]) : '',
+          `**${pct(r.successRate)}**`,
+          was ? was[1] : '',
+          `**${r.perMin}**`,
+          r.flagged ? '⚑' : '',
+        ];
+      }),
+      'lrrrrl',
+    ),
+    '',
+    `Reading it: the second report booked a grab the asker started during his fetch after its safe grab as "back turned at the shelf" (his turn-back could catch those); every counter grab during an Ask about fetch is now the Ask about window, so the back-turned row holds only his shelf checks and refills. Pickpocketing at ${rep.fees.pickpocket.current[0]}–${rep.fees.pickpocket.current[1]} d nets ${pocketPerMin} d/min (was ${S.methods.pocket![1]}): its takes now about match the pots lost after its catches.`,
+    '',
+  ];
+}
+
 /** What changed since the first report (TF17-fix-1): catch rates by catcher, hold completion. */
 function changedSection(rep: EconomyReport): string[] {
   const F = FIRST_REPORT;
@@ -752,7 +846,7 @@ function changedSection(rep: EconomyReport): string[] {
   return [
     '## What changed since the first report',
     '',
-    `The first report ran the pre-C4 rules at ${F.roundS} s rounds with bots that grabbed whenever no glance was running and pickpocketed only standing marks. This one runs the C4 rules (front-arc instant catch, serving-another window, Ask about safe grab, commotion and restock trips, coins that attract shoppers, walk with your victim, bystanders) at ${rep.config.roundMs / 1000} s with bots that grab only in a window and walk with their victims.`,
+    `The first report ran the pre-C4 rules at ${F.roundS} s rounds with bots that grabbed whenever no glance was running and pickpocketed only standing marks. This one runs the C4 rules with the second report's changes (front-arc instant catch, serving-another window with its 2–4 s glance, the Ask about window raced against his turn-back, commotion and restock trips with a glance back at the stall, coins that attract shoppers, walk with your victim, bystanders) at ${rep.config.roundMs / 1000} s with bots that grab only in a window and walk with their victims.`,
     '',
     table(
       ['Catcher', 'First report', 'Now'],

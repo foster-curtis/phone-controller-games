@@ -1,4 +1,4 @@
-// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1). Not §7 values: these model how
+// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1, TF17-fix-2). Not §7 values: these model how
 // a person plays (reaction times, how well they read the merchant's facing, how often they notice a
 // theft on the TV, how long they take to tap), so the report shows them as its inputs. Bots never run
 // in a real match (SPEC §6.1).
@@ -33,8 +33,16 @@ export const BOT_TUNING = {
   arcErrDeg: 40,
   /** Chance per visit that a thief who gets the merchant's dialog asks about a back-shelf item. */
   askChance: 0.6,
-  /** Grabs longer than this are skipped (too exposed), ms; the Ask about safe grab has no limit. */
+  /** Grabs longer than this are skipped (too exposed), ms. */
   maxGrabMs: 3200,
+  /**
+   * Judging time on the TV (TF17-fix-2, SPEC §6.6, §11 #47): how long until the Ask about turn-back,
+   * or until his next glance, read off by up to ± `timeErr` × (1 − skill) of the real time, drawn once
+   * per counter visit. A bot starts only a grab its read says finishes in time (some don't).
+   */
+  timeErr: 0.4,
+  /** From seeing him turn for the shelf to starting a grab, `max − (max − min) × skill`, ms. */
+  askStartMs: { min: 200, max: 600 },
   /** After a grab at a stall, the chance to try another item there. */
   againChance: 0.35,
   /** Task time-outs, ms. */

@@ -1,13 +1,16 @@
-// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1): one seeded policy per bot spec
+// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1, TF17-fix-2): one seeded policy per bot spec
 // that plays a round through the same `PlayerInput` and `SimCommand`s as a phone (SPEC §12.5). It plays
-// the C4 rules (SPEC §6.6–§6.10, §11 #39–#46):
+// the C4 rules (SPEC §6.6–§6.10, §11 #39–#47):
 // - Stall grabs only in a window a player could see on the TV (§6.6, §6.7): the merchant serving
 //   another customer (counter and back shelf), his back turned at the shelf, out from behind the
 //   counter (commotion, restock, called away; back shelf open), or not facing the bot; never while he
 //   faces or attends it. It reads his facing with a skill-dependent error (some grabs land in his front
 //   arc and are caught at once) and lets go of a grab a reaction time after a glance wind-up starts
-//   (sometimes late). Given the merchant's dialog it may Ask about a back-shelf item and take its one
-//   safe counter grab while his back is turned, else it answers "Just browsing".
+//   (sometimes late). While he serves another customer or is out, it times grabs to his glance rhythm
+//   (2–4 s, §11 #47) once it has seen a glance. Given the merchant's dialog it may Ask about a
+//   back-shelf item, else it answers "Just browsing". During any Ask about fetch (its own or another
+//   customer's) it races his turn-back: only a counter grab it judges done before he turns (no safe
+//   grab, §11 #47), with a skill-dependent misjudgement of the time left.
 // - Pickpockets walk with the victim while holding (§6.8): the stick keeps the thief behind the victim
 //   within reach, matching the victim's velocity, and lets go on the victim's glance wind-up.
 // - Coin tosses set up a pickpocket on the shopper who claims the coin (§6.9: coins attract shoppers,
@@ -84,11 +87,14 @@ type Task =
       /** Asks about a shelf item if he comes to serve it. */
       askPlan: boolean;
       answered: boolean;
-      /** Tick of the Ask about, or −1; its safe grab is taken once. */
+      /** Tick of the bot's own Ask about, or −1. */
       askedAt: Tick;
-      safeUsed: boolean;
-      /** The live hold is the Ask about safe grab (held through any glance). */
-      safe: boolean;
+      /** When the bot saw the current Ask about fetch start (its own: the ask), or −1. */
+      askSeenAt: Tick;
+      /** The last tick it saw his glance on (this visit), or −1. */
+      glanceAt: Tick;
+      /** How far off its read of time spans is this visit (× real time − 1). */
+      timeErr: number;
       hold: HoldPhase;
     }
   | {
@@ -342,7 +348,10 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
    */
   function window(m: Merchant, me: Character, arcErr: number): boolean {
     if (m.shouting !== null || m.glance !== null || onMe(m, me)) return false;
-    if (servingOther(m, me.id)) return true;
+    // Turned back from an Ask about fetch, he watches the counter again (§11 #47): his arc decides.
+    const t = m.desk?.task;
+    const turnedBack = t?.k === 'fetch' && t.phase === 'bring' && t.until !== undefined;
+    if (servingOther(m, me.id) && !turnedBack) return true;
     const arc = Math.max(0, b.merchants.frontArcDeg + arcErr);
     return !merchantArc(m, me.x, me.y, arc);
   }
@@ -382,8 +391,9 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       askPlan: rng.next() < T.askChance,
       answered: false,
       askedAt: -1,
-      safeUsed: false,
-      safe: false,
+      askSeenAt: -1,
+      glanceAt: -1,
+      timeErr: (rng.next() * 2 - 1) * T.timeErr * (1 - skill),
       hold: newHold(-1),
     };
   }
@@ -563,10 +573,20 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     task.hold = newHold(w.tick);
   }
 
+  /** An Ask about fetch before his turn-back: his back to the counter (SPEC §6.6, §11 #47). */
+  const askFetch = (m: Merchant): boolean => {
+    const t = m.desk?.task;
+    return t?.k === 'fetch' && t.phase === 'get' && t.until !== undefined;
+  };
+
+  /** Ms left until `from` + `ms`, as this visit's read of time says (the bot's error applied). */
+  const judgedLeftMs = (task: Extract<Task, { k: 'steal' }>, from: Tick, ms: number, tick: Tick) =>
+    (from - tick) * STEP_MS + ms * (1 + task.timeErr) - STEP_MS; // a step for the grab to start
+
   /**
-   * At the counter (SPEC §6.6, §6.7): answers his dialog (Ask about or Just browsing), takes the Ask
-   * about safe grab while his back is turned, else waits for a window and grabs. Returns `hold` when it
-   * armed a grab, `leave` when it gives up on the stall.
+   * At the counter (SPEC §6.6, §6.7): answers his dialog (Ask about or Just browsing), races an Ask
+   * about turn-back, else waits for a window and grabs. Returns `hold` when it armed a grab, `leave`
+   * when it gives up on the stall.
    */
   function stepWait(
     w: World,
@@ -580,7 +600,14 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     const tick = w.tick;
     const dt = m.desk?.task;
     const s = w.stalls.find((x) => x.id === task.stall)!;
-    // His dialog on the phone: Ask about a shelf item (one safe grab) or Just browsing (§6.6).
+    // What the TV shows it: his glances, and when an Ask about fetch began (TF17-fix-2).
+    if (m.glance !== null) task.glanceAt = tick;
+    const asking = askFetch(m);
+    if (!asking) task.askSeenAt = -1;
+    else if (task.askSeenAt < 0)
+      task.askSeenAt =
+        dt?.k === 'fetch' && dt.customer === me.id && task.askedAt >= 0 ? task.askedAt : tick;
+    // His dialog on the phone: Ask about a shelf item or Just browsing (§6.6).
     if (!task.answered && dt?.k === 'serve' && dt.customer === me.id && dt.arrived && dt.dialog) {
       task.answered = true;
       const shelf = s.slots.filter(
@@ -589,31 +616,40 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       if (task.askPlan && shelf.length > 0) {
         cmds.push({ k: 'dialog', player, pick: 'ask', slot: rng.pick(shelf).slot });
         task.askedAt = tick;
+        task.patienceUntil = Math.max(task.patienceUntil, tick + ticks(b.merchants.askAboutMs));
       } else cmds.push({ k: 'dialog', player, pick: 'browsing' });
       return 'wait';
     }
-    const view = stalls.view(w, task.stall, me.id, content);
-    // Ask about's one safe counter grab, as soon as he turns for the shelf (§6.6, §11 #43).
-    if (task.askedAt >= 0 && !task.safeUsed) {
-      if (dt?.k === 'fetch' && dt.phase === 'get' && dt.customer === me.id) {
-        task.safeUsed = true;
-        const tiles = view.counter.filter((x) => x.state === 'free');
-        if (tiles.length > 0) {
-          grabFrom(w, player, task, tiles, rng, cmds);
-          task.safe = true;
-          return 'hold';
-        }
-      } else if (tick - task.askedAt > ticks(1000)) task.safeUsed = true;
-      return 'wait';
-    }
     if (tick < task.beatUntil) return 'wait';
+    const view = stalls.view(w, task.stall, me.id, content);
+    // Ask about window (§11 #47): no safe grab; only a counter item it judges done before he turns.
+    if (asking) {
+      const react = T.askStartMs.max - (T.askStartMs.max - T.askStartMs.min) * skill;
+      if (tick < task.askSeenAt + ticks(react)) return 'wait';
+      const left = judgedLeftMs(task, task.askSeenAt, b.merchants.askAboutMs, tick);
+      const tiles = view.counter.filter((x) => x.state === 'free' && x.grabMs <= left);
+      if (tiles.length === 0) return tick >= task.patienceUntil ? 'leave' : 'wait';
+      grabFrom(w, player, task, tiles, rng, cmds);
+      return 'hold';
+    }
     if (!window(m, me, task.arcErr)) return tick >= task.patienceUntil ? 'leave' : 'wait';
-    const tiles = [...view.counter, ...view.shelf].filter(
+    // His glance rhythm while he serves another customer or is out (2–4 s, §11 #47): once it has seen
+    // a glance this visit, only a grab it judges done before the next one's look lands.
+    let fit: number = T.maxGrabMs;
+    const serving = servingOther(m, me.id);
+    if ((serving || m.spot === 'away') && task.glanceAt >= 0) {
+      const gap = serving
+        ? b.merchants.servingGlanceIntervalMs[0]
+        : b.merchants.awayGlanceIntervalMs[0];
+      fit = Math.min(fit, judgedLeftMs(task, task.glanceAt, gap + b.merchants.windupMs, tick));
+    }
+    const usable = [...view.counter, ...view.shelf].filter(
       (x) => x.state === 'free' && x.grabMs <= T.maxGrabMs,
     );
-    if (tiles.length === 0) return 'leave';
+    if (usable.length === 0) return 'leave';
+    const tiles = usable.filter((x) => x.grabMs <= fit);
+    if (tiles.length === 0) return tick >= task.patienceUntil ? 'leave' : 'wait';
     grabFrom(w, player, task, tiles, rng, cmds);
-    task.safe = false;
     return 'hold';
   }
 
@@ -694,13 +730,12 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
           break;
         }
         // hold: let go a reaction time after his wind-up starts (a look catches every grab at his
-        // stall, §6.6), except the Ask about safe grab, which nothing catches.
-        if (!task.safe && task.hold.releaseAt === null && m?.glance?.stage === 'windup')
+        // stall, §6.6). An Ask about turn-back gives no warning (§11 #47): nothing to react to.
+        if (task.hold.releaseAt === null && m?.glance?.stage === 'windup')
           task.hold.releaseAt = tick + reactTicks(rng);
         const r = runHold(w, me, task.hold);
         hold = r.bit;
         if (r.done) {
-          task.safe = false;
           if (rng.next() < T.againChance && packOf(w, me).weight < b.match.packCapacity) {
             task.phase = 'wait';
             task.beatUntil = tick + ticks(between(rng, T.browseBeatMs));

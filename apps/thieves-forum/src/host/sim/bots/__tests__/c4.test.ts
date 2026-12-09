@@ -1,13 +1,22 @@
 // Economy harness under the C4 rules (BUILD_PLAN TF17-fix-1; SPEC §6 "risk pays", §6.8, §11 #42, #45):
 // D16 a method succeeding more than ~70% is flagged with a fix while risky and legal ones aren't; a bot
-// pickpocket hold walks with a moving victim to completion.
+// pickpocket hold walks with a moving victim to completion. TF17-fix-2 (§11 #47): the Ask about window
+// is booked as its own method, and the report compares with the second report and judges the values.
 import { rngStream } from '@pcg/game-kit';
 import { describe, expect, it } from 'vitest';
 import { harness, holdIn, phoneOf, UPPER_Y } from '../../pickpocket/__tests__/fixtures';
-import type { SimEvent } from '../../types';
+import { CONTENT } from '../../../../content';
+import type { Character, SimEvent, World } from '../../types';
 import { createBotPolicy } from '../brain';
-import { METHODS, type HarnessRun, type Method, type MethodTally } from '../harness';
-import { breaksPrinciple, buildReport, methodRows, reportMarkdown } from '../report';
+import { METHODS, methodOf, type HarnessRun, type Method, type MethodTally } from '../harness';
+import {
+  breaksPrinciple,
+  buildReport,
+  feeVerdict,
+  methodRows,
+  proposeFees,
+  reportMarkdown,
+} from '../report';
 
 /** A one-player run with the given method tallies (the rest zero), for the report's flags. */
 function runWith(tallies: Partial<Record<Method, Partial<MethodTally>>>): HarnessRun {
@@ -81,15 +90,15 @@ describe('D16: the report flags near-guaranteed earning methods (SPEC §6, §11 
   it('D16: a method above ~70% success is flagged with a proposed fix', () => {
     const rows = methodRows(
       runWith({
-        askSafe: { attempts: 20, success: 19, gained: 190 },
+        askWindow: { attempts: 20, success: 19, gained: 190 },
         'pocket:walking': { attempts: 20, success: 9, caught: 5, gained: 90 },
         legal: { attempts: 30, success: 30, gained: 60 },
         'counter:serving': { attempts: 4, success: 4, gained: 40 },
       }),
     );
     const row = (id: string) => rows.find((r) => r.id === id)!;
-    expect(row('askSafe')).toMatchObject({ flagged: true, successRate: 0.95 });
-    expect(row('askSafe').fix).toMatch(/Harder/);
+    expect(row('askWindow')).toMatchObject({ flagged: true, successRate: 0.95 });
+    expect(row('askWindow').fix).toMatch(/Harder/);
     expect(row('pocket:walking').flagged).toBe(false); // risky: 45%
     expect(row('legal').flagged).toBe(false); // legal buying and reselling is exempt
     expect(row('counter:serving').flagged).toBe(false); // too few attempts to judge
@@ -99,11 +108,11 @@ describe('D16: the report flags near-guaranteed earning methods (SPEC §6, §11 
 
   it('D16: the Markdown lists the flagged method and its fix', () => {
     const md = reportMarkdown(
-      buildReport(runWith({ askSafe: { attempts: 20, success: 19, gained: 190 } })),
+      buildReport(runWith({ askWindow: { attempts: 20, success: 19, gained: 190 } })),
       'test',
     );
     expect(md).toContain('## Earning methods');
-    expect(md).toMatch(/- \*\*Ask about safe grab\*\* succeeds 95% of 20 attempts/);
+    expect(md).toMatch(/- \*\*Ask about window grab\*\* succeeds 95% of 20 attempts/);
     expect(md).toContain('## What changed since the first report');
   });
 });
@@ -153,5 +162,49 @@ describe('C4 bots walk with their pickpocket victims (SPEC §6.8, §11 #42)', ()
     // The victim walked well past reach during the hold; the bot stayed within reach behind it.
     expect(endX! - startX!).toBeGreaterThan(2);
     expect(maxGap).toBeLessThanOrEqual(1.1);
+  });
+});
+
+describe('TF17-fix-2: the Ask about window and the second-report comparison (SPEC §11 #47)', () => {
+  const merchant = (task: object) =>
+    ({
+      merchants: [
+        {
+          stall: 2,
+          spot: 'shelf',
+          shouting: null,
+          glance: null,
+          x: 5,
+          y: 5,
+          facing: -Math.PI / 2,
+          desk: { task },
+        },
+      ],
+      characters: [],
+    }) as unknown as World;
+  const thief = { id: 7, x: 5, y: 7 } as Character;
+  const item = { k: 'item', stall: 2, slot: 0, fromShelf: false } as const;
+
+  it('books a counter grab during an Ask about fetch as the window, by the asker or anyone else', () => {
+    const fetch = { k: 'fetch', phase: 'get', slot: 3, customer: 7, until: 100 };
+    expect(methodOf(merchant(fetch), thief, item, CONTENT)).toBe('askWindow');
+    expect(methodOf(merchant({ ...fetch, customer: 9 }), thief, item, CONTENT)).toBe('askWindow');
+    // An NPC's bring-forward fetch (no `until`) stays a serving-another window.
+    const npcFetch = { k: 'fetch', phase: 'get', slot: 3, customer: 9 };
+    expect(methodOf(merchant(npcFetch), thief, item, CONTENT)).toBe('counter:serving');
+  });
+
+  it('says whether the applied §7 values still fit the rule', () => {
+    expect(feeVerdict(proposeFees(17, 20, 10))).toMatch(/still fit/);
+    expect(feeVerdict(proposeFees(13.7, 20, 10))).toMatch(/would now propose tip fee 4 d/);
+  });
+
+  it('the Markdown compares every method with the second report', () => {
+    const md = reportMarkdown(
+      buildReport(runWith({ askWindow: { attempts: 20, success: 12, gained: 120 } })),
+      'test',
+    );
+    expect(md).toContain('## Since the second report');
+    expect(md).toMatch(/Ask about window grab\*\* \(was safe grab\) \| 97% \| \*\*60%\*\*/);
   });
 });
