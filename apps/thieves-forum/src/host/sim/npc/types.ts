@@ -91,6 +91,9 @@ export interface NpcNav {
   held: Vec2[];
   /** An alley this leg avoids after going round it (re-paths keep avoiding it), or −1. */
   avoid: number;
+  // TF13-fix-1 (SPEC §6.9, §6.10; §11 #40, #46), additive.
+  /** The coin it is walking to claim (`chasingCoin`) or picking up (`pickingUp`), or null/absent. */
+  coin?: number | null;
 }
 
 /** A shopper's current human moment (TF2-fix-1, additive). */

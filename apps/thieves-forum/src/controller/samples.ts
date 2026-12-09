@@ -147,6 +147,10 @@ export const SAMPLES: Record<string, () => Sample> = {
       { t: 'context', main: 'pickpocket', tossReadyInMs: 6000, tip: true, catch: true },
     ],
   }),
+  /** Standing near a coin on the ground: the main button reads PICK UP (TF13-fix-1, SPEC §6.17). */
+  pickUp: () => ({
+    msgs: [...play(), { t: 'context', main: 'pickUp', tossReadyInMs: 0, tip: true, catch: true }],
+  }),
   stall: () => ({ msgs: [...play(), { t: 'stallView', view: STALL }] }),
   dialog: () => ({
     msgs: [

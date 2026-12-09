@@ -1123,7 +1123,7 @@ Rules:
   - [x] Coin toss handler + scene + tests
   - [x] Economy e2e
   - [x] Merged to `thieves-forum` and pushed
-  - [ ] TF13-fix-1: coins attract NPCs only, claims, side-on pick-up, abandon, NPC drops, player Pick up with walk + button (D7–D11)
+  - [x] TF13-fix-1: coins attract NPCs only, claims, side-on pick-up, abandon, NPC drops, player Pick up with walk + button (D7–D11)
 - **TF14**
   - [x] Pickpocket + NPC glance/shout + tests
   - [x] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
@@ -1174,6 +1174,8 @@ Rules:
 ## 7. Blockers
 
 _None._
+
+- [TF13-fix-1] 2026-12-09 integration item (not a blocker): the "+N" phone toast for a Pick up needs one case in `src/host/net/phone.ts` (outside TF13-fix-1's Owns): a `pickedUp` case sending a `gain` toast "+N" with `amount` (as `tipPayout` does). The sim emits `pickedUp` and `bagChanged`, so the coin pill already updates; only the toast is missing.
 
 Format: `- [TF#] YYYY-MM-DD: what's blocked, what was tried, what's needed from whom.`
 
@@ -1546,6 +1548,17 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF14-fix-3] decision: "no glance while picking up a coin" reads `npc.state === 'pickingUp'` or `activity.k === 'pickingUp'`; a wind-up due meanwhile is dropped (the hold's one glance roll is spent), because the user said "should NOT glance back at all".
 - [TF14-fix-3] decision: the walking thief keeps the `pickpocket` reach pose (not walk), because the reach is the TV tell other players watch for and the same pose an NPC thief would show; the PICKPOCKET context stays on the main button through a live pocket hold (it used to blank, as `targetFor` needs `free`), so the button under the thumb doesn't change while walking.
 - [TF14-fix-3] decision: `src/controller/holds.ts` needed no change: the joystick stays live during a press and the stick is sent with the hold bit (multi-touch hold button); the e2e drives the stick with a second pointer (`pushStick`, `helpers-tf14.ts`).
+
+- [TF13-fix-1] decision (user, 2026-12-09, D10 revised; SPEC §11 #46): a race instead of the 2-tile abandon: whoever starts the look-down first (an NPC reaching the side spot, or a player's Pick up walk arriving) gets the coin, in character-id order within a step; a claimant arriving after that ends its errand with no reaction (an NPC goes back to choosing its next leg, a player stands free). Claim rolls stop once someone has started, so nobody sets off for a coin already being picked up.
+- [TF13-fix-1] decision: the second claimant (`COIN_TUNING.secondClaimChance` 0.25, at most two NPCs walking to one coin) lives in `sim/distractions/tuning.ts`, not `balance.coins`, because `content/` is outside TF13-fix-1's Owns and a new `Balance` key needs the §7 content test too; move it into `balance.coins` when its owner next edits it. `coins.abandonRange` stays (frozen key), marked unused in `balance.ts` / `types.ts` (comment-only edits) and in its SPEC §7 row; the second claimant is a note under the §7 table, not a row, because `content.test.ts` (not TF13-fix-1's) matches the §7 rows to balance keys exactly.
+- [TF13-fix-1] contract+: `sim/npc/types.ts` `NpcNav.coin?` (the coin it is claiming or picking up); `chaseCoin(ctx, c, at, coin?)` takes the optional coin and resets the NPC's pause; new export `endCoinErrand`; `sim/distractions` exports `pickableCoin`, `pickerOf`, `sideSpot`, `coinValue`, `COIN_TUNING`. SPEC §12.3 updated. `TOSS_TUNING` loses `coinLifeMs`/`chaseRadius`/`pickReach` (build values of the removed merchant/chase rules).
+- [TF13-fix-1] decision: claims, drops and pick-ups are `sim/distractions/coins.ts`, run after the coin-toss handler in the distractions step. Only `control: npc` characters roll (takeover/walk-on minds don't), in `wandering`/`approaching`/`browsing`/`waiting`, free or browsing, not glancing. The 6 s "nearest pockets it" fallback is gone: a coin nobody passes for just lies there (SPEC §6.9).
+- [TF13-fix-1] decision: the side spot is `besideGap` left or right of the coin (the side nearer the walker; the other if blocked), so facing it along x is always the pure side view; each walker computes its own (two racers may come from both sides); `Coin.spot` records the claimant's or picker's. On the look-down the character stops (velocity zeroed, the same for NPCs and players) and faces the coin along x; it stays facing it through the bend (the TF1-fix-5 hook: `scene/market.ts` mirrors toward it).
+- [TF13-fix-1] decision: a player's Pick up walk is driven in the distractions step at `movement.walk`, slowing inside 0.6 tiles like an NPC's arrival, through `easeVelocity` (input eases a non-free character toward a stop first, so the two together keep the shared acceleration); the stick (≥ the input dead zone) cancels during `walk`; the walk's `until` is a 5 s give-up for a blocked walk (the contract leaves `until` unused during `walk`). Pick up is allowed while free or browsing.
+- [TF13-fix-1] decision: PICK UP ranks first on the host without editing the frozen `net/types.ts` `MAIN_PRIORITY`: `loadContextProviders` ranks by `indexOf`, and an action it doesn't list (−1) sorts first; the phone's `resolveMain` lists `pickUp` first. Tests for the provider and handler are new files (`net/context/__tests__/pickUp.test.ts`, `controller/__tests__/pickUp.test.ts`).
+- [TF13-fix-1] decision: NPC drops: a `wandering`, walking (≥ 0.3 tiles/s) NPC with `dropValue` in its purse drops with probability `dropPerMin` per minute (per step, `coinDrop` stream), 0.3 tiles behind its heel; it never claims its own (`rolled`). A tossed coin is worth `toss.cost`, a dropped one `dropValue`; an NPC's pick-up goes to its purse.
+- [TF13-fix-1] decision: the TV coin (`scene/coinToss.ts`): a dropped coin appears flat at once (`coinDropped`); a coin is hidden at the clip's grab moment (60% into `coinPickUp`, TF1-fix-5's `grab`) once a citizen within `besideGap` + 0.4 tiles shows `coinPickUp` that long, read from the WorldView poses (same for NPCs and players), and removed at `coinPicked`.
+- [TF13-fix-1] decision: e2e hooks in `debugHooks/tf13fix.ts` (`coinClaims`, `eagerNpc`, `freezeClaims`, `merchantsOnCoin`, `pickUpOf`). The toss e2e checks no merchant goes for the coin (`merchantsOnCoin`), not that none leaves his counter, because the 20% NPC call-away and other errands still take merchants out.
 
 ## 9. Final handoff (and early setup)
 

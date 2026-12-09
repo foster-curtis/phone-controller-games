@@ -107,7 +107,7 @@ export const balance = {
     besideGap: 0.6, // build value: the side spot's distance from the coin, tiles (§6.10)
     lookMs: 1000, // §7 Coin look-down (§6.10, §11 #41)
     pickUpMs: 1500, // §7 Coin pick-up
-    abandonRange: 2, // §7 Coin claim abandon: another player within 2 tiles (§6.9, §11 #40)
+    abandonRange: 2, // unused since §11 #46 (a race, no abandoning); kept: the key is frozen
     pickUpReach: 1.5, // build value: Pick up shows within this distance of a coin, tiles (§6.17)
     dropPerMin: 0.03, // §7 NPC coin drop, per NPC per minute (§6.10, §11 #40)
     dropValue: 1, // §7 a dropped coin is 1 d

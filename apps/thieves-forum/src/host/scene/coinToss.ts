@@ -1,8 +1,11 @@
 // Coin toss on the TV (SPEC §6.9, §6.16 "coin toss arc and glint"; ART_NOTES "Effects"): from the
 // `coinToss` / `coinLanded` / `coinPicked` TV events, the coin arcs a short way ahead flipping end over
 // end, bounces once, lies flat and glints (the whole flight is `balance.toss.flightMs`, under 1 s), and
-// stays on the paving, glinting now and then, until someone picks it up. The thrower's throw and the
-// merchant's "?" are the scene's own (pose clips, `merchantQuestion`). Reads only tv events (SPEC §6.11).
+// stays on the paving, glinting now and then, until someone picks it up. A coin an NPC drops by itself
+// (`coinDropped`, TF13-fix-1, SPEC §6.10) just appears flat at its heel. The coin vanishes at the grab
+// moment of the pick-up clip (a citizen beside it in `coinPickUp` for `GRAB_AT` of the bend), or at
+// `coinPicked` at the latest. The thrower's throw is the scene's own (pose clip). Reads only the tv
+// events and the WorldView (SPEC §6.11), so an NPC's and a player's pick-up look the same.
 import { CONTENT } from '../../content';
 import type { Vec2 } from '../../content/types';
 import { addPiece, destroyPiece, placePiece, setPieceAlpha, type ArtPiece } from '../render/atlas';
@@ -19,6 +22,10 @@ const ARC_PX = 70;
 const BOUNCE_PX = 12;
 /** A lying coin glints again every so often, ms. */
 const GLINT_EVERY_MS = 1400;
+/** The pick-up clip's hand closes on the coin this far into the bend (`render/clips/citizen.ts`). */
+const GRAB_AT = 0.6;
+/** A citizen in `coinPickUp` this close to a coin (tiles) is picking that one up. */
+const PICKER_NEAR = CONTENT.balance.coins.besideGap + 0.4;
 
 /**
  * Where a tossed coin is at `u` (0..1 of the flight): the fraction of the way from thrower to landing
@@ -41,6 +48,10 @@ export function coinFlight(u: number): { along: number; lift: number; flip: numb
 interface LiveCoin {
   from: Vec2;
   to: Vec2;
+  /** The landing spot in tiles (`to` is on screen). */
+  at: Vec2;
+  /** ms the nearest citizen has been bending for it (−1 = nobody). */
+  bend: number;
   age: number;
   flying: ArtPiece | null;
   flat: ArtPiece | null;
@@ -79,11 +90,28 @@ const coinToss: SceneModule = {
       coins.set(e.coin, {
         from,
         to: kit.toScreen(e.to),
+        at: { ...e.to },
+        bend: -1,
         age: 0,
         flying,
         flat: null,
         nextGlint: 0,
       });
+    } else if (e.e === 'coinDropped') {
+      remove(e.coin);
+      const to = kit.toScreen(e.at);
+      const c: LiveCoin = {
+        from: to,
+        to,
+        at: { ...e.at },
+        bend: -1,
+        age: 0,
+        flying: null,
+        flat: null,
+        nextGlint: 0,
+      };
+      coins.set(e.coin, c);
+      land(c, kit);
     } else if (e.e === 'coinLanded') {
       const c = coins.get(e.coin);
       if (c) land(c, kit);
@@ -94,10 +122,21 @@ const coinToss: SceneModule = {
     }
   },
 
-  frame(_view, dtMs, kit) {
+  frame(view, dtMs, kit) {
     const flightMs = CONTENT.balance.toss.flightMs;
+    const grabMs = CONTENT.balance.coins.pickUpMs * GRAB_AT;
     for (const c of coins.values()) {
       c.age += dtMs;
+      if (c.flat) {
+        // The grab moment: hide the coin once a citizen beside it is that far into the bend.
+        const bending = view.characters.some(
+          (ch) =>
+            ch.pose === 'coinPickUp' && Math.hypot(ch.x - c.at.x, ch.y - c.at.y) <= PICKER_NEAR,
+        );
+        c.bend = bending ? Math.max(0, c.bend) + dtMs : -1;
+        setPieceAlpha(c.flat, c.bend >= grabMs ? 0 : 1);
+        if (c.bend >= grabMs) continue;
+      }
       if (c.flying) {
         if (c.age >= flightMs) land(c, kit);
         else {

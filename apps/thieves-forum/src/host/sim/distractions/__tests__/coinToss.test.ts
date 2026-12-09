@@ -1,14 +1,12 @@
-// Coin toss (SPEC §6.9, §6.10 technique 5, §6.7; BUILD_PLAN TF13): costs 1 d, 8 s cooldown, aimed by
-// the stick or the facing, lands under 1 s later; the nearest merchant within range shows "?" and walks
-// out from behind his counter (the back shelf is reachable meanwhile), picks it up and returns; nearby
-// NPCs sometimes chase it. The throw is a TV event by design; the cost is private.
+// Coin toss (SPEC §6.9; BUILD_PLAN TF13): costs 1 d, 8 s cooldown, aimed by the stick or the facing,
+// lands under 1 s later. The throw is a TV event by design; the cost is private. What happens to the
+// coin on the ground (claims, pick-ups, no merchant reaction) is `coins.test.ts` (TF13-fix-1).
 import { afterEach, describe, expect, it } from 'vitest';
 import { CONTENT } from '../../../../content';
-import type { Content } from '../../../../content/types';
 import { createLedger } from '../../ledger';
 import type { Ledger, Side } from '../../ledger/types';
-import { BAKERY, phone, rig, tv, until, type Rig } from '../../merchants/__tests__/fixtures';
-import { stallViewFor, THEFT_HOOKS } from '../../stalls';
+import { BAKERY, phone, rig, tv, type Rig } from '../../merchants/__tests__/fixtures';
+import { THEFT_HOOKS } from '../../stalls';
 import type { Character, SimEvent } from '../../types';
 import { aimOf, coinToss } from '../index';
 
@@ -98,75 +96,6 @@ describe('coin toss (SPEC §6.9)', () => {
     expect(c.activity.k).toBe('tossing');
     expect(coin.landsAt - coin.thrownAt).toBe(ticks(b.toss.flightMs));
     expect(b.toss.flightMs).toBeLessThan(1000);
-  });
-
-  it('on landing the nearest merchant walks out for it ("?"), the shelf is reachable, then he returns', () => {
-    const r = rig(1);
-    ledger();
-    const c = thrower(r);
-    const ev: SimEvent[] = [...toss(r)];
-    const coin = r.sim.world.coins[0]!;
-    ev.push(...until(r, () => r.sim.world.tick > coin.landsAt, 200));
-    expect(named(tv(ev), 'coinLanded')).toHaveLength(1);
-    const m = r.sim.world.merchants.find((x) => x.coin === coin.id)!;
-    expect(m).toBeDefined();
-    // Nearest merchant within range.
-    const dist = (x: { x: number; y: number }) => Math.hypot(x.x - coin.to.x, x.y - coin.to.y);
-    for (const o of r.sim.world.merchants) expect(dist(m)).toBeLessThanOrEqual(dist(o) + 1e-9);
-    expect(named(tv(ev), 'merchantQuestion')).toEqual([
-      { ch: 'tv', e: 'merchantQuestion', merchant: m.id },
-    ]);
-    expect(m.spot).toBe('away');
-    // While he is out, his back shelf is in reach (SPEC §6.7).
-    const s = r.sim.world.stalls.find((x) => x.id === m.stall)!;
-    const view = stallViewFor(r.sim.world, s, c, CONTENT);
-    expect(view.shelf.length).toBeGreaterThan(0);
-    for (const t of view.shelf) expect(t.state).not.toBe('outOfReach');
-    // He picks it up and walks back behind his counter.
-    const back = until(r, () => m.spot === 'counter', 60 * 20);
-    expect(named(tv(back), 'coinPicked')).toEqual([
-      { ch: 'tv', e: 'coinPicked', coin: coin.id, by: m.id },
-    ]);
-    expect(r.sim.world.coins).toEqual([]);
-    expect(m.coin).toBeNull();
-    for (const t of stallViewFor(r.sim.world, s, c, CONTENT).shelf)
-      expect(t.state).toBe('outOfReach');
-  });
-
-  it('no merchant in range: the coin lies there until someone nearby pockets it', () => {
-    const content: Content = {
-      ...CONTENT,
-      balance: { ...CONTENT.balance, toss: { ...CONTENT.balance.toss, merchantRange: 0.1 } },
-    };
-    const r = rig(1, content);
-    ledger();
-    thrower(r);
-    toss(r);
-    const coin = r.sim.world.coins[0]!;
-    const ev = until(r, () => r.sim.world.coins.length === 0, 60 * 10);
-    expect(r.sim.world.merchants.every((m) => m.spot !== 'away')).toBe(true);
-    expect(named(tv(ev), 'coinPicked')).toEqual([expect.objectContaining({ coin: coin.id })]);
-  });
-
-  it('nearby NPCs sometimes chase it (SPEC §6.10 technique 5)', () => {
-    const content: Content = {
-      ...CONTENT,
-      balance: { ...CONTENT.balance, npcs: { ...CONTENT.balance.npcs, coinChaseChance: 1 } },
-    };
-    const r = rig(2, content);
-    ledger();
-    const c = thrower(r);
-    const npc = r.player(2);
-    npc.control = { k: 'npc' };
-    npc.side = null;
-    npc.npc.state = 'wandering';
-    toss(r);
-    const coin = r.sim.world.coins[0]!;
-    npc.x = coin.to.x + 1.5;
-    npc.y = coin.to.y + 1;
-    expect(c.id).not.toBe(npc.id);
-    until(r, () => npc.npc.state === 'chasingCoin', 120);
-    expect(npc.npc.state).toBe('chasingCoin');
   });
 
   it('the throw stands him still briefly, then he walks again', () => {

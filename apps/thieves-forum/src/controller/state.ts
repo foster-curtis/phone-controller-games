@@ -195,9 +195,12 @@ export function applyHostMsg(s: PhoneState, m: HostMsg, now: number): Effect {
   }
 }
 
-/** Main button priority when several apply (SPEC §6.17): SELL > PICKPOCKET (no BROWSE, TF12-fix-1). */
+/**
+ * Main button priority when several apply (SPEC §6.17): PICK UP > SELL > PICKPOCKET (no BROWSE,
+ * TF12-fix-1; PICK UP since TF13-fix-1).
+ */
 export function resolveMain(avail: readonly NonNullable<MainAction>[]): MainAction {
-  for (const a of ['sell', 'pickpocket'] as const) if (avail.includes(a)) return a;
+  for (const a of ['pickUp', 'sell', 'pickpocket'] as const) if (avail.includes(a)) return a;
   return null;
 }
 
@@ -205,5 +208,5 @@ export const MAIN_LABEL: Record<NonNullable<MainAction>, string> = {
   browse: '', // never shown (TF12-fix-1)
   sell: 'SELL',
   pickpocket: 'PICKPOCKET',
-  pickUp: 'PICK UP', // TF0-fix-1 contract label; TF13-fix wires the context and priority (SPEC §6.17)
+  pickUp: 'PICK UP', // a tap: walks to the coin's side and picks it up (SPEC §6.9, §6.17; TF13-fix-1)
 };

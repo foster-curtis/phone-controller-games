@@ -10,7 +10,7 @@ import { createMind } from './mind';
 import type { NpcApi } from './types';
 
 export type { CrowdState, NpcApi, NpcLeg, NpcMoment, NpcNav } from './types';
-export { chaseCoin, startLeaving } from './brain';
+export { chaseCoin, endCoinErrand, startLeaving } from './brain';
 export { bandFor, crowdBand, liveNpcs, plannedNpcs } from './churn';
 export { NPC_HOOKS, type NpcHooks } from './hooks';
 

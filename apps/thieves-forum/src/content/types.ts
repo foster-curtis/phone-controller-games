@@ -235,8 +235,8 @@ export interface Balance {
    * TF0-fix-1 (SPEC §6.9, §6.10, §11 #40–#41): coins on the ground, tossed or dropped. NPCs within
    * `claimRange` of a lying coin each roll once against distractibility × `claimMult`; the nearest that
    * passes claims it, walks to a spot `besideGap` beside it (side on), looks down `lookMs`, picks it
-   * up `pickUpMs`. A player other than the thrower within `abandonRange` before the pick-up ends the
-   * claim. A player's Pick up works within `pickUpReach`. NPCs drop `dropValue` coins at `dropPerMin`
+   * up `pickUpMs`. `abandonRange` is unused since §11 #46 (a race: first to start the pick-up wins).
+   * A player's Pick up works within `pickUpReach`. NPCs drop `dropValue` coins at `dropPerMin`
    * each, per minute.
    */
   coins: {

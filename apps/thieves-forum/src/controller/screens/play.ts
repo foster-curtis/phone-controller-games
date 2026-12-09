@@ -1,5 +1,5 @@
 // The in-round controller (SPEC §6.17, §12.7): floating joystick on the left, outfit card in a corner,
-// and on the right the context main button (SELL / PICKPOCKET, hold bar for PICKPOCKET; no BROWSE since
+// and on the right the context main button (PICK UP / SELL / PICKPOCKET, hold bar for PICKPOCKET; no BROWSE since
 // TF12-fix-1: the stall view opens as you walk up) with Toss coin (cooldown), Tip guard and Catch!.
 // Sheets (stall view, dialog, the merchant's reply, sell, pawn, pack) open over it and keep the
 // joystick; the tip-off screen freezes it. The top banner belongs to the app shell.
@@ -52,6 +52,8 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
   const mainHb: HoldButton = createHoldButton(main, (down) => {
     if (!down) return releaseHold(ctx);
     if (st.main === 'pickpocket') pressHold(ctx, 'pickpocket');
+    else if (st.main === 'pickUp')
+      ctx.send({ t: 'pickUp' }); // a tap (SPEC §6.9, TF13-fix-1)
     else if (st.main) ctx.send({ t: 'browse' });
   });
   const toss = btn(

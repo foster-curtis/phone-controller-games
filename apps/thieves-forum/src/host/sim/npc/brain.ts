@@ -230,15 +230,35 @@ function detours(ctx: StepContext, c: Character, rng: Rng): void {
   }
 }
 
-/** Technique 5 hook (TF13): send a citizen's mind after a dropped or tossed coin at `at`. */
-export function chaseCoin(ctx: StepContext, c: Character, at: Vec2): void {
+/**
+ * Technique 5 hook (TF13): send a citizen's mind after a dropped or tossed coin. `at` is where it walks
+ * (TF13-fix-1: the coin's side spot, SPEC §6.10); `coin` names the coin it claimed, so the distractions
+ * step starts its look-down when it arrives (or sends it on its way if someone beat it, §11 #46).
+ */
+export function chaseCoin(ctx: StepContext, c: Character, at: Vec2, coin?: number): void {
   const nav = c.npc.nav!;
   releaseSpot(nav);
   nav.leg = 'coin';
   nav.look = null;
+  nav.coin = coin ?? null;
+  nav.pauseUntil = ctx.world.tick; // it sets off at once (a pause would stand it still)
   walkTo(ctx, c, at);
   c.npc.state = 'chasingCoin';
   free(c);
+}
+
+/**
+ * TF13-fix-1 (SPEC §6.10): the coin errand is over (picked up, or someone else got there first): it
+ * resumes shopping, choosing its next leg at once, with no reaction of its own (§11 #46).
+ */
+export function endCoinErrand(c: Character): void {
+  const nav = c.npc.nav;
+  c.npc.state = 'wandering';
+  free(c);
+  if (!nav) return;
+  nav.coin = null;
+  nav.leg = 'none';
+  nav.path = [];
 }
 
 function standing(c: Character, tick: number): boolean {
@@ -246,6 +266,7 @@ function standing(c: Character, tick: number): boolean {
   return (
     s === 'browsing' ||
     s === 'buying' ||
+    s === 'pickingUp' || // TF13-fix-1: still while looking down and bending (SPEC §6.10)
     tick < c.npc.nav!.pauseUntil ||
     c.npc.nav!.path.length === 0
   );
@@ -358,11 +379,16 @@ export function think(ctx: StepContext, c: Character, rng: Rng): boolean {
       }
       break;
     case 'chasingCoin':
-      if (nav.path.length === 0) {
+      // A claimed coin's arrival is the distractions step's (it runs later this tick); a chase with
+      // no coin (or one the distractions step let go of) just ends.
+      if (nav.path.length === 0 && nav.coin == null) {
         n.state = 'wandering';
         nav.leg = 'none';
         pause(ctx, c, rng);
       }
+      break;
+    case 'pickingUp':
+      // TF13-fix-1 (SPEC §6.10): the distractions step runs the look-down and bend, then resumes it.
       break;
     case 'leaving':
       if (nav.path.length === 0) return true;
@@ -414,7 +440,9 @@ export function steer(ctx: StepContext, c: Character, rng: Rng): void {
   if (standing(c, t) || ctx.world.phase === 'opening') {
     nav.stuck = 0;
     easeVelocity(c, 0, 0);
-    if (n.state !== 'browsing' && n.state !== 'buying') standLook(ctx, c, rng);
+    // No look-around while picking up a coin: it never glances back (SPEC §6.10, §11 #41).
+    if (n.state !== 'browsing' && n.state !== 'buying' && n.state !== 'pickingUp')
+      standLook(ctx, c, rng);
     return;
   }
   if (nav.faceTo !== null || nav.looks > 0) endStand(c);
