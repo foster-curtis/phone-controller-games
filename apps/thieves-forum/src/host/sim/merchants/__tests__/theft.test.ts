@@ -69,9 +69,13 @@ describe('grab (SPEC §6.7)', () => {
       value: def.value,
     });
     expect(phone(ev)).toContainEqual(expect.objectContaining({ e: 'holdEnd', result: 'complete' }));
-    // Disguise (SPEC §6.11): no tv event on a successful grab but the stall change.
-    expect(tv(ev).filter((e) => e.e !== 'stallChanged')).toEqual([]);
-    expect(tv(ev)).toEqual([{ ch: 'tv', e: 'stallChanged', stall: BAKERY }]);
+    // Disguise (SPEC §6.11): no tv event on a successful grab but the stall change. Other stalls'
+    // merchants may call out to the crowd meanwhile (grabs got 0.5 s longer at §11 #48): not the grab's.
+    const own = tv(ev).filter(
+      (e) => !(e.e === 'merchantCallOut' && e.by !== r.merchant(BAKERY).id),
+    );
+    expect(own.filter((e) => e.e !== 'stallChanged')).toEqual([]);
+    expect(own).toEqual([{ ch: 'tv', e: 'stallChanged', stall: BAKERY }]);
   });
 
   it('releasing early takes nothing', () => {

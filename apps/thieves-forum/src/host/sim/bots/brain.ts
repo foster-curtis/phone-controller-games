@@ -616,7 +616,7 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       if (task.askPlan && shelf.length > 0) {
         cmds.push({ k: 'dialog', player, pick: 'ask', slot: rng.pick(shelf).slot });
         task.askedAt = tick;
-        task.patienceUntil = Math.max(task.patienceUntil, tick + ticks(b.merchants.askAboutMs));
+        task.patienceUntil = Math.max(task.patienceUntil, tick + ticks(b.merchants.askAboutMs[1]));
       } else cmds.push({ k: 'dialog', player, pick: 'browsing' });
       return 'wait';
     }
@@ -626,7 +626,7 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     if (asking) {
       const react = T.askStartMs.max - (T.askStartMs.max - T.askStartMs.min) * skill;
       if (tick < task.askSeenAt + ticks(react)) return 'wait';
-      const left = judgedLeftMs(task, task.askSeenAt, b.merchants.askAboutMs, tick);
+      const left = judgedLeftMs(task, task.askSeenAt, b.merchants.askAboutMs[1], tick);
       const tiles = view.counter.filter((x) => x.state === 'free' && x.grabMs <= left);
       if (tiles.length === 0) return tick >= task.patienceUntil ? 'leave' : 'wait';
       grabFrom(w, player, task, tiles, rng, cmds);

@@ -3,7 +3,7 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Marketplace thief". Design history: project doc `claude/marketplace-thief.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-12-09 (rev 4: C4 review redesign, §6.6–§6.10, §6.13, §6.17, §6.19, §6.21, §7, §11 #39–#45; rev 3: §12 Technical design, open-stall rule settled, pawnbroker sheet wording, §11 #24–#30; rev 2: ambient market audio, fixed-volume bed; rev 1: 20 d purse, weighted money ranges, mid-round walk-on joins, NPC churn; pending Foster's review)
+> Last updated: 2026-12-09 (rev 5: C4 third pass, §6.5 grab base +500 ms, §6.6/§6.7 Ask about turn-back 0.5–3 s, §7, §11 #48; rev 4: C4 review redesign, §6.6–§6.10, §6.13, §6.17, §6.19, §6.21, §7, §11 #39–#45; rev 3: §12 Technical design, open-stall rule settled, pawnbroker sheet wording, §11 #24–#30; rev 2: ambient market audio, fixed-volume bed; rev 1: 20 d purse, weighted money ranges, mid-round walk-on joins, NPC churn; pending Foster's review)
 
 **Status:** v1 game design is complete. Technical design (engine details, protocol shapes, file layout) is in §12 Technical design, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
@@ -142,45 +142,45 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 
 **Placement rule:** common items on the front counter; uncommon and rare items always on the back shelf. Stall-by-stall fallback: no counter or back shelf is ever empty. If a stall has no common items, its cheapest items go on the counter; if it has only common items, its most expensive go on the back shelf.
 
-**Grab time** comes from one rule: **grab ms = 500 + 100 × weight + 2 × value**, rounded to the nearest 50 ms. Back-shelf items add a reach penalty (§6.7).
+**Grab time** comes from one rule: **grab ms = 1000 + 100 × weight + 2 × value**, rounded to the nearest 50 ms (the base was 500 until the C4 third pass, §11 #48: every grab takes 0.5 s longer). Back-shelf items add their reach penalty on top (§6.7).
 
 | Shop | Item | Value | Weight | Grab (ms) | Rarity |
 |---|---|---|---|---|---|
 | Pawnbroker | (buys only, sells nothing) | | | | |
-| Bakery | Loaf of bread | 2 | 1 | 600 | common |
-| Bakery | Honey jar | 8 | 2 | 700 | common |
-| Bakery | Cheese wheel | 6 | 3 | 800 | common |
-| Bakery | Honey cake | 20 | 1 | 650 | uncommon |
-| Pottery | Clay cup | 3 | 1 | 600 | common |
-| Pottery | Oil lamp | 6 | 1 | 600 | common |
-| Pottery | Amphora | 15 | 6 | 1150 | common |
-| Pottery | Painted vase | 35 | 3 | 850 | uncommon |
-| Clothing | Sandals | 8 | 1 | 600 | common |
-| Clothing | Tunic | 12 | 2 | 700 | common |
-| Clothing | Wool cloak | 30 | 3 | 850 | uncommon |
-| Clothing | Fine toga | 50 | 4 | 1000 | uncommon |
-| Wine merchant | Jug of cheap wine | 10 | 3 | 800 | common |
-| Wine merchant | Wine amphora | 25 | 6 | 1150 | uncommon |
-| Wine merchant | Fine vintage | 55 | 4 | 1000 | uncommon |
-| Smithy and tools | Knife | 10 | 1 | 600 | common |
-| Smithy and tools | Hammer | 15 | 3 | 850 | common |
-| Smithy and tools | Gladius | 50 | 4 | 1000 | uncommon |
-| Smithy and tools | Bronze helmet | 65 | 5 | 1150 | uncommon |
-| Perfume and oils | Olive oil flask | 10 | 2 | 700 | common |
-| Perfume and oils | Scented oil | 25 | 1 | 650 | uncommon |
-| Perfume and oils | Perfume vial | 70 | 1 | 750 | uncommon |
-| Spices | Sack of salt | 5 | 3 | 800 | common |
-| Spices | Pepper pouch | 25 | 1 | 650 | uncommon |
-| Spices | Cinnamon bundle | 40 | 1 | 700 | uncommon |
-| Spices | Saffron pouch | 90 | 1 | 800 | uncommon |
-| Rugs | Reed mat | 15 | 4 | 950 | common |
-| Rugs | Wool rug | 75 | 8 | 1450 | uncommon |
-| Rugs | Grand carpet | 150 | 12 | 2000 | rare |
-| Jewelry | Glass-bead necklace | 6 | 1 | 600 | common |
-| Jewelry | Bronze ring | 20 | 1 | 650 | uncommon |
-| Jewelry | Silver bracelet | 100 | 1 | 800 | rare |
-| Jewelry | Gold necklace | 280 | 1 | 1150 | rare |
-| Jewelry | Gem ring | 600 | 1 | 1800 | rare |
+| Bakery | Loaf of bread | 2 | 1 | 1100 | common |
+| Bakery | Honey jar | 8 | 2 | 1200 | common |
+| Bakery | Cheese wheel | 6 | 3 | 1300 | common |
+| Bakery | Honey cake | 20 | 1 | 1150 | uncommon |
+| Pottery | Clay cup | 3 | 1 | 1100 | common |
+| Pottery | Oil lamp | 6 | 1 | 1100 | common |
+| Pottery | Amphora | 15 | 6 | 1650 | common |
+| Pottery | Painted vase | 35 | 3 | 1350 | uncommon |
+| Clothing | Sandals | 8 | 1 | 1100 | common |
+| Clothing | Tunic | 12 | 2 | 1200 | common |
+| Clothing | Wool cloak | 30 | 3 | 1350 | uncommon |
+| Clothing | Fine toga | 50 | 4 | 1500 | uncommon |
+| Wine merchant | Jug of cheap wine | 10 | 3 | 1300 | common |
+| Wine merchant | Wine amphora | 25 | 6 | 1650 | uncommon |
+| Wine merchant | Fine vintage | 55 | 4 | 1500 | uncommon |
+| Smithy and tools | Knife | 10 | 1 | 1100 | common |
+| Smithy and tools | Hammer | 15 | 3 | 1350 | common |
+| Smithy and tools | Gladius | 50 | 4 | 1500 | uncommon |
+| Smithy and tools | Bronze helmet | 65 | 5 | 1650 | uncommon |
+| Perfume and oils | Olive oil flask | 10 | 2 | 1200 | common |
+| Perfume and oils | Scented oil | 25 | 1 | 1150 | uncommon |
+| Perfume and oils | Perfume vial | 70 | 1 | 1250 | uncommon |
+| Spices | Sack of salt | 5 | 3 | 1300 | common |
+| Spices | Pepper pouch | 25 | 1 | 1150 | uncommon |
+| Spices | Cinnamon bundle | 40 | 1 | 1200 | uncommon |
+| Spices | Saffron pouch | 90 | 1 | 1300 | uncommon |
+| Rugs | Reed mat | 15 | 4 | 1450 | common |
+| Rugs | Wool rug | 75 | 8 | 1950 | uncommon |
+| Rugs | Grand carpet | 150 | 12 | 2500 | rare |
+| Jewelry | Glass-bead necklace | 6 | 1 | 1100 | common |
+| Jewelry | Bronze ring | 20 | 1 | 1150 | uncommon |
+| Jewelry | Silver bracelet | 100 | 1 | 1300 | rare |
+| Jewelry | Gold necklace | 280 | 1 | 1650 | rare |
+| Jewelry | Gem ring | 600 | 1 | 2300 | rare |
 
 - Items are **data** (`src/content/items.ts` or equivalent): adding the full ~100-item set later is content, not code.
 - **Pack full:** an item that would exceed the weight cap shows "Too heavy" on its tile and can't be grabbed or bought.
@@ -196,7 +196,7 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 - **Merchant dialog:** when the merchant comes over to a browsing player, the phone shows the dialog (there is no Leave: walking away ends it):
   - **Just browsing:** he answers on that player's phone only with a friendly line picked at random from a bank of about ten ("Sounds good, holler if you need anything!"), gives a short nod, and walks away to the next customer, or goes idle. His **suspicion** of that player rises: he glances back at them more often for a while (decays over time).
   - **Buy…:** list of all items with prices; buying is instant.
-  - **Ask about… (reworked at C4, §11 #43):** pick a back-shelf item; he **turns and goes to the back shelf for about 3 s** (§7 "Ask about shelf trip"), then comes back to the counter (with the item to show, as before). **No safe grab (C4 second report, §11 #47; replaces #43's one safe counter pickup):** while he fetches with his back to the counter (about 3 s from the ask, no glance meanwhile) **anyone at his counter may grab** counter items (the back shelf stays closed: he is at it, §6.7). **The moment he turns back to face the counter, wherever he is standing** (he need not be back at the counter), any grab still in progress at his stall within his sight (his front arc) is **caught**, a merchant catch as in the front-arc rule above. So the window to steal is about 3 s; a slow item started late is a gamble.
+  - **Ask about… (reworked at C4, §11 #43):** pick a back-shelf item; he **turns and goes to the back shelf for 0.5–3 s, a random time rolled per ask** (§7 "Ask about turn-back"; was a fixed 3 s until the C4 third pass, §11 #48), then comes back to the counter (with the item to show, as before). **No safe grab (C4 second report, §11 #47; replaces #43's one safe counter pickup):** while he fetches with his back to the counter (0.5–3 s from the ask, no glance meanwhile) **anyone at his counter may grab** counter items (the back shelf stays closed: he is at it, §6.7). **The moment he turns back to face the counter, wherever he is standing** (he need not be back at the counter), any grab still in progress at his stall within his sight (his front arc) is **caught**, a merchant catch as in the front-arc rule above. So the window to steal is at most 3 s and nobody knows how long: any grab started on his turn is a gamble, a slow one more so.
   - (No **Leave** option since §11 #37: the player just walks away.)
 - **Serving and the nod:** he walks along the counter to the customer he's helping (attention by position) and ends each service, NPC or player, with a short nod before moving on.
 - **Commotion (C4, §11 #43):** a "THIEF!" shout or a catch near his stall (§7 "Commotion step-out": a chance per event, within a radius) makes him step out from behind the counter for a few seconds to look toward it, **walking around the counter end (never through it)**, then back around. While he is out the back shelf and the counter are reachable (§6.7), and the front-arc rule still applies relative to where he faces.
@@ -215,7 +215,7 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 - **Caught (C4, §11 #39):** a grab in the merchant's front arc is caught at once (no glance) unless he is serving another customer; otherwise, if he completes a glance toward the thief (or, while he is out, back at his stall) before release, it's a merchant catch (§6.6). Releasing on a wind-up no longer saves you when he is already facing you.
 - **Stand still:** a stall grab still needs you to stand still (moving cancels it); only pickpocketing walks (§6.8).
 - **Back shelf (reworked at C4, §11 #43):** reachable while the merchant is **out from behind his counter** (stepping out for a commotion, a restock trip, called away by an NPC, or answering a guard call) and while he is **serving another customer** (§6.6); never while he is at the back shelf himself (checking it, fetching a refill or an Ask about item, §6.6). Back-shelf item values are unchanged (§11 #43). While it's reachable, the back-shelf row on the phone becomes grabbable, with **+500 ms reach penalty** on top of the item's grab time. When he steps back behind the counter (or finishes serving the other customer), any back-shelf hold in progress is **cancelled** (not caught), and the row dims again, unless he is facing you, which is a catch by sight. If he's back and looking while you're mid-reach, it's a merchant catch as usual.
-- **Ask about window (§11 #47):** no safe grab; anyone at his counter may grab while his back is turned, and he catches any grab still in progress when he turns back to face the counter (§6.6).
+- **Ask about window (§11 #47, #48):** no safe grab; anyone at his counter may grab while his back is turned (0.5–3 s, random per ask), and he catches any grab still in progress when he turns back to face the counter (§6.6).
 - **No TV effect for a successful grab.** The item simply disappears from the counter; feedback is phone-only (bar fills, item pops into the bag, "+value" toast).
 - **Only one player can hold a given item at a time;** a second player's tile shows it as taken.
 
@@ -465,11 +465,11 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Join hand-off delay | ~1.5 s on screen | §6.18 |
 | Ambience one-shot interval | 2–6 s (random) | §6.20 |
 | Ambience duck | −8 dB for ~1 s | Under THIEF!, whistle, catches |
-| Grab time | 500 + 100 × weight + 2 × value ms | Nearest 50 ms |
+| Grab time | 1000 + 100 × weight + 2 × value ms | Nearest 50 ms (base was 500; +500 ms at the C4 third pass, §11 #48) |
 | Back-shelf reach penalty | +500 ms | §6.7 |
 | Pickpocket hold | 2000 ms | |
 | Pickpocket amount | 4–10 d | Low-weighted roll (was 8–20 d; §11 #47) |
-| Tip-off fee | 5 d | ≈ 15–20 s of thief earnings (was 10 d; §11 #47) |
+| Tip-off fee | 5 d | ≈ 15–20 s of thief earnings (was 10 d; §11 #47; kept at the C4 third pass, judged at C5, §11 #48) |
 | Wrong-grab penalty | 6 d | A bit above the tip fee (was 12 d; §11 #47) |
 | Pot | 25% of bag | Rounded down |
 | Tipper's share | ¼ of pot | |
@@ -494,7 +494,7 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Rare stock | ~1 per stall per round | No restock |
 | Stock per item | common 6, uncommon 3, rare 1 | Rows start full; the merchant refills from the rest (§6.5; was timed restock, §11 #37) |
 | Merchant front arc | ±60° of his facing | A grab at his stall inside it is caught at once, no glance, unless he serves another customer (§6.6, §11 #39) |
-| Ask about shelf trip | 3 s | Ask to turn-back: his back to the counter, no safe grab; a grab in his sight when he turns back is caught (§6.6, §11 #43, #47) |
+| Ask about turn-back | 0.5–3 s (random per ask) | Ask to turn-back, rolled from the round's seeded RNG: his back to the counter, no safe grab; a grab in his sight when he turns back is caught (§6.6, §11 #43, #47; was a fixed 3 s, §11 #48) |
 | Commotion step-out | 70% per THIEF!/catch within 6 tiles, out 3–5 s | Tuning for the C4 rerun (§6.6, §11 #43) |
 | Restock trip | every 45–75 s (random), ≤ 4 s | Only when not serving; tuning for the C4 rerun (§6.6, §11 #43) |
 | Citizen front arc | ±60° of its facing | Pickpocket victim facing the thief catches; bystanders use it too (§6.8, §11 #42) |
@@ -594,6 +594,7 @@ Design decisions made in the project before this spec (full history: `claude/mar
 45. 2026-12-09 (user, C4 review): **design principle: higher-risk plays yield higher rewards; no earning method beyond legal buy/resell may be guaranteed or near-guaranteed** (§6 intro). Follow-ups: the economy harness's bots walk with their pickpocket victims and use the new mechanics, the report is rerun, §7 proposals updated and any method with success above ~70% flagged; fee changes wait for the user (TF17 fix, then C4 again). How to play cards 3–5 are redrafted (coins attract shoppers, Ask about's safe grab, walking with the victim, picking up coins) and the user re-reviews C3 (TF15 fix; §6.19).
 46. 2026-12-09 (user): **D10 revised to a race.** The 2-tile abandon (#40) was a TV tell and is removed. Players compete with the NPCs for a coin instead: whoever starts the pick-up first (reaches the side spot and begins the look-down) gets it, and once someone has started nobody else can; a claimant that arrives to find it taken or being taken just resumes what it was doing, with no reaction. So that losing a race is no player tell, now and then (§7, second claimant, ~25%) a second passing NPC also goes for an already-claimed coin. NPC-only drops (D11) stay as they are (§6.9, §7, §10.6).
 47. 2026-12-09 (user, C4 second report): "C3 is approved. For C4, apply the updated values and all of your recommendations for flagged methods except the ask about safe grab should catch the player, the merchant should catch the player as soon as they turn back around to face the counter. They don't have to be at the counter to catch the player. So that would give only about a 3-second window for players to steal." Applied: **tip-off fee 5 d** (was 10), **wrong-grab penalty 6 d** (was 12), **pickpocket amount 4–10 d** (was 8–20) (§7). Flagged methods (economy report): (a) **serving another customer:** his glance at the others at his counter comes twice as often, every 2–4 s (§7 "Merchant serving glance interval"); (b) **called away / commotion / restock:** he glances back at his stall while he is out, the normal wind-up and look, a live grab at his stall during the look is a merchant catch (§7 "Merchant away glance-back interval", 2–4 s); (c) **coin pick-up:** unchanged; (d) **Ask about: no safe grab** (replaces #43a's one safe pickup): while he fetches (~3 s, his back to the counter) anyone at his counter may grab; the moment he turns back to face the counter, wherever he stands, any grab still in progress at his stall within his sight is caught (a merchant catch, as #39). How to play card 5 (Distract) copy and scene change with (d) (§6.6, §6.7, §6.19, §7). Follow-ups: TF8-fix-4, TF15-fix-4, then TF17-fix-2 reruns the report (no method above 70%) and C4 again.
+48. 2026-12-09 (user, C4 third pass): "Apply fix 1, except make it 0.5 seconds for the counter grabs. Yes to fix 2. And keep the fees where they're at." Applied: (1) **every grab takes 0.5 s longer**: the §6.5 base is 1000 ms (was 500), so counter grabs run 1.1–1.65 s (was 0.6–1.15 s; the report proposed +700 ms) and back-shelf grabs keep their +500 ms reach penalty on top (§6.5 table, §7 "Grab time"); (2) **Ask about turn-back is random**: he turns back 0.5–3 s after the ask, rolled per ask from the round's seeded RNG (was a fixed 3 s), so nobody can count on the window (§6.6, §6.7, §7 "Ask about turn-back"); (3) **fees kept**: tip-off fee 5 d, wrong-grab penalty 6 d, pickpocket amount 4–10 d stay as §11 #47 set them, whatever the rule proposes; judged at C5. Follow-ups: TF8-fix-5 (the random turn-back), then TF17-fix-3 reruns the report.
 
 ---
 
@@ -852,6 +853,7 @@ interface RoundStart {
 - **C4 redesign (TF0-fix-1, additive; §11 #39–#45):** citizen poses `coinLook` and `coinPickUp` (side view only, clips on the citizen rig); `Activity` `pickingUp {coin, stage: walk | look | bend, until, spot?}` and `NpcState` `pickingUp` (an NPC walks to the coin's side spot under `chasingCoin`, a player's Pick up under the `walk` stage, which stick input cancels); `Coin.source` (`toss` | `drop`), `Coin.spot` (the side spot) and `Coin.rolled` (NPCs that already rolled to claim it); `SimCommand` `pickUp {player}`; tv `coinDropped {coin, by, at}` (an NPC's own drop) and phone `pickedUp {coin, amount}`; a pick-up shows on the TV only as poses and the existing `coinPicked`, the same for NPCs and players. Merchants (`sim/merchants/types.ts`): `AwayReason` `commotion` and `restock`, the away task's `lookAt?`, `fetch.safeFor?` (the Ask about asker's one safe counter grab) `MerchantDesk.restockAt?` and `MerchantsApi.shelfOpenFor?(world, merchant, actor)` (the shelf for that actor: he is out, or serving someone else; the hold machine prefers it to `isAway`). Balance: `coins`, `merchants.frontArcDeg`/`askAboutMs`/`commotion`/`restock`, `npcGlance.frontArcDeg`/`bystanderChance`/`bystanderRange`; `toss.merchantRange` and `npcs.coinChaseChance` stay but are unused once the TF13 fix lands. No new step slot: claims, drops and pick-ups run in `distractions`, front-arc catches in `merchants` and `pickpocket`. TF13-fix-1 (additive): `NpcNav.coin?` (the coin an NPC is walking to claim or picking up; `chaseCoin(ctx, c, at, coin?)`, `endCoinErrand(c)`), `distractions` exports `pickableCoin`, `pickerOf`, `sideSpot`, `coinValue` and `COIN_TUNING` (`secondClaimChance`, §11 #46); `coins.abandonRange` is unused (the race, §11 #46).
 - **Merchant C4 redesign (TF8-fix-2, additive; §11 #39, #43):** the merchants step catches by sight every step (a live grab at his stall in his front arc, or by the customer he attends, unless he serves another customer; never the Ask about safe hold) before his glance; rules and geometry in `sim/merchants/sight.ts` (`inFrontArc`, `attending`, `servingOther`, `shelfOpenFor`, the counter-end walk points `endOnLine`/`outFront`/`behindStall`, `behindCounter`, `crossesCounter`), which the stall view (`stalls.shelfOpen`) and the hold machine (`MerchantsApi.shelfOpenFor`) share. `MerchantTask` `fetch.until?` (the Ask about trip's end) and `MerchantDesk.safeHold?` (the asker's safe hold). `Merchant.spot` is `away` only while he is outside the space behind his counter, so every trip out (NPC call, commotion, restock) opens the shelf once he has walked round the counter end. Commotions (NPC THIEF!, merchant shout, caught thief) are read from world state (`sim/merchants/commotion.ts`); restock and commotion rolls use their own streams `restock:<stall>` and `commotion:<stall>`. Walk tuning (`endInset`, `behindShelf`) in `MERCHANT_TUNING`.
 - **C4 second report (TF0-fix-2, additive; §11 #47):** balance `merchants.servingGlanceIntervalMs` (2–4 s: his glance interval toward the others at his counter while he serves another customer, in place of `glanceIntervalMs`; suspicion still multiplies the rate) and `merchants.awayGlanceIntervalMs` (2–4 s: while `spot` is `away`, a glance back at his stall with the usual `windupMs`/`lookMs`, first one interval after he leaves; a live grab at his stall when the look lands is a merchant catch). Ask about: `askAboutMs` now runs from the ask to the moment he turns back to face the counter (then he walks back); no safe grab, so `fetch.safeFor` and `MerchantDesk.safeHold` keep their names (frozen) but are unused once TF8-fix-4 lands, and the sight check covers a fetching merchant from the turn on.
+- **C4 third pass (TF0-fix-3; §11 #48):** `balance.grab.baseMs` 500 → 1000 (every grab +500 ms; values, not names). `merchants.askAboutMs` is now a `Range` ([500, 3000]): the merchants system rolls each Ask about's turn-back from the round's seeded RNG when he starts the fetch (determinism kept) and stores it as the fetch's `until`; nothing else reads it except the bots, which can't know the rolled time. `grabMs(def, fromShelf, grab = balance.grab)` takes the grab rule as an optional third argument so the sim reads it from the `Content` it was given (the economy harness's overrides reach grab times).
 - **Disguise invariants** (tests, TF7, TF12, TF21): `WorldView` and every `tv` event are identical in
   shape for a player-controlled character and an NPC; `SfxCue` has no grab or pickpocket cue; player
   characters walk with NPC gait speeds below jog; outfits for players and NPCs come from one `assignOutfit`
@@ -1028,7 +1030,7 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 | `src/shared/hold.ts` | `HoldKind`, `holdStart` / `holdEnd`, `HoldEstimator` |
 | `src/shared/viewer/types.ts`, `src/shared/blob-transfer/types.ts` | `StallView`, `TipSnapshot`, `HitArea`; `Chunk`, `Ack`, limits |
 | `src/shared/sfx.ts`, `src/shared/audio/types.ts` | `SfxCue`, `Sfx`, `noopSfx`; `AudioMap` |
-| `src/content/types.ts` | items, shops, rarity, balance, layout; additive at TF9-fix-1: `guards.escortSpeed`; additive at TF0-fix-1 (C4): `coins`, `merchants.frontArcDeg`/`askAboutMs`/`commotion`/`restock`, `npcGlance.frontArcDeg`/`bystanderChance`/`bystanderRange`; additive at TF0-fix-2 (C4 second report): `merchants.servingGlanceIntervalMs`, `merchants.awayGlanceIntervalMs` |
+| `src/content/types.ts` | items, shops, rarity, balance, layout; additive at TF9-fix-1: `guards.escortSpeed`; additive at TF0-fix-1 (C4): `coins`, `merchants.frontArcDeg`/`askAboutMs`/`commotion`/`restock`, `npcGlance.frontArcDeg`/`bystanderChance`/`bystanderRange`; additive at TF0-fix-2 (C4 second report): `merchants.servingGlanceIntervalMs`, `merchants.awayGlanceIntervalMs`; TF0-fix-3 (C4 third pass): `merchants.askAboutMs` becomes a `Range` (same name, rolled per ask); `grabMs(def, fromShelf, grab?)` takes an optional grab rule (additive) |
 | `src/host/sim/types.ts`, `snapshot.ts`, `events.ts`, `systems.ts` | `World` and its entities, `PlayerInput`, `SimCommand`, `RoundStart`; `WorldView`, `RevealView`, `DebugView`; `SimEvent`; the step order and `StepContext`; additive at TF12-fix-1: `MerchantView.glanceToward?` (the glance's aim point, a ground position, never an id); additive at TF14: phone `SimEvent`s `pickpocketFailed`, `closeCall {cause}`, `tipPaid {tip, fee, landed}` (match stats; no `tv` event), and `movement.ts` `POSE_OVERRIDES` (systems that own a pose register a `(c) => PoseId \| null`); additive at TF16: `World.lifecycle?` (`LifecycleState` in `sim/lifecycle/types.ts`: walk-ons, leavers, the transition rush); additive at TF0-fix-1 (C4): `PoseId` `coinLook`/`coinPickUp`, `Activity` `pickingUp`, `NpcState` `pickingUp`, `Coin.source`/`spot`/`rolled`, `SimCommand` `pickUp`, tv `coinDropped`, phone `pickedUp` |
 | `src/host/sim/<subsystem>/{index,types}.ts` | each subsystem's step and API (`raiseAlert`, the ledger keyed by `Side` (additive at TF10: `settleCatch`, `chargeWrongGrab`, `chargeTipFee`, `roundHauls`, optional `createLedger(packCapacity)`), the distraction handler list, `assignOutfit`, …); additive at TF0-fix-1 (C4): merchants `AwayReason` `commotion`/`restock`, away `lookAt?`, `fetch.safeFor?`, `MerchantDesk.restockAt?`, `MerchantsApi.shelfOpenFor?`; additive at TF14-fix-3 (C4): `pickpocket/index.ts` exports `inFrontArc` (citizen front arc, `npcGlance.frontArcDeg`) beside `isBehind`, both from `pickpocket/arcs.ts`; additive at TF8-fix-2: merchants `fetch.until?`, `MerchantDesk.safeHold?`, the `sight.ts`/`commotion.ts` exports, stalls `shelfOpen` |
 | `src/host/match/types.ts`, `src/host/ui/types.ts` | `MatchPhase`, `Side`, `MatchState`, `RoundResult`; `TvView`; additive at TF6: `TvControl`, `TvAnchors`; additive at TF18: `TvPodiumRow.outfit?` (last-round outfit for the podium character, §6.15); additive at TF16: `MatchPlayer.outfit?` (last-round outfit, filled into `TvPodiumRow.outfit` at the podium) |

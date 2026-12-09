@@ -264,8 +264,8 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
     r.step([{ k: 'dialog', player: 'p1', pick: 'ask', slot: shelf.slot }]);
     const t = m.desk!.task;
     expect(t).toMatchObject({ k: 'fetch', phase: 'get', customer: r.player(1).id });
-    expect((t as { until?: number }).until).toBe(at + ticks(mb.askAboutMs));
-    return { r, m, at, turn: at + ticks(mb.askAboutMs) };
+    expect((t as { until?: number }).until).toBe(at + ticks(mb.askAboutMs[1]));
+    return { r, m, at, turn: at + ticks(mb.askAboutMs[1]) };
   }
 
   it('no glance while he fetches, even when one is due', () => {
@@ -337,8 +337,8 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
     const { r, m, at } = asked(1);
     until(r, () => m.desk!.task.k === 'show', ticks(4000));
     expect(m.desk!.task.k).toBe('show');
-    expect(r.sim.world.tick - at).toBeGreaterThanOrEqual(ticks(mb.askAboutMs));
-    expect(r.sim.world.tick - at).toBeLessThanOrEqual(ticks(mb.askAboutMs + 1000));
+    expect(r.sim.world.tick - at).toBeGreaterThanOrEqual(ticks(mb.askAboutMs[1]));
+    expect(r.sim.world.tick - at).toBeLessThanOrEqual(ticks(mb.askAboutMs[1] + 1000));
     expect(m.desk!.safeHold ?? null).toBeNull(); // retired: never set
   });
 });

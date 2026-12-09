@@ -981,6 +981,15 @@ the moment he turns back to face the counter. Runs in order; the middle row in p
 | 2 | TF15-fix-4 | sonnet | Card 5 (Distract) copy per SPEC §6.19 outline and its Ask about scene (he turns away, a swipe, he turns back and catches a slow one) | `src/content/rules.ts`, `src/host/ui/rules/**`, `src/host/scene/rules/**`, `e2e/tf15-*.spec.ts` |
 | 3 | TF17-fix-2 | opus | Bots drop the safe grab and race the turn-back; rerun the report at the new values; confirm no method > 70% (flag any that is); then C4 again | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
 
+**C4 third pass (2026-12-09, SPEC §11 #48).** The user: "Apply fix 1, except make it 0.5 seconds for
+the counter grabs. Yes to fix 2. And keep the fees where they're at." Runs in order on one branch.
+
+| Step | Fix | Model | Scope | Owns |
+| --- | --- | --- | --- | --- |
+| 1 | TF0-fix-3 | opus | SPEC §6.5 (base 1000 ms, table), §6.6/§6.7/§7 (Ask about turn-back 0.5–3 s), §11 #48, §12; `grab.baseMs` 1000, `merchants.askAboutMs` a range, `grabMs` optional grab rule | `SPEC.md`, `BUILD_PLAN.md`, `src/content/**` (not `rules.ts`), contract files additively |
+| 2 | TF8-fix-5 | opus | Roll the Ask about turn-back per ask from the seeded RNG; catch rule unchanged; tf8 e2e no longer assumes 3 s | `src/host/sim/merchants/**`, `src/host/sim/stalls/**`, `e2e/tf8-*.spec.ts` |
+| 3 | TF17-fix-3 | opus | Bots can't know the turn-back; harness grab times from its content; rerun; explain the pickpocket and Catch! drops; §7 rule shown, fees kept until C5 | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
+
 ## 4. Subagent brief template
 
 ```text
@@ -1062,6 +1071,7 @@ Rules:
   - [x] SPEC §12 written; §6.17, §10.4, §11 updated
   - [x] TF0-fix-1: C4 redesign recorded (SPEC §6, §7, §11 #39–#45, §12), contracts + balance keys, `roundMs` 210 s, fix wave planned
   - [x] TF0-fix-2: C4 second report recorded (SPEC §6.6, §6.7, §6.19, §7, §11 #47, §12), tip fee 5, wrong grab 6, pickpocket 4–10, serving/away glance keys, follow-ups planned
+  - [x] TF0-fix-3: C4 third pass recorded (SPEC §6.5, §6.6, §6.7, §7, §11 #48, §12): grab base +500 ms, Ask about turn-back 0.5–3 s (`askAboutMs` a range), fees kept
   - [x] Content data: balance (every §7 value), items, shops, layout + tests
   - [x] Contracts: messages, hold, viewer, blob-transfer types, sim types/snapshot/systems/events, match + TvView, sfx + AudioMap
   - [x] Subsystem stubs, LICENSES.json + test, devDeps + lockfile
@@ -1110,6 +1120,7 @@ Rules:
   - [x] TF8-fix-2: front-arc catches, serving-another window, Ask about safe grab, commotion and restock trips around the counter (D1–D3, D13–D14)
   - [x] TF8-fix-3: restock route never crosses the counter (the e2e crossing was a sampling artifact; headless every-step check added)
   - [x] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
+  - [ ] TF8-fix-5: Ask about turn-back rolled per ask (0.5–3 s, seeded RNG) (§11 #48)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1172,6 +1183,7 @@ Rules:
   - [ ] User re-approved C4 (rerun report)
   - [x] TF17-fix-2: rerun the report on the §11 #47 rules and values, confirm no method > 70% (four still flagged, fixes proposed)
   - [ ] User approved C4 (applied values + rerun report)
+  - [ ] TF17-fix-3: rerun the report on the §11 #48 rules (grab +500 ms, random turn-back), bots can't know the turn-back, harness grab times from its content, pickpocket and Catch! drops explained; fees kept until C5
 - **TF18**
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (TF16 outfit wiring merged)
   - [x] Merged to `thieves-forum` and pushed
@@ -1616,6 +1628,11 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17-fix-2] decision: the "Ask about safe grab" method is now `askWindow` ("Ask about window grab"): every counter grab that starts during an Ask about fetch before the turn-back, by the asker or anyone else at his counter, read from the world before the step (the retired `safeHold` read is gone). The second report's numbers are kept in `report.ts` (`SECOND_REPORT`) for the "Since the second report" table and the §7 comparison; the §7 section adds a verdict line (the current fee in seconds of earnings, and whether the rule's proposals equal the applied values). No changeset (scripts and tests only, as TF17).
 - [TF17-fix-2] decision: the flagged-method fixes cite what-if runs made for this report (same 20 seeds and bots, not committed): base glance 2–4 s, 1–6 s or 0–3 s left the back-turned window at 80–90%; a fixed 2 s Ask about turn-back gave 92% and a ±50% time misread 89%; all grabs +700 ms put the counter windows at 37–57%. The random-turn-back estimate for Ask about (0.5–3 s, ~66%) is computed from the counter grab times, not run, because the sim takes `askAboutMs` as one number.
 - [TF17-fix-2] decision (harness note, not a sim bug): `content/items.ts` `grabMs` reads the module's `balance`, not the `Content` passed to `createSim`/`runHarness`, so a what-if that overrides `balance.grab` through the content has no effect on grab times; the what-if above patched the module value.
+- [TF0-fix-3] decision: the user's "make it 0.5 seconds for the counter grabs" is applied as `grab.baseMs` 500 → 1000 (SPEC §6.5 rule 1000 + 100 × weight + 2 × value), as the brief says: every grab, counter and back shelf, takes 0.5 s longer, and the back shelf keeps its +500 ms reach on top (no separate counter penalty key). The §6.5 table is regenerated (+500 for all 34); `items.json` is the art delivery's and keeps the old numbers, so `content.test` checks the game's times against it + 500.
+- [TF0-fix-3] contract~: `src/content/types.ts` `merchants.askAboutMs` changes type `number` → `Range` ([500, 3000]), same name, because the user made the turn-back random (§11 #48) and the brief names that key. Not additive; its two readers (`sim/merchants/index.ts`, `sim/bots/brain.ts`) are updated on this branch, and this commit reads the range's maximum in both (one line each, outside its Owns) so every commit typechecks; TF8-fix-5 and TF17-fix-3 replace those lines. The §7 row is renamed "Ask about shelf trip" → "Ask about turn-back".
+- [TF0-fix-3] contract+: `grabMs(def, fromShelf, grab = balance.grab)` takes an optional grab rule, so callers that hold a `Content` pass `content.balance.grab` (the TF17-fix-2 harness snag; TF8-fix-5 and TF17-fix-3 make the sim's callers pass it).
+- [TF0-fix-3] decision: fees stay 5 d / 6 d / 4–10 d (user: "keep the fees where they're at"), judged at C5; SPEC §7's tip-fee note says so.
+- [TF0-fix-3] decision: `merchants/__tests__/theft.test.ts` (TF8's) "the TV only sees the item leave" now ignores other stalls' merchants calling out to the crowd, because with the grab 0.5 s longer one of them can call out during it; the grab itself still emits only `stallChanged`.
 
 ## 9. Final handoff (and early setup)
 

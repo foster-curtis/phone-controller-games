@@ -299,9 +299,11 @@ export interface Balance {
     frontArcDeg: number;
     /**
      * TF0-fix-1 (§6.7, §11 #43): Ask about: turned to the back shelf, ms. Since TF0-fix-2 (§11 #47) it
-     * runs from the ask until he turns back to face the counter; there is no safe grab.
+     * runs from the ask until he turns back to face the counter; there is no safe grab. Since TF0-fix-3
+     * (§11 #48) a range: the turn-back time is rolled per ask from the sim's seeded RNG, so nobody can
+     * count on it (was one number, 3000).
      */
-    askAboutMs: number;
+    askAboutMs: Range;
     /**
      * TF0-fix-1 (§6.6, §11 #43): each THIEF! shout or catch within `radius` tiles of his counter sends
      * him out round the counter, with probability `chance`, to look for a random time in `ms`.

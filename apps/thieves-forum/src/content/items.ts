@@ -2,7 +2,7 @@
 // Items are data: growing to the full set (SPEC §9) is content, not code. Grab time is computed from
 // the §6.5 rule by `grabMs()`, never stored. content.test checks every field against items.json.
 import { balance } from './balance';
-import type { ItemDef, ItemId, Placement, Rarity, ShopId } from './types';
+import type { Balance, ItemDef, ItemId, Placement, Rarity, ShopId } from './types';
 
 export const ITEMS = [
   {
@@ -366,11 +366,15 @@ export function itemsOf(shop: ShopId): ItemDef[] {
 }
 
 /**
- * Grab time (SPEC §6.5): `500 + 100 × weight + 2 × value`, rounded to the nearest 50 ms, plus the
- * back-shelf reach penalty (§6.7) when `fromShelf`.
+ * Grab time (SPEC §6.5): `1000 + 100 × weight + 2 × value`, rounded to the nearest 50 ms, plus the
+ * back-shelf reach penalty (§6.7) when `fromShelf`. `g` defaults to this module's balance; the sim
+ * passes its `Content`'s so a harness override reaches grab times (TF0-fix-3).
  */
-export function grabMs(def: Pick<ItemDef, 'value' | 'weight'>, fromShelf = false): number {
-  const g = balance.grab;
+export function grabMs(
+  def: Pick<ItemDef, 'value' | 'weight'>,
+  fromShelf = false,
+  g: Balance['grab'] = balance.grab,
+): number {
   const raw = g.baseMs + g.perWeightMs * def.weight + g.perValueMs * def.value;
   return Math.round(raw / g.roundToMs) * g.roundToMs + (fromShelf ? g.reachPenaltyMs : 0);
 }

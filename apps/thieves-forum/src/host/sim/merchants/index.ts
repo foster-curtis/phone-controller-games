@@ -1082,7 +1082,7 @@ function dialogPick(
     // no grab is safe: from his turn back his sight catches (SPEC §6.6, §11 #47; TF8-fix-4).
     const s = stallOf(ctx.world, m.stall);
     if (s && fetchable(s, cmd.slot)) {
-      const until = ctx.world.tick + ctx.ticks(ctx.content.balance.merchants.askAboutMs);
+      const until = ctx.world.tick + ctx.ticks(ctx.content.balance.merchants.askAboutMs[1]);
       setTask(m, { k: 'fetch', phase: 'get', slot: cmd.slot, customer: c.id, until });
       m.glance = null;
     }

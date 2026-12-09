@@ -58,13 +58,24 @@ describe('items', () => {
     }
   });
 
-  it('grabMs equals the §6.5 table and items.json for all 34', () => {
+  // items.json is the art delivery's (read-only) and keeps the pre-C4-third-pass 500 ms base; the game
+  // adds 500 ms to every grab since §11 #48 (base 1000).
+  const BASE_SHIFT_MS = 500;
+
+  it('grabMs equals the §6.5 table and items.json (+500 ms base, §11 #48) for all 34', () => {
     expect(Object.keys(GRAB_TABLE)).toHaveLength(34);
+    expect(balance.grab.baseMs).toBe(1000);
     for (const [n, i] of ITEMS.entries()) {
       expect(grabMs(i), i.id).toBe(GRAB_TABLE[i.name]);
-      expect(grabMs(i), i.id).toBe(json.items[n]!.grabMs);
+      expect(grabMs(i), i.id).toBe(json.items[n]!.grabMs + BASE_SHIFT_MS);
       expect(grabMs(i, true)).toBe(grabMs(i) + balance.grab.reachPenaltyMs);
     }
+  });
+
+  it('grabMs reads the grab rule it is given (a harness override reaches it)', () => {
+    const i = ITEMS[0]!;
+    expect(grabMs(i, false, { ...balance.grab, baseMs: 0 })).toBe(grabMs(i) - 1000);
+    expect(grabMs(i, true, { ...balance.grab, reachPenaltyMs: 0 })).toBe(grabMs(i));
   });
 
   it('ids are unique and icons exist', () => {
@@ -165,7 +176,7 @@ const SEVEN: [string, () => unknown, unknown][] = [
       balance.grab.perValueMs,
       balance.grab.roundToMs,
     ],
-    [500, 100, 2, 50],
+    [1000, 100, 2, 50],
   ],
   ['Back-shelf reach penalty', () => balance.grab.reachPenaltyMs, 500],
   ['Pickpocket hold', () => balance.pickpocket.holdMs, 2000],
@@ -219,7 +230,7 @@ const SEVEN: [string, () => unknown, unknown][] = [
   ['Rare stock', () => balance.stock.raresPerStall, 1],
   ['Stock per item', () => ({ ...balance.stock.perItem }), { common: 6, uncommon: 3, rare: 1 }],
   ['Merchant front arc', () => balance.merchants.frontArcDeg, 60],
-  ['Ask about shelf trip', () => balance.merchants.askAboutMs, 3000],
+  ['Ask about turn-back', () => [...balance.merchants.askAboutMs], [500, 3000]],
   [
     'Commotion step-out',
     () => [
