@@ -63,9 +63,9 @@ export type MerchantTask =
        */
       safeFor?: EntityId | null;
       /**
-       * TF8-fix-2 (Ask about, SPEC §6.6): the tick his ~3 s shelf trip (`merchants.askAboutMs`) ends,
-       * back at the counter; he stays at the shelf until it's time to walk back. Unset for an NPC's
-       * bring forward.
+       * TF8-fix-2 (Ask about, SPEC §6.6): the tick his shelf trip ends and he turns back to face the
+       * counter; he stays at the shelf until then. Since TF8-fix-5 (§11 #48) rolled per ask in
+       * `merchants.askAboutMs` (0.5–3 s). Unset for an NPC's bring forward.
        */
       until?: Tick;
     }

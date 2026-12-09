@@ -741,7 +741,7 @@ function stepTask(ctx: StepContext, m: Merchant, arrived: readonly EntityId[]): 
         }
         if (!walk(ctx, m, shelfSpot(d, m.x))) return;
         stand(m, FACE_SHELF);
-        // Ask about (TF8-fix-4, SPEC §6.6, §11 #47): his back stays turned until `askAboutMs` after
+        // Ask about (TF8-fix-4, SPEC §6.6, §11 #47): his back stays turned until the rolled turn-back after
         // the ask; then he turns back to face the counter (his sight check catches from this step on)
         // and walks the item over.
         if (t.until !== undefined && w.tick < t.until) return;
@@ -1053,7 +1053,7 @@ function grab(ctx: StepContext, c: Character, stall: StallId, slot: number): voi
   const def = ctx.content.items.find((i) => i.id === sl.item);
   if (!def) return;
   if (slotState(w, s, sl, c.id, def, packWeightOf(c), ctx.content) !== 'free') return;
-  holds.armGrab(ctx, c.id, stall, slot, tileGrabMs(def, sl));
+  holds.armGrab(ctx, c.id, stall, slot, tileGrabMs(def, sl, ctx.content));
 }
 
 function dialogPick(
@@ -1078,11 +1078,17 @@ function dialogPick(
     if (p) ctx.emit({ ch: 'phone', player: p, e: 'merchantReply', stall: m.stall, line });
     nodTo(ctx, m, c.id);
   } else if (cmd.pick === 'ask') {
-    // He turns around to fetch it, his back to the counter, for `askAboutMs` (no glance meanwhile);
-    // no grab is safe: from his turn back his sight catches (SPEC §6.6, §11 #47; TF8-fix-4).
+    // He turns around to fetch it, his back to the counter, for a time rolled per ask from
+    // `askAboutMs` (no glance meanwhile); no grab is safe: from his turn back his sight catches (SPEC
+    // §6.6, §11 #47; TF8-fix-4). The roll (§11 #48, TF8-fix-5) has its own seeded stream, so the
+    // `merchant:<stall>` stream draws the same count as before.
     const s = stallOf(ctx.world, m.stall);
     if (s && fetchable(s, cmd.slot)) {
-      const until = ctx.world.tick + ctx.ticks(ctx.content.balance.merchants.askAboutMs[1]);
+      const turnMs = between(
+        ctx.rng(`askAbout:${m.stall}`),
+        ctx.content.balance.merchants.askAboutMs,
+      );
+      const until = ctx.world.tick + ctx.ticks(turnMs);
       setTask(m, { k: 'fetch', phase: 'get', slot: cmd.slot, customer: c.id, until });
       m.glance = null;
     }

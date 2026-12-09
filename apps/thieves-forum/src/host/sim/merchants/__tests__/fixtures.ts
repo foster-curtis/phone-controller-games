@@ -55,8 +55,8 @@ export interface Rig {
   pins: (() => void)[];
 }
 
-export function rig(players = 2, content: Content = CONTENT): Rig {
-  const sim = createSim(roundStart(1, players, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), content);
+export function rig(players = 2, content: Content = CONTENT, seed = 1): Rig {
+  const sim = createSim(roundStart(seed, players, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), content);
   sim.world.phase = 'play';
   sim.world.phaseEndsAt = 1_000_000;
   sim.world.plannedNpcs = 0;

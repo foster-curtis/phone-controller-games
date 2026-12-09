@@ -149,8 +149,12 @@ export function shelfOpen(world: World, stall: Stall, viewer: EntityId): boolean
   return m != null && shelfOpenFor(world, m, viewer);
 }
 
-/** A tile's grab time now: the §6.5 rule plus the back-shelf reach penalty (SPEC §6.7). */
-export const tileGrabMs = (def: ItemDef, sl: StallSlot): number => grabMs(def, sl.row === 'shelf');
+/**
+ * A tile's grab time now: the §6.5 rule plus the back-shelf reach penalty (SPEC §6.7), from `content`'s
+ * grab rule when given (TF8-fix-5: the sim's own `Content`, so a harness override reaches it).
+ */
+export const tileGrabMs = (def: ItemDef, sl: StallSlot, content?: Content): number =>
+  grabMs(def, sl.row === 'shelf', content?.balance.grab);
 
 /** One slot's state for `viewer` (priority: taken, out of reach, too heavy). */
 export function slotState(
@@ -196,7 +200,7 @@ export function stallViewFor(
       item: def.id,
       name: def.name,
       price: def.value,
-      grabMs: tileGrabMs(def, sl),
+      grabMs: tileGrabMs(def, sl, content),
       rarity: def.rarity,
       state: slotState(world, stall, sl, char?.id ?? -1, def, weight, content),
     };

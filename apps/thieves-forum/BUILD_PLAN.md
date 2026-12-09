@@ -1120,7 +1120,7 @@ Rules:
   - [x] TF8-fix-2: front-arc catches, serving-another window, Ask about safe grab, commotion and restock trips around the counter (D1–D3, D13–D14)
   - [x] TF8-fix-3: restock route never crosses the counter (the e2e crossing was a sampling artifact; headless every-step check added)
   - [x] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
-  - [ ] TF8-fix-5: Ask about turn-back rolled per ask (0.5–3 s, seeded RNG) (§11 #48)
+  - [x] TF8-fix-5: Ask about turn-back rolled per ask (0.5–3 s, seeded RNG) (§11 #48)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1633,6 +1633,9 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF0-fix-3] contract+: `grabMs(def, fromShelf, grab = balance.grab)` takes an optional grab rule, so callers that hold a `Content` pass `content.balance.grab` (the TF17-fix-2 harness snag; TF8-fix-5 and TF17-fix-3 make the sim's callers pass it).
 - [TF0-fix-3] decision: fees stay 5 d / 6 d / 4–10 d (user: "keep the fees where they're at"), judged at C5; SPEC §7's tip-fee note says so.
 - [TF0-fix-3] decision: `merchants/__tests__/theft.test.ts` (TF8's) "the TV only sees the item leave" now ignores other stalls' merchants calling out to the crowd, because with the grab 0.5 s longer one of them can call out during it; the grab itself still emits only `stallChanged`.
+- [TF8-fix-5] decision: the Ask about turn-back is rolled uniformly in `askAboutMs` (0.5–3 s) when he starts the fetch, from a new seeded stream `askAbout:<stall>` (so `merchant:<stall>` draws the same count as before), and stored as the fetch's `until`; the rest of TF8-fix-4's rule is unchanged (he turns at `until` or on reaching the shelf, whichever is later, and his sight catches from that step). C4c-ask-random tests the range, the spread and determinism per seed; the C4b-3 tests pin `until` to 3 s so they keep a known turn-back.
+- [TF8-fix-5] decision: the grab times the sim hands out come from the sim's `Content` (`tileGrabMs(def, sl, content)` in the stall view and `armGrab`), so the economy harness's content reaches them (the TF17-fix-2 snag; `holds` reads them in TF17-fix-3).
+- [TF8-fix-5] decision: `e2e/tf8-merchants.spec.ts` (C4b-3) pins the rolled turn-back to 3 s through a new hook group `src/host/debugHooks/tf8fix5.ts` (`askTurnBack`, `pinAskTurnBack`; append-only registry, outside the Owns list), after checking the roll was at most 3 s, because a 0.5 s roll can't fit the quick grab (grabs are ≥ 1.1 s since §11 #48).
 
 ## 9. Final handoff (and early setup)
 

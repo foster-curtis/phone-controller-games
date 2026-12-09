@@ -110,13 +110,23 @@ test('(C4b-3) Ask about: a quick grab while he fetches is kept; one still live w
   const mark = await lastSeq(tv);
   await ask.first().click();
   await expect(sheet(A, 'dialog')).toHaveCount(0);
-  await expect.poll(async () => (await merchantNow(tv, s.id)).task).toBe('fetch');
+  // He turns back a time rolled per ask in `askAboutMs` (0.5–3 s, §11 #48; 60 ticks a second at time
+  // scale 1). As soon as he is fetching, the debug hook pins the turn-back to 3 s from now (the
+  // range's top), so the quick grab below fits and the late one is still live at the turn.
+  type Pin = { rolled: number; tick: number; until: number } | null;
+  let pin: Pin = null;
+  await expect
+    .poll(async () => (pin = await pcg<Pin>(tv, 'pinAskTurnBack', s.id, 180)), {
+      timeout: 5000,
+      intervals: [16],
+    })
+    .not.toBeNull();
+  const { rolled, tick, until: turn } = pin!;
+  expect(rolled - tick).toBeLessThanOrEqual(180); // the roll was in range (at most 3 s)
+  expect(rolled).toBeGreaterThan(tick);
   const bag = async () => (await pcg<{ items: string[] }>(tv, 'bag', a)).items.length;
   const caught = async () =>
     (await tvLog(tv)).some((e) => e.seq > mark && e.e === 'shout' && e.at === aId);
-  // He turns back `askAboutMs` (3 s) after the ask (60 ticks a second at time scale 1); the fetch
-  // was seen a few ticks after the ask, so this errs late.
-  const turn = (await merchantNow(tv, s.id)).tick + 180;
   // His back is turned: a quick grab right away ends in the bag (no shout).
   await press(A, await dearestTile(A));
   await expect.poll(bag, { timeout: 5000 }).toBe(1);

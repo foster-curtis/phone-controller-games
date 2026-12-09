@@ -3,8 +3,9 @@
 // suspicion still applies); C4b-2 while he is out he glances back at his stall every
 // `awayGlanceIntervalMs` (first one interval after he leaves, wind-up then look, not scaled by
 // suspicion) and a live grab at his stall when the look lands is a merchant catch; C4b-3 Ask about has
-// no safe grab: no glance while he fetches, and from the turn back (`askAboutMs` after the ask) any grab
-// at his stall in his front arc is caught at once, wherever he stands.
+// no safe grab: no glance while he fetches, and from the turn back (rolled in `askAboutMs` after the
+// ask) any grab at his stall in his front arc is caught at once, wherever he stands. C4c-ask-random
+// (TF8-fix-5, §11 #48): the turn-back is rolled per ask in 0.5–3 s from the seeded RNG.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTENT, grabMs, item } from '../../../../content';
 import type { Content } from '../../../../content/types';
@@ -250,7 +251,10 @@ describe('C4b-2: out from behind the counter he glances back at his stall (SPEC 
 });
 
 describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6.6, §6.7, §11 #47)', () => {
-  /** p1 asks about a shelf item (p2 browsing beside); returns the ask's tick. */
+  /**
+   * p1 asks about a shelf item (p2 browsing beside); returns the ask's tick. The rolled turn-back
+   * (C4c-ask-random below) is pinned to the range's maximum, 3 s, so these rules run on a known time.
+   */
   function asked(players = 2) {
     const r = rig(players);
     noRestock(r);
@@ -264,7 +268,10 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
     r.step([{ k: 'dialog', player: 'p1', pick: 'ask', slot: shelf.slot }]);
     const t = m.desk!.task;
     expect(t).toMatchObject({ k: 'fetch', phase: 'get', customer: r.player(1).id });
-    expect((t as { until?: number }).until).toBe(at + ticks(mb.askAboutMs[1]));
+    const until = (t as { until?: number }).until!;
+    expect(until).toBeGreaterThanOrEqual(at + ticks(mb.askAboutMs[0]));
+    expect(until).toBeLessThanOrEqual(at + ticks(mb.askAboutMs[1]));
+    (t as { until?: number }).until = at + ticks(mb.askAboutMs[1]);
     return { r, m, at, turn: at + ticks(mb.askAboutMs[1]) };
   }
 
@@ -333,12 +340,49 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
     expect(caughtOf(ev, 'p2')).toHaveLength(1);
   });
 
-  it('the item is still shown after the turn back, about 3 s after the ask', () => {
+  it('the item is still shown after the turn back (pinned to 3 s after the ask)', () => {
     const { r, m, at } = asked(1);
     until(r, () => m.desk!.task.k === 'show', ticks(4000));
     expect(m.desk!.task.k).toBe('show');
     expect(r.sim.world.tick - at).toBeGreaterThanOrEqual(ticks(mb.askAboutMs[1]));
     expect(r.sim.world.tick - at).toBeLessThanOrEqual(ticks(mb.askAboutMs[1] + 1000));
     expect(m.desk!.safeHold ?? null).toBeNull(); // retired: never set
+  });
+});
+
+describe('C4c-ask-random: the Ask about turn-back is rolled per ask (SPEC §6.6, §7, §11 #48)', () => {
+  /** p1 asks about a shelf item in a fresh round of `seed`; the rolled turn-back, ms. */
+  function roll(seed: number): number {
+    const r = rig(1, CONTENT, seed);
+    noRestock(r);
+    withLedger();
+    r.browse(1, BAKERY, 0.45);
+    const m = r.merchant(BAKERY);
+    untilDialog(r, m);
+    const shelf = bySpeed(r, 'shelf')[0]!;
+    const at = r.sim.world.tick;
+    r.step([{ k: 'dialog', player: 'p1', pick: 'ask', slot: shelf.slot }]);
+    const t = m.desk!.task as { k: string; until?: number };
+    expect(t.k).toBe('fetch');
+    return (t.until! - at) * (1000 / 60);
+  }
+  const seeds = Array.from({ length: 24 }, (_, i) => i + 1);
+
+  it('every roll lies in askAboutMs (0.5–3 s) and they spread over it', () => {
+    expect([...mb.askAboutMs]).toEqual([500, 3000]);
+    const all = seeds.map(roll);
+    for (const ms of all) {
+      expect(ms).toBeGreaterThanOrEqual(mb.askAboutMs[0] - 1000 / 60);
+      expect(ms).toBeLessThanOrEqual(mb.askAboutMs[1] + 1000 / 60);
+    }
+    expect(new Set(all.map((ms) => Math.round(ms))).size).toBeGreaterThan(all.length / 2);
+    expect(Math.min(...all)).toBeLessThan(1250);
+    expect(Math.max(...all)).toBeGreaterThan(2250);
+  });
+
+  it('the same seed gives the same turn-back (deterministic); seeds differ', () => {
+    const a = seeds.slice(0, 6).map(roll);
+    expect(seeds.slice(0, 6).map(roll)).toEqual(a);
+    expect(new Set(a).size).toBeGreaterThan(1);
   });
 });
