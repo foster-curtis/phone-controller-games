@@ -103,6 +103,10 @@ test('buy, sell to the pawnbroker, sell to an NPC, toss a coin', async ({ browse
   const fresh = async () => (await pcg<TvEv[]>(tv, 'tvLog')).filter((e) => e.seq > seq0);
   await expect.poll(async () => (await fresh()).map((e) => e.e)).toContain('coinToss');
   await expect.poll(async () => (await fresh()).map((e) => e.e)).toContain('coinLanded');
+  // The eager shopper (kept standing in claim range by the hook) claims it.
+  await expect
+    .poll(async () => (await pcg<{ claimedBy: number | null }[]>(tv, 'coinClaims'))[0]?.claimedBy)
+    .not.toBeNull();
   // A second tap inside the cooldown costs nothing.
   await A.page.locator('[data-role=toss]').click({ force: true });
   await A.page.waitForTimeout(300);

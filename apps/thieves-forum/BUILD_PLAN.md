@@ -1126,6 +1126,7 @@ Rules:
   - [x] Economy e2e
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF13-fix-1: coins attract NPCs only, claims, side-on pick-up, abandon, NPC drops, player Pick up with walk + button (D7–D11)
+  - [x] TF13-fix-2: economy e2e green with the C4 merchant rules (the eager claimant stays in claim range until it claims)
 - **TF14**
   - [x] Pickpocket + NPC glance/shout + tests
   - [x] Tip-offs (snapshot, judge, locked-in catch, payout) + tests
@@ -1584,6 +1585,8 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17-fix-1] decision: the SPEC §6 flag (§11 #45) applies to every method except legal buying and reselling (coin pick-ups are judged too), at ≥ 10 attempts and success > 70%, on each window and each family total; each flagged method gets a fixed per-family proposal (a harder rule) plus a "pay less" factor of 0.7 ÷ success − 0.15, because "~70%" needs a line and the user asked for a concrete fix per method.
 - [TF17-fix-1] decision: the §7 rule's thief earnings now also count coins picked up (it already subtracts tosses, and most pick-ups are a thrower's own coin back); the first report's numbers are kept in `report.ts` (`FIRST_REPORT`) for the comparison and "what changed" sections. No changeset (scripts and tests only, as TF17).
 - [TF8-fix-3] decision: the `tf8-merchants` restock e2e's "crossed at x 14.6" was a test artifact, not a route bug: it drew straight lines between sparse samples (the TV page answers slowly under a full parallel e2e run at time scale 3), which cut the corner where he turns round the counter end (for example from the NPC call's spot in front of the counter to his walking line). Headless, every step of every merchant over two crowded 3-minute rounds (NPC calls and restock trips, NPCs shooed as the e2e does) never crosses a counter (`c4.test.ts`). The e2e now checks that no sample stands inside the counter, and judges a crossing only between samples at most 6 steps apart. No sim change, so no changeset.
+
+- [TF13-fix-2] decision: the toss e2e's flake on the full run (no `coinPicked` in 25 s) was the test's own: `eagerNpc` put the shopper beside the thrower with no errand, so under load it set off on a new leg and walked out of claim range before the coin landed (nobody else passed a roll). The hook now keeps it standing (a long pause, the stand-still counter reset each step) until a claim takes it, and the spec waits for a claimant before the pick-up. Nothing in the merchant changes or the toast was involved.
 
 ## 9. Final handoff (and early setup)
 

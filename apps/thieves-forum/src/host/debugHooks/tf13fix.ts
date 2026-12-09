@@ -9,6 +9,14 @@ import type { Character, World } from '../sim/types';
 
 const tf13fix: HookGroup = (rt, register) => {
   const world = (): World | null => rt.sim()?.world ?? null;
+  /** The eager shopper, kept standing (the stand-still safety would walk it off) until it claims. */
+  let eager: number | null = null;
+  rt.onStep((sim) => {
+    if (eager === null) return;
+    const n = sim.world.characters.find((c) => c.id === eager);
+    if (!n?.npc.nav || n.npc.state !== 'wandering') return void (eager = null);
+    n.npc.nav.still = 0;
+  });
   const charOf = (player: string): Character | null => {
     const id = rt.characterOf(player);
     return world()?.characters.find((c) => c.id === id) ?? null;
@@ -34,8 +42,8 @@ const tf13fix: HookGroup = (rt, register) => {
   });
 
   /**
-   * The shopper nearest `player` stands `dx` tiles beside them and will claim the next coin it rolls
-   * for (distractibility 1). Returns its id.
+   * The shopper nearest `player` stands `dx` tiles beside them (for up to a minute, until a coin
+   * draws it) and will claim the next coin it rolls for (distractibility 1). Returns its id.
    */
   register('eagerNpc', (player: string, dx = 2) => {
     const c = charOf(player);
@@ -53,13 +61,16 @@ const tf13fix: HookGroup = (rt, register) => {
     best.vx = 0;
     best.vy = 0;
     best.npc.personality.distractibility = 1;
-    // A shopper between errands (not mid-purchase), so it can claim at once.
+    // A shopper standing between errands (not mid-purchase) until a coin draws it: it stays in claim
+    // range however long the toss takes (a claim's chase ends the pause, `chaseCoin`).
     best.npc.state = 'wandering';
     best.activity = { k: 'free' };
     if (best.npc.nav) {
-      best.npc.nav.leg = 'none';
+      best.npc.nav.leg = 'roam';
       best.npc.nav.path = [];
+      best.npc.nav.pauseUntil = w.tick + 60 * 60;
     }
+    eager = best.id;
     return best.id;
   });
 
