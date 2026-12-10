@@ -107,9 +107,14 @@ export function clampStick(s: StickInput): Vec2 {
   return { x: s.x * k, z: s.z * k };
 }
 
-export function createSim(map: ZooMap, layout: Layout, keeperCount: number): Sim {
+export interface SimOptions {
+  /** Round length override (seconds); testing only. */
+  roundS?: number;
+}
+
+export function createSim(map: ZooMap, layout: Layout, keeperCount: number, opts: SimOptions = {}): Sim {
   const colliders: Shape[] = walkColliders(map, layout);
-  const roundTicks = ticks(BALANCE.roundS);
+  const roundTicks = ticks(opts.roundS ?? BALANCE.roundS);
   const diveTicks = ticks(BALANCE.diveS);
   const catchTicks = ticks(BALANCE.climbCatchableS);
   const n = Math.max(1, Math.min(keeperCount, map.spawns.keepers.length));

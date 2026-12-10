@@ -15,6 +15,8 @@ export interface Params {
   shadows: boolean;
   far: number;
   aa: boolean;
+  /** Round length in seconds (`?round=15` to see the time-up dance sooner). */
+  roundS: number;
   /** tv.html: arrow keys + Enter drive the monkey. */
   monkeyKeys: boolean;
   /** Follow cameras turn with the character (follow) or stay north-up (fixed). */
@@ -56,6 +58,7 @@ export function readParams(page: Page, search: string = location.search): Params
     shadows: flag(q, 'shadows', d.shadows),
     far: num(q, 'far', d.far, 15, 200),
     aa: flag(q, 'aa', d.aa),
+    roundS: num(q, 'round', 90, 5, 600),
     monkeyKeys: q.get('monkey') === 'keys',
     cam: q.get('cam') === 'fixed' ? 'fixed' : 'follow',
   };

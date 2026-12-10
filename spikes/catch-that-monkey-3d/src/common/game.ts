@@ -14,6 +14,7 @@ export interface GameOptions {
   script: BotScript;
   humanMonkey: boolean;
   humanKeepers: number[];
+  roundS?: number;
 }
 
 export interface Game {
@@ -31,7 +32,7 @@ export function createGame(
   opts: GameOptions,
   layout: Layout = generateLayout(opts.map, opts.seed),
 ): Game {
-  const sim = createSim(opts.map, layout, opts.keepers);
+  const sim = createSim(opts.map, layout, opts.keepers, { roundS: opts.roundS });
   const bots = createBots(sim, {
     script: opts.script,
     humanMonkey: opts.humanMonkey,
@@ -59,9 +60,9 @@ export function createGame(
 }
 
 /** Seconds left on the round clock. */
-export function timeLeft(s: SimState): number {
+export function timeLeft(s: SimState, roundS: number = BALANCE.roundS): number {
   const t = s.phase === 'chase' ? s.tick : s.endTick;
-  return Math.max(0, BALANCE.roundS - t / BALANCE.tickHz);
+  return Math.max(0, roundS - t / BALANCE.tickHz);
 }
 
 export function formatClock(seconds: number): string {

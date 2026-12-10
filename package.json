@@ -52,7 +52,8 @@
     "build:gallery": "pnpm --filter @pcg/gallery build",
     "e2e:gallery": "pnpm --filter @pcg/gallery e2e",
     "lighthouse:gallery": "pnpm --filter @pcg/gallery lighthouse",
-    "check:gallery": "pnpm --filter @pcg/gallery typecheck && eslint apps/gallery && prettier --check apps/gallery && pnpm --filter @pcg/gallery test && pnpm build:gallery && pnpm check:changeset"
+    "check:gallery": "pnpm --filter @pcg/gallery typecheck && eslint apps/gallery && prettier --check apps/gallery && pnpm --filter @pcg/gallery test && pnpm build:gallery && pnpm check:changeset",
+    "spike:ctm": "pnpm --filter @pcg/ctm-spike serve"
   },
   "devDependencies": {
     "@changesets/cli": "3.0.3",

@@ -55,7 +55,7 @@ export function start(chunkLoadMs: number): void {
         keepers: params.keepers,
         script: params.bench ? 'bench' : 'play',
         humanMonkey,
-        humanKeepers: [],
+        humanKeepers: [], roundS: params.roundS,
       },
       layout,
     );
@@ -246,7 +246,7 @@ export function start(chunkLoadMs: number): void {
       }
     }
     // Overlays.
-    timerEl.textContent = formatClock(timeLeft(cur));
+    timerEl.textContent = formatClock(timeLeft(cur, params.roundS));
     const m = cur.monkey;
     const cooling = m.cooldownEnd > cur.tick;
     const lit = !!m.reach && cur.phase === 'chase' && !m.move;

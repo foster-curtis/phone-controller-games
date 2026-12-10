@@ -66,7 +66,7 @@ function newGame(): Game {
       keepers: params.keepers,
       script: params.bench ? 'bench' : 'play',
       humanMonkey: params.monkeyKeys,
-      humanKeepers: humanKeeper ? [0] : [],
+      humanKeepers: humanKeeper ? [0] : [], roundS: params.roundS,
     },
     layout,
   );
@@ -340,7 +340,7 @@ function frame(now: number): void {
       q.meter.textContent = useMonkey ? 'you are the monkey' : `${Math.round(d)} m`;
       q.meter.style.color = useMonkey ? '#9a5a2c' : meterColor(d);
     }
-    const clock = formatClock(timeLeft(cur));
+    const clock = formatClock(timeLeft(cur, params.roundS));
     timer.textContent = clock;
     bigTimer.textContent = clock;
     overview?.draw(
