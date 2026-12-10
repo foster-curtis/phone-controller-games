@@ -95,6 +95,11 @@ type Task =
       glanceAt: Tick;
       /** How far off its read of time spans is this visit (× real time − 1). */
       timeErr: number;
+      /**
+       * TF17-fix-3 (§11 #48): the Ask about turn-back it bets on this visit, ms after the fetch began.
+       * The real one is rolled per ask (0.5–3 s) and can't be known; this is a guess in that range.
+       */
+      askGuessMs: number;
       hold: HoldPhase;
     }
   | {
@@ -163,6 +168,16 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
   const reactShare = allW > 0 ? (wts.tip + wts.catch) / allW : 0;
   const thief = steals(wts);
   const { walkMax } = npcSpeedRange(b);
+  /**
+   * This visit's bet on the Ask about turn-back (TF17-fix-3, §11 #48): a fraction of `askAboutMs`
+   * drawn in `askGuess` (bolder the less skilled), since the real time is rolled per ask and unknown.
+   */
+  const askGuess = (rng: Rng): number => {
+    const [lo, hi] = b.merchants.askAboutMs;
+    const g = T.askGuess;
+    const top = g.max - g.skillCut * skill;
+    return lo + (hi - lo) * (g.min + (top - g.min) * rng.next());
+  };
 
   function stateOf(w: World, p: PlayerId): BotState {
     let m = states.get(w);
@@ -394,6 +409,7 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       askSeenAt: -1,
       glanceAt: -1,
       timeErr: (rng.next() * 2 - 1) * T.timeErr * (1 - skill),
+      askGuessMs: askGuess(rng),
       hold: newHold(-1),
     };
   }
@@ -616,17 +632,18 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       if (task.askPlan && shelf.length > 0) {
         cmds.push({ k: 'dialog', player, pick: 'ask', slot: rng.pick(shelf).slot });
         task.askedAt = tick;
-        task.patienceUntil = Math.max(task.patienceUntil, tick + ticks(b.merchants.askAboutMs[1]));
+        task.patienceUntil = Math.max(task.patienceUntil, tick + ticks(b.merchants.askAboutMs[1])); // the longest turn-back
       } else cmds.push({ k: 'dialog', player, pick: 'browsing' });
       return 'wait';
     }
     if (tick < task.beatUntil) return 'wait';
     const view = stalls.view(w, task.stall, me.id, content);
     // Ask about window (§11 #47): no safe grab; only a counter item it judges done before he turns.
+    // His turn-back is random (0.5–3 s, §11 #48), so it bets on its guess for this visit (TF17-fix-3).
     if (asking) {
       const react = T.askStartMs.max - (T.askStartMs.max - T.askStartMs.min) * skill;
       if (tick < task.askSeenAt + ticks(react)) return 'wait';
-      const left = judgedLeftMs(task, task.askSeenAt, b.merchants.askAboutMs[1], tick);
+      const left = (task.askSeenAt - tick) * STEP_MS + task.askGuessMs - STEP_MS;
       const tiles = view.counter.filter((x) => x.state === 'free' && x.grabMs <= left);
       if (tiles.length === 0) return tick >= task.patienceUntil ? 'leave' : 'wait';
       grabFrom(w, player, task, tiles, rng, cmds);

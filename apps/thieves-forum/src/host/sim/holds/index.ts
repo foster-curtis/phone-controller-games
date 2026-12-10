@@ -124,7 +124,7 @@ function durationFor(ctx: StepContext, kind: HoldKind, target: HoldTarget): numb
   if (kind === 'pickpocket' || target.k === 'pocket') return ctx.content.balance.pickpocket.holdMs;
   const { slot } = slotOf(ctx.world, target.stall, target.slot);
   const def = slot?.item == null ? null : ctx.content.items.find((i) => i.id === slot.item);
-  return def ? grabMs(def, target.fromShelf) : null;
+  return def ? grabMs(def, target.fromShelf, ctx.content.balance.grab) : null;
 }
 
 // ---- start / end -------------------------------------------------------------------------------

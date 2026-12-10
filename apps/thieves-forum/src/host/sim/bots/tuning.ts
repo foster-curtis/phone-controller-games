@@ -1,4 +1,4 @@
-// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1, TF17-fix-2). Not §7 values: these model how
+// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1, TF17-fix-2, TF17-fix-3). Not §7 values: these model how
 // a person plays (reaction times, how well they read the merchant's facing, how often they notice a
 // theft on the TV, how long they take to tap), so the report shows them as its inputs. Bots never run
 // in a real match (SPEC §6.1).
@@ -36,11 +36,17 @@ export const BOT_TUNING = {
   /** Grabs longer than this are skipped (too exposed), ms. */
   maxGrabMs: 3200,
   /**
-   * Judging time on the TV (TF17-fix-2, SPEC §6.6, §11 #47): how long until the Ask about turn-back,
-   * or until his next glance, read off by up to ± `timeErr` × (1 − skill) of the real time, drawn once
-   * per counter visit. A bot starts only a grab its read says finishes in time (some don't).
+   * Judging time on the TV (TF17-fix-2, SPEC §6.6, §11 #47): how long until his next glance, read off
+   * by up to ± `timeErr` × (1 − skill) of the real time, drawn once per counter visit. A bot starts only a grab its read says finishes in time (some don't).
    */
   timeErr: 0.4,
+  /**
+   * The Ask about turn-back is rolled per ask in 0.5–3 s (TF17-fix-3, SPEC §11 #48) and nobody can know
+   * it: each counter visit the bot bets he turns back at a fraction of that range drawn uniformly in
+   * `min` … `max − skillCut × skill` (a skilled player bets more cautiously), and starts only a counter
+   * grab that its bet says finishes first. `timeErr` no longer applies to it.
+   */
+  askGuess: { min: 0.2, max: 0.9, skillCut: 0.3 },
   /** From seeing him turn for the shelf to starting a grab, `max − (max − min) × skill`, ms. */
   askStartMs: { min: 200, max: 600 },
   /** After a grab at a stall, the chance to try another item there. */

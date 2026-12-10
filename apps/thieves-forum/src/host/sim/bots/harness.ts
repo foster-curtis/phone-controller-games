@@ -132,6 +132,27 @@ export interface PlayerRound {
   timesCaught: number;
   /** TF17-fix-1: by earning method. */
   methods: Record<Method, MethodTally>;
+  /** TF17-fix-3: what the pickpocket and Catch! rows are made of. */
+  detail: RoundDetail;
+}
+
+/** TF17-fix-3: a breakdown of pickpocketing and Catch! for the report. */
+export interface RoundDetail {
+  /** Pickpocket takes by victim: count and coins. */
+  takes: { npc: number; npcCoins: number; player: number; playerCoins: number };
+  /**
+   * Pots lost while a pickpocket was the thief's latest steal (booked to it): count and coins, and
+   * `proRata`, the part of those coins in proportion to what pickpocketing had brought in that round
+   * (pickpocket takes ÷ all steal takings so far), the rest being grab loot and purse.
+   */
+  pocketPots: { n: number; coins: number; proRata: number };
+  /**
+   * Catch! by what it touched (SPEC §6.13: the nearest character in reach in front, right when it is
+   * mid-steal or within the 300 ms grace): `right`; `late`, a player whose steal hold had ended in the
+   * last 5 s (`lateMs` summed from its end); `innocent`, a player with no steal in that time; `npc`, a
+   * shopper (in the way, or a wrong suspicion).
+   */
+  catches: { right: number; late: number; innocent: number; npc: number; lateMs: number };
 }
 
 export interface RoundStats {
@@ -239,6 +260,11 @@ function runRound(
       grabs: { right: 0, wrong: 0 },
       timesCaught: 0,
       methods: zeroMethods(),
+      detail: {
+        takes: { npc: 0, npcCoins: 0, player: 0, playerCoins: 0 },
+        pocketPots: { n: 0, coins: 0, proRata: 0 },
+        catches: { right: 0, late: 0, innocent: 0, npc: 0, lateMs: 0 },
+      },
     });
   });
   const stats: RoundStats = {
@@ -259,6 +285,12 @@ function runRound(
   const armed = new Map<PlayerId, Method>();
   const lastSteal = new Map<PlayerId, Method>();
   const holdMethod = new Map<number, Method>();
+  /** TF17-fix-3: per player, its latest steal hold's start and end ticks (end −1 while live). */
+  const stealSpan = new Map<PlayerId, { start: number; end: number }>();
+  const playerAt = (id: EntityId): PlayerId | null => {
+    const c = w.characters.find((x) => x.id === id);
+    return c && c.control.k !== 'npc' ? c.control.playerId : null;
+  };
   const merchantIds = () => new Set(w.merchants.map((m) => m.id));
   /** The last activation cause seen per thief: what a chase is booked under. */
   const cause = new Map<EntityId, ActivationCause>();
@@ -309,6 +341,7 @@ function runRound(
               holdMethod.set(e.hold, method);
               lastSteal.set(e.player, method);
               r.methods[method].attempts++;
+              stealSpan.set(e.player, { start: w.tick, end: -1 });
               break;
             }
             case 'holdEnd': {
@@ -318,6 +351,8 @@ function runRound(
               const method = holdMethod.get(e.hold);
               if (method && e.result === 'complete') r.methods[method].success++;
               if (method && e.result === 'caught') r.methods[method].caught++;
+              const span = stealSpan.get(e.player);
+              if (span && span.end < 0) span.end = w.tick;
               break;
             }
             case 'grabbed': {
@@ -330,6 +365,14 @@ function runRound(
               r.money.pickpocket += e.amount;
               const method = lastSteal.get(e.player);
               if (method) r.methods[method].gained += e.amount;
+              const t = r.detail.takes;
+              if (method === 'pocket:player') {
+                t.player++;
+                t.playerCoins += e.amount;
+              } else {
+                t.npc++;
+                t.npcCoins += e.amount;
+              }
               break;
             }
             case 'robbed':
@@ -382,6 +425,13 @@ function runRound(
               // A pot lost is booked to the steal that made the thief hot or chased (§6.13).
               const method = lastSteal.get(e.player);
               if (method) r.methods[method].lost += e.pot;
+              if (method?.startsWith('pocket:')) {
+                const pp = r.detail.pocketPots;
+                const stolen = r.money.grab + r.money.pickpocket;
+                pp.n++;
+                pp.coins += e.pot;
+                pp.proRata += stolen > 0 ? (e.pot * r.money.pickpocket) / stolen : 0;
+              }
               break;
             }
             default:
@@ -402,9 +452,22 @@ function runRound(
           case 'guardSpot':
             cause.set(e.at, 'spot');
             break;
-          case 'grabAttempt':
+          case 'grabAttempt': {
             if (e.right) stats.catches.player++;
+            const by = playerAt(e.by);
+            const r = by === null ? undefined : rows.get(by);
+            if (!r) break;
+            const c = r.detail.catches;
+            const target = playerAt(e.at);
+            const span = target === null ? undefined : stealSpan.get(target);
+            if (e.right) c.right++;
+            else if (target === null) c.npc++;
+            else if (span && (span.end < 0 || w.tick - span.end <= Math.round(5000 / STEP_MS))) {
+              c.late++;
+              c.lateMs += span.end < 0 ? 0 : (w.tick - span.end) * STEP_MS;
+            } else c.innocent++;
             break;
+          }
           case 'caught': {
             if (!guardIds.has(e.to)) break;
             const m = before.get(e.to);

@@ -4,6 +4,7 @@
 // in), A goes to the stocks and C's phone shows the "+N" cut. And the NPC glance ([C2]): a pickpocketed
 // NPC winds up toward the pickpocket (the TV event carries A's spot), turns to look, then points and
 // shouts. Host debug hooks (`?debug=1`, debugHooks/slice.ts and tf14.ts) stage each beat.
+import { balance } from '../src/content';
 import { closeContexts, expect, pcg, test, type Phone } from './helpers';
 import {
   charOf,
@@ -55,7 +56,10 @@ test('pickpocket a player, then a tip-off lands a locked-in guard catch', async 
   await expect(toast(A)).toHaveText(/^(Lucky! )?\+\d+$/, { timeout: 10_000 });
   await A.page.mouse.up();
   const took = Number(/\+(\d+)$/.exec((await toast(A).textContent())!)![1]);
-  expect(took).toBeGreaterThanOrEqual(8);
+  // The §7 pickpocket amount, 4–10 d since §11 #47 (was 8–20 d); B's 20 d purse covers any roll.
+  const [lo, hi] = balance.pickpocket.amount;
+  expect(took).toBeGreaterThanOrEqual(lo);
+  expect(took).toBeLessThanOrEqual(hi);
   expect((await pcg<{ purse: number }>(tv, 'bag', b)).purse).toBe(bPurse - took);
   await expect(toast(B)).toHaveText(`Your purse feels lighter… −${took}`);
   // Nothing on the TV names A or B for the pickpocket (SPEC §6.11).

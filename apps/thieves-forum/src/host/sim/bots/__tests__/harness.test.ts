@@ -1,6 +1,9 @@
 // Economy harness (SPEC §12.9, BUILD_PLAN TF17): the same seed and config give an identical report;
-// bots play through phone input (they start steal holds and move money); the §7 fee rule's arithmetic.
+// bots play through phone input (they start steal holds and move money); the §7 fee rule's arithmetic;
+// grab times come from the content the harness runs (TF17-fix-3).
 import { describe, expect, it } from 'vitest';
+import { CONTENT } from '../../../../content';
+import type { Content } from '../../../../content/types';
 import { BOT_POLICIES, PRESET_WEIGHTS, parseWeights, type BotSpec } from '../index';
 import { runHarness, type HarnessConfig } from '../harness';
 import { buildReport, gini, percentiles, proposeFees, reportMarkdown } from '../report';
@@ -10,6 +13,7 @@ const bots: BotSpec[] = ['balanced', 'thief', 'pickpocket', 'watcher'].map((id) 
   skill: 0.5,
   weights: PRESET_WEIGHTS[id]!,
 }));
+const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
 const config: HarnessConfig = { players: 4, seeds: [7], rounds: 1, bots, roundMs: 45_000 };
 const render = (c: HarnessConfig) => {
   const rep = buildReport(runHarness(c));
@@ -46,6 +50,19 @@ describe('economy harness', () => {
       '## Activations and guards over time',
     ])
       expect(md).toContain(h);
+  }, 60_000);
+
+  it('takes grab times from the content it runs (TF17-fix-3: the TF17-fix-2 snag)', () => {
+    const run = (content = CONTENT) =>
+      runHarness({ ...config, bots: [bots[1]!], players: 2, roundMs: 30_000 }, content);
+    const slow: Content = {
+      ...CONTENT,
+      balance: { ...CONTENT.balance, grab: { ...CONTENT.balance.grab, baseMs: 10_000 } },
+    };
+    const grabs = (r: ReturnType<typeof run>) => sum(r.players.map((p) => p.holds.grab.started));
+    expect(grabs(run())).toBeGreaterThan(0);
+    // Every grab now outlasts what a bot will try (`maxGrabMs`), so none starts.
+    expect(grabs(run(slow))).toBe(0);
   }, 60_000);
 
   it('has one preset policy per play style', () => {
