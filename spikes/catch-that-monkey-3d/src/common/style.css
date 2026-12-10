@@ -1,0 +1,278 @@
+/* Spike-only styles. Placeholder tokens: no brand kit yet (SPEC §6.0). */
+:root {
+  --ink: #2b1d12;
+  --cream: #fff6e0;
+  --banana: #ffd23f;
+  --font:
+    ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #bfe6ff;
+  font-family: var(--font);
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+}
+canvas.gl {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.quad {
+  position: absolute;
+  overflow: hidden;
+}
+.tag {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  padding: 4px 14px 5px;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 900;
+  font-size: clamp(14px, 2.2vh, 26px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+.meter {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 4px 18px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  font-weight: 900;
+  font-size: clamp(18px, 3.4vh, 40px);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
+}
+.timer {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 18px 4px;
+  border-radius: 14px;
+  background: var(--cream);
+  font-weight: 900;
+  font-size: clamp(20px, 3.6vh, 44px);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+.overview-wrap {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
+}
+.overview {
+  display: block;
+}
+.panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2vh;
+  background: linear-gradient(160deg, #ffe58a, #ffc93f);
+}
+.panel .logo {
+  font-weight: 900;
+  font-size: 5vh;
+  text-align: center;
+  line-height: 1;
+  transform: rotate(-3deg);
+  text-shadow: 0 4px 0 #fff;
+}
+.panel .logo small {
+  display: block;
+  font-size: 2.2vh;
+  font-weight: 800;
+  opacity: 0.7;
+}
+.panel .big-timer {
+  font-weight: 900;
+  font-size: 13vh;
+  font-variant-numeric: tabular-nums;
+}
+.panel .room {
+  font-weight: 800;
+  font-size: 2.4vh;
+  padding: 4px 14px;
+  background: #fff;
+  border-radius: 10px;
+}
+.banner {
+  position: fixed;
+  left: 50%;
+  top: 20%;
+  transform: translate(-50%, -50%) rotate(-4deg);
+  font-weight: 900;
+  font-size: clamp(48px, 14vh, 160px);
+  color: #fff;
+  -webkit-text-stroke: 4px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 8px 0 rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  animation: pop 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.banner small {
+  display: block;
+  text-align: center;
+  font-size: 0.22em;
+  -webkit-text-stroke: 0;
+  color: var(--ink);
+  text-shadow: none;
+}
+@keyframes pop {
+  from {
+    transform: translate(-50%, -50%) rotate(-4deg) scale(0.3);
+  }
+}
+.hud {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #b6ff9b;
+  font:
+    11px/1.35 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 20;
+  max-width: 60vw;
+  overflow: hidden;
+}
+.bench-card {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, 94vw);
+  max-height: 94vh;
+  overflow: auto;
+  background: var(--cream);
+  border-radius: 18px;
+  padding: 14px 18px;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.2);
+  z-index: 30;
+}
+.bench-card h2 {
+  margin: 0 0 8px;
+  font-weight: 900;
+}
+.bench-card table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.bench-card th {
+  text-align: left;
+  padding: 2px 10px 2px 0;
+  white-space: nowrap;
+  vertical-align: top;
+}
+.bench-card td {
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+.bench-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.bench-card button,
+.start button {
+  font: inherit;
+  font-weight: 900;
+  font-size: 18px;
+  border: 0;
+  border-radius: 14px;
+  padding: 10px 18px;
+  background: var(--banana);
+  box-shadow: 0 4px 0 #c99a10;
+  color: var(--ink);
+}
+.help {
+  position: fixed;
+  right: 10px;
+  bottom: 8px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 4px 8px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.bench-badge {
+  position: fixed;
+  left: 10px;
+  bottom: 8px;
+  font-weight: 900;
+  background: #ff5f5f;
+  color: #fff;
+  padding: 3px 10px;
+  border-radius: 999px;
+  z-index: 21;
+}
+/* Phone start screen (initial chunk). */
+.start {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 35%, #fff3b0, #ffc93f 70%);
+  touch-action: none;
+}
+.start-card {
+  text-align: center;
+  padding: 12px 20px;
+}
+.start-card h1 {
+  margin: 6px 0 2px;
+  font-weight: 900;
+  font-size: clamp(26px, 8vmin, 48px);
+  transform: rotate(-2deg);
+}
+.start-card p {
+  margin: 4px 0;
+  font-weight: 700;
+}
+.start-card button {
+  margin: 10px 0 6px;
+  font-size: 24px;
+  padding: 12px 48px;
+}
+.start-hint {
+  font-size: 13px;
+  opacity: 0.75;
+}
+.start-face {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 70% 60% at 50% 62%, #f5c99a 98%, transparent 100%), #9a5a2c;
+  box-shadow:
+    -30px -4px 0 -16px #9a5a2c,
+    30px -4px 0 -16px #9a5a2c;
+}

@@ -9,12 +9,14 @@ export default defineConfig({
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
   build: {
+    manifest: true,
     chunkSizeWarningLimit: 1200,
     rolldownOptions: {
       input: {
         index: fromRoot('./index.html'),
         tv: fromRoot('./tv.html'),
         phone: fromRoot('./phone.html'),
+        poses: fromRoot('./poses.html'),
       },
     },
   },

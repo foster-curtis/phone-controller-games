@@ -68,10 +68,10 @@ export const TEST_ZOO: ZooMap = {
     { id: 'se-side-2', center: v(44, 41), axis: 'z' },
   ],
   vineSlots: [
-    { id: 'enclosure-w', over: 'enclosure', a: v(28.4, 8.5), b: v(23.5, 7) },
-    { id: 'enclosure-e', over: 'enclosure', a: v(35.6, 8.5), b: v(40.5, 7) },
-    { id: 'pond-ns', over: 'pond', a: v(54, 29.4), b: v(54, 40.6) },
-    { id: 'pond-we', over: 'pond', a: v(48.4, 35), b: v(59.6, 35) },
+    { id: 'enclosure-w', over: 'enclosure', a: v(28.4, 8.5), b: v(23.5, 7), trunkSide: -1 },
+    { id: 'enclosure-e', over: 'enclosure', a: v(35.6, 8.5), b: v(40.5, 7), trunkSide: 1 },
+    { id: 'pond-ns', over: 'pond', a: v(54, 29.4), b: v(54, 40.6), trunkSide: 1 },
+    { id: 'pond-we', over: 'pond', a: v(48.4, 35), b: v(59.6, 35), trunkSide: 1 },
   ],
   enclosure: { area: rect(26, 3.5, 38, 13.5), door: v(32, 13.5), doorAxis: 'x' },
   spawns: {

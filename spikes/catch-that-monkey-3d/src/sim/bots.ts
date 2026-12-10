@@ -25,7 +25,9 @@ export interface Bots {
 }
 
 /** Bench timeline (seconds): the monkey climbs, swings, then runs out of steam and gets caught. */
-export const BENCH = { tiredS: 24, endS: 30 } as const;
+export const BENCH = { missS: 15, tiredS: 24, endS: 30 } as const;
+/** Play script: keeper bots wait this long (stand-in for the head start, SPEC §6.2). */
+export const BOT_HEAD_START_S = 4;
 
 const REPLAN = 12; // ticks between flow-field updates
 
@@ -100,6 +102,8 @@ export function createBots(sim: Sim, opts: BotOptions): Bots {
   function keeperInput(i: number): StickInput {
     const k = state.keepers[i]!;
     const m = state.monkey.pos;
+    if (opts.script === 'play' && state.tick < ticks(BOT_HEAD_START_S))
+      return { x: 0, z: 0, button: false };
     const benchHold = opts.script === 'bench' && state.tick < ticks(BENCH.tiredS);
     if (state.tick % REPLAN === i % REPLAN || !keeperFields[i])
       keeperFields[i] = field(keeperTarget(i));
@@ -114,6 +118,9 @@ export function createBots(sim: Sim, opts: BotOptions): Bots {
       // Not every chance: bots hesitate so a person on the phone gets away sometimes.
       dive = opts.script === 'bench' || rng.next() < 0.08;
     }
+    // Bench: one showy miss mid-chase (dive, down on the ground, get up).
+    if (opts.script === 'bench' && i === 1 && state.tick === ticks(BENCH.missS) && k.mode === 'run')
+      dive = true;
     // Press is an edge: release after one tick.
     const press = dive && !diveHeld[i];
     diveHeld[i] = press;

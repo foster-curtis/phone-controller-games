@@ -20,7 +20,7 @@ const ARENA: ZooMap = {
     { kind: 'fence', a: v(0, 10), b: v(20, 10) },
   ],
   gateSlots: [{ id: 'g', center: v(10, 10), axis: 'x' }],
-  vineSlots: [{ id: 'vn', over: 'pond', a: v(16, 1.2), b: v(16, 6.8) }],
+  vineSlots: [{ id: 'vn', over: 'pond', a: v(16, 1.2), b: v(16, 6.8), trunkSide: 1 }],
   enclosure: {
     area: { type: 'rect', x0: 0, z0: 0, x1: 0, z1: 0 },
     door: v(-10, -10),

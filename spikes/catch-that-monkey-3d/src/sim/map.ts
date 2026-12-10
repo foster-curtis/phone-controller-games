@@ -1,7 +1,7 @@
 // Zoo map model (SPEC §6.5, §6.6): fixed, hand-built data plus each round's gates and vines.
 // One source of truth per round: the sim's colliders, the 3D scene and the overview map all come
 // from `ZooMap` + `Layout` through the helpers here.
-import { rect, type Rect, type Shape, type Vec2 } from './geom';
+import { circle, rect, type Rect, type Shape, type Vec2 } from './geom';
 
 /** Landmarks and props. Every prop blocks walking (fixed, never moves). */
 export type PropKind =
@@ -43,6 +43,8 @@ export interface VineSlot {
   over: string;
   a: Vec2;
   b: Vec2;
+  /** Which side of the swing line its two trunks stand on (1 left of a→b, -1 right). */
+  trunkSide: 1 | -1;
 }
 
 export interface ZooMap {
@@ -161,5 +163,25 @@ export function walkColliders(map: ZooMap, layout: Layout | null, allSlotsClosed
   for (const slot of map.gateSlots) {
     if (allSlotsClosed || layout?.gates[slot.id] !== 'open') out.push(slotRect(slot));
   }
+  for (const id of layout?.vines ?? []) {
+    const slot = map.vineSlots.find((s) => s.id === id);
+    if (slot) for (const t of vineTrunks(slot)) out.push(circle(t.x, t.z, VINE_TRUNK_RADIUS));
+  }
   return out;
+}
+
+export const VINE_TRUNK_RADIUS = 0.3;
+
+/** A vine hangs between two trunks that stand beside its ends (solid, like any tree). */
+export function vineTrunks(slot: VineSlot): [Vec2, Vec2] {
+  const dx = slot.b.x - slot.a.x;
+  const dz = slot.b.z - slot.a.z;
+  const l = Math.hypot(dx, dz);
+  // Perpendicular, 1 m off the swing line, so the ends stay clear to stand on.
+  const px = (-dz / l) * slot.trunkSide;
+  const pz = (dx / l) * slot.trunkSide;
+  return [
+    { x: slot.a.x + px, z: slot.a.z + pz },
+    { x: slot.b.x + px, z: slot.b.z + pz },
+  ];
 }
