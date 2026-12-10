@@ -1,5 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  # Spike branch only (spike/catch-that-monkey-3d): never merges to main.
+  - spikes/*
 onlyBuiltDependencies:
   - esbuild

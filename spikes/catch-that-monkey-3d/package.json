@@ -1,0 +1,29 @@
+{
+  "name": "@pcg/ctm-spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway three.js rendering spike for Catch That Monkey! (SPEC §5). Never merges to main.",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build && node scripts/sizes.mjs",
+    "preview": "vite preview --host",
+    "serve": "node scripts/serve.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off"
+  },
+  "dependencies": {
+    "@pcg/game-kit": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.2",
+    "@types/three": "0.187.0",
+    "qrcode": "1.5.4",
+    "typescript": "5.9.3",
+    "vite": "8.3.5",
+    "vitest": "5.0.5"
+  }
+}
