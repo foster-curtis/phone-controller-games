@@ -3,7 +3,7 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Zoo Breakout" (then "Chase hide-and-seek"); either name refers to this game. Design history: project doc `claude/zoo-breakout.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-12-10 (rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
+> Last updated: 2026-12-10 (rev 4: art review: leaping dive, get-up after a miss, catcher gloat, man and woman keepers. rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
 
 **Status:** v1 game design is complete. The 3D spike is done: the game is **3D (three.js) with art built in code** (§5, §12.1). Technical design (engine details, protocol shapes, prediction and reconciliation, file layout) is left to the implementer, who records decisions in a §12 Technical design section, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
@@ -92,7 +92,7 @@ Rules:
 
 - **Players:** 3–5 (1 monkey + 2–4 zookeepers). **Hard cap at 5** (decision #41); a 6th person sees "Room full" (§6.14). No bots.
 - **Mode:** one mode. **One-off 90-second rounds**, played again as often as the room likes. **No scores, standings or match structure in v1** (scored matches are v2, §9).
-- **Content:** 3 maps (one per player count, §6.5), 1 animal (monkey), 1 keeper design with color swaps.
+- **Content:** 3 maps (one per player count, §6.5), 1 animal (monkey), 1 keeper uniform in two looks (man and woman, §6.13) with color swaps.
 
 ### 6.2 Round flow
 
@@ -198,20 +198,21 @@ Rules:
 
 **The dive** (decisions #6, #7, #8, #40):
 
-- Each keeper carries a **long-handled net**. Pressing **DIVE** makes the keeper **jump forward, swing the net over their head, and land** on the ground.
+- Each keeper carries a **short-handled net**, always in hand. Pressing **DIVE** makes the keeper **leap forward with the net thrust out ahead**, stretch out flat in the air for a moment, then **fall onto their belly** with the net slapping the ground ahead (decision #62).
 - **Short:** roughly 1–1.5 character lengths plus the net's reach. It's a finisher once the monkey is boxed in, never a way to close a gap in the open.
 - **Catch window:** the middle part of the swing, a little generous for latency. If the monkey's body is inside the net's reach during the window, it's a **catch**. The host decides.
-- **Miss:** the keeper lies on the ground for **about 1 s**, then gets up and can run again. The dive direction is the stick direction at the press (facing direction if the stick is idle).
+- **Miss:** the keeper **gets up at once** (belly, hands and knees, one knee up, standing), which takes **about 1 s**, then can run again. No lying still on the ground (decision #63). The dive direction is the stick direction at the press (facing direction if the stick is idle).
 - **Only the dive catches.** Running into the monkey does nothing (§6.4).
 
 **The catch moment** (decisions #40, #44):
 
-1. **THWOMP:** the net comes down over the monkey; the round ends at once and all controls freeze.
-2. **Catch cam (~2.5 s, full screen everywhere):** the TV **drops the split screen** and shows one full-screen shot, and **the monkey's phone shows the same shot full screen**. The camera zooms in on the caught monkey **pushing and wriggling against the net**. **The net is see-through** (open mesh) so the monkey is clearly visible inside it.
-3. **"Caught!"** appears, in the catching keeper's player color.
+1. **THWOMP:** the net comes down over the monkey; the round ends at once and all controls freeze. **The net covers the whole monkey.**
+2. **Catch cam (~3 s, full screen everywhere):** the TV **drops the split screen** and shows one full-screen shot, and **the monkey's phone shows the same shot full screen**. The caught monkey **pushes and wriggles against the net**. **The net is see-through** (open mesh) so the monkey is clearly visible inside it.
+3. **The catcher gloats** (decision #64): they let go of the net (its handle drops to the ground), get up (~0.8 s), step over, **plant one foot on the net's handle**, put their hands on their hips and **look down at the monkey, shaking their head**.
+4. **"Caught!"** appears, in the catching keeper's player color.
 4. On to the results screen (§6.11).
 
-**Catch cam angle:** test a handful of preset camera angles around the monkey, cast a ray from each to the monkey, and use the first one not blocked by a wall, structure or keeper. Fall back to a top-down shot if all are blocked.
+**Catch cam angle:** the shot frames **both the monkey and the catcher's gloat spot**, side-on and at a similar distance so the keeper doesn't look small next to the monkey, aimed a little high so the title clears both heads. Test a handful of preset angles around them, cast rays to both, and use the first one not blocked by a wall or structure. Fall back to a top-down shot if all are blocked. (The time-up dance uses the same picker on the monkey alone.)
 
 **Distance meter** (decision #58, replacing #49): at the **bottom of each keeper's quadrant**, the straight-line distance to the monkey as a number in meters ("12 m"). It updates live and is shown for every keeper all round.
 
@@ -271,7 +272,7 @@ After either ending, a short screen with **all the zookeepers on one side and th
 
 Top banner on keeper and lobby screens: player color, name, connection dot (as in the other games).
 
-- **Lobby:** name step, then player color, the **"Let me be the monkey!" toggle** (large, monkey-face icon), Ready. The leader also sees **How to play** and **Start**.
+- **Lobby:** name step, then player color, **keeper look** (man or woman, shown as the keeper in your color; **random by default**, decision #65), the **"Let me be the monkey!" toggle** (large, monkey-face icon), Ready. The leader also sees **How to play** and **Start**.
 - **Role reveal:** "YOU'RE THE MONKEY!" (monkey face) or "YOU'RE A ZOOKEEPER" (keeper in your color), shown during the escape intro. The monkey's phone shows a short loading bar if its scene is still loading.
 - **Zookeeper controller:** floating **joystick** on the left, big **DIVE** button on the right. Nothing else; keepers watch the TV. During the head start the DIVE button is disabled and shows the countdown.
 - **Monkey screen** (decision #33): the **whole screen is the live third-person view** of the monkey running through the zoo, the camera following as it runs and turns (buildings, gates, vines, and keepers who come into view). Overlaid:
@@ -287,7 +288,7 @@ Top banner on keeper and lobby screens: player color, name, connection dot (as i
 
 Follows the Sunny Side / Fort Frenzy patterns unless noted:
 
-- **Lobby:** QR + room code + joined players on the TV, each row with color, name, Ready, monkey toggle and the "been the monkey" mark (§6.3). Start needs 3+ players.
+- **Lobby:** QR + room code + joined players on the TV, each row with color, name, keeper look, Ready, monkey toggle and the "been the monkey" mark (§6.3). Start needs 3+ players.
 - **Hard cap of 5 players** (decision #41). A 6th phone sees **"Room full: 5 players max"** and can't join. (A rotating bench is v2, §9.)
 - **Late joins wait for the next round** (decision #50). A player who joins during a round, the catch cam, time-up or results gets the waiting screen and joins the lobby and rotation when the round ends. The next round's map follows the new player count.
 - **Player count changes between rounds** simply pick the matching map. If the room drops below 3, Start is disabled until someone joins.
@@ -325,8 +326,8 @@ v1 ships **music plus a small sound-effects set** (decision #48), following the 
 - **Budget:** each character about 5k triangles or fewer; the zoo in a few dozen draw calls after merging.
 - **Characters:**
   - **Monkey:** the star and the most expressive character (big eyes, cheeky grin within the low-poly style). The hardest asset (non-humanoid). Animations: idle, run, climb (gate), swing (vine), caught (struggle in the net), victory dance waving the keys, key swipe (intro).
-  - **Zookeeper:** one design, zoo uniform shirt, with the **hat** tinted to the player color by a material swap (§6.0). Animations: idle, run, dive (jump, overhead net swing, land), down on the ground (miss), get up, rattle the door (head start), "huh?" react (intro), slump (time up), cheer (catch).
-  - **Net:** long handle, **see-through open mesh**.
+  - **Zookeeper:** one uniform (khaki shirt, navy trousers, boots) in **two looks, man and woman**, on the same rig with the same animations (the woman: nipped-in waist, slightly narrower shoulders, fuller hips, lashes, ponytail; the man: short hair, sideburns). Rounded body with elbows and knees. The **hat** is tinted to the player color by a material swap (§6.0). Animations: idle, run, dive (crouch, leap with the net out ahead, fall onto the belly), get up (straight after a miss), gloat (foot on the handle, head shake), rattle the door (head start), "huh?" react (intro), slump (time up), cheer (net slung on the back).
+  - **Net:** short handle (~0.85 m), always in the keeper's hand (on the back for the cheer); **see-through open mesh**. The catch net is big enough to cover the whole monkey.
 - **Zoo kit:** paths, fences, walls, gates (open and closed states that read at a glance), vines, the monkey enclosure with lockable door, landmark buildings with distinct silhouettes and colors (gift shop, snack stand, fountain, aviary, etc.), trees and planters.
 - **2D:** overview map style, monkey-face map icon, game logo, title screen, results screen layout, How to play illustrations.
 - Anything missing at build time falls back to dev-only shapes, as in Fort Frenzy.
@@ -347,9 +348,9 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Music speed-ups | at 60 s and 30 s left | |
 | Run speed | equal for both roles | Structural (decision #3) |
 | Dive distance | ~1.25 character lengths + net reach | Short by design |
-| Dive duration | ~0.5 s | Jump, swing, land |
+| Dive duration | ~0.5 s | Crouch, leap, fall |
 | Net catch window | middle ~60% of the swing | A bit generous |
-| Missed-dive recovery | ~1 s | Foster's value |
+| Missed-dive recovery | ~1 s | Foster's value; the get-up plays over all of it |
 | Gate climb time | ~1.25 s | |
 | Vine swing time | ~1.5 s | Longer if the span is longer |
 | Catchable start / landing of a climb or swing | first and last ~0.3 s | |
@@ -361,7 +362,7 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Overview map size (phone) | ~¼ of the phone's short side | Never over controls |
 | Distance meter: red glow | under 15 m | Plain color at 15 m and over |
 | Distance meter: bright glow + shake | under 7 m | |
-| Catch cam | ~2.5 s | Then "Caught!" |
+| Catch cam | ~3 s | Includes the catcher getting up (~0.8 s) and gloating |
 | Victory dance | ~3 s | |
 | Results screen | until Continue or ~10 s | |
 | Monkey reconnect window | 15 s | Then the round is called off |
@@ -472,6 +473,10 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 59. 2026-12-10: **brand direction "Toy playset":** Titan One display font, toy-block bevel signature, monkey-with-keys mark, amber for the keepers' side and main action, leaf green for the monkey's side only.
 60. 2026-12-10: **player colors** cobalt, crimson, berry, sky, rose; the keeper's **hat** carries the player color.
 61. 2026-12-10: **tagline "Net him if you can!"** (replaces the placeholder).
+62. 2026-12-10 (art review): **the dive is a forward leap with the net thrust out ahead**, then a fall onto the belly; replaces #40's overhead swing.
+63. 2026-12-10 (art review): **no lying still after a miss;** the get-up starts at once and fills the ~1 s recovery.
+64. 2026-12-10 (art review): **catch ending:** the catcher gets up, plants a foot on the net's handle and shakes their head at the monkey; the catch cam frames both at a similar scale and runs ~3 s. Refines #40 and #44.
+65. 2026-12-10 (art review): **keepers come in two looks, man and woman,** chosen in the lobby, random by default (v1).
 
 ## 12. Technical design
 
