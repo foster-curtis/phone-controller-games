@@ -232,6 +232,7 @@ Cost: the keeper is more parts (separate upper arm, forearm, thigh, shin and boo
 
 ## Art pass 3 (2026-12-10): one net size, smaller monkey
 
-- **One net everywhere:** the keepers carry the same net that lands over the monkey: hoop ~1.04 m across, a deep rounded bag (~1.2 m). The catch net is that bag upside down, no longer a separate 2.4 m dome.
+- **Catch net:** hoop ~1.04 m across with a deep rounded bag (~1.2 m), replacing the 2.4 m dome.
 - **Smaller monkey:** scaled to 0.66 (~1.2 m with the tuft, about 60% of a keeper). Caught, it sits hunched and pushes up at the mesh; ≤ 5% of its vertices poke out of the bag (hand and tail tips mid-wriggle), checked by `review.html` against the bag's real shape.
 - The monkey's phone camera moved in to match (back 5.0 → 4.2 m, height 3.9 → 3.2 m).
+- **Revised (Foster):** the carried net goes back to its pass-2 size (hoop ~0.68 m, 0.5 m bag); only the net over a caught monkey uses the bigger size above. The monkey stays at 0.66 scale.

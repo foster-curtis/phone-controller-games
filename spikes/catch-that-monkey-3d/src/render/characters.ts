@@ -319,7 +319,10 @@ export type KeeperLook = 'man' | 'woman';
 /** Hip joint height when standing. */
 const HIP_Y = 0.91;
 const NET_HANDLE = 0.84;
-/** One net size everywhere: the keepers carry the same net that lands over the monkey. */
+/** The net the keepers carry: hoop radius and bag depth. */
+const HAND_NET_R = 0.34;
+const HAND_NET_D = 0.5;
+/** The net over a caught monkey: big enough to cover it. */
 const NET_R = 0.52;
 /** Bag depth (a deep, rounded monkey net). */
 const NET_D = 1.18;
@@ -389,13 +392,15 @@ function buildNet(): THREE.Group {
   const handle = part((k) => {
     k.cyl(0.03, 0.03, NET_HANDLE, P.wood, { y: -0.14 }, 5);
     k.ball(0.04, P.woodDark, { y: -0.15 }, 0);
-    k.add(new THREE.TorusGeometry(NET_R, 0.035, 4, 16), P.white, {
-      y: NET_HANDLE - 0.14 + NET_R,
+    k.add(new THREE.TorusGeometry(HAND_NET_R, 0.032, 4, 14), P.white, {
+      y: NET_HANDLE - 0.14 + HAND_NET_R,
     });
   });
-  const bagGeo = bagGeometry();
-  bagGeo.rotateX(-Math.PI / 2); // bag hangs back along -z from the hoop
-  bagGeo.translate(0, NET_HANDLE - 0.14 + NET_R, 0);
+  // The carried net keeps the original, smaller size; the net over a caught monkey is bigger
+  // (CatchNet) so the whole monkey fits under it (decision #66).
+  const bagGeo = new THREE.CylinderGeometry(HAND_NET_R, 0.08, HAND_NET_D, 10, 1, true);
+  bagGeo.rotateX(Math.PI / 2); // wide end at +z (the hoop), narrow tip at -z
+  bagGeo.translate(0, NET_HANDLE - 0.14 + HAND_NET_R, -HAND_NET_D / 2);
   g.add(handle, new THREE.Mesh(bagGeo, netMaterial()));
   return g;
 }
@@ -604,13 +609,13 @@ export class KeeperRig {
       c(l.end, 0, -0.035, 0.19, 0.06);
       c(l.end, 0, -0.035, -0.08, 0.06);
     }
-    const hoopY = NET_HANDLE - 0.14 + NET_R;
+    const hoopY = NET_HANDLE - 0.14 + HAND_NET_R;
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU;
-      c(this.net, Math.cos(a) * NET_R, hoopY + Math.sin(a) * NET_R, 0, 0.03);
+      c(this.net, Math.cos(a) * HAND_NET_R, hoopY + Math.sin(a) * HAND_NET_R, 0, 0.03);
     }
-    c(this.net, 0, hoopY, -NET_D * 0.95, 0.08); // the bag's tip
-    c(this.net, 0, hoopY - NET_R * 0.8, -NET_D * 0.5, 0.03); // the bag's belly
+    c(this.net, 0, hoopY, -HAND_NET_D * 0.95, 0.08); // the bag's tip
+    c(this.net, 0, hoopY - HAND_NET_R * 0.8, -HAND_NET_D * 0.5, 0.03); // the bag's belly
   }
 
   /** Shoulder swing `fwd` (negative raises forward), `out` (away from the body), elbow bend. */
