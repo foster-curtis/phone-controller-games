@@ -1015,7 +1015,7 @@ Rules:
   - [x] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
   - [x] Deps (`zzfx`, `tone`, harness runner), page stubs, debug hook loader
   - [x] Full gate green
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C0 (SPEC §12 + contracts)
 - **CTM1**
   - [ ] Fixed-gate roll + validator (#55–#57) + tests
