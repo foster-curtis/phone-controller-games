@@ -37,6 +37,7 @@ describe('the real catalog', () => {
       'fort-frenzy',
       'say-cheese',
       'thieves-forum',
+      'catch-that-monkey',
     ]);
     expect(gameById('say-cheese')?.title).toBe('Say Cheese!');
   });
