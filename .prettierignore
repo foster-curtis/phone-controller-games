@@ -32,6 +32,8 @@ apps/say-cheese/index.html
 apps/say-cheese/play.html
 apps/thieves-forum/index.html
 apps/thieves-forum/play.html
+apps/catch-that-monkey/index.html
+apps/catch-that-monkey/play.html
 apps/*/generated/
 PLATFORM.md
 apps/*/SPEC.md
