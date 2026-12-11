@@ -20,12 +20,23 @@ import {
 } from '../sim/map';
 import { Kit, PALETTE as P } from './kit';
 
+/** One hanging vine rope: always drawn; it sways at rest and follows the monkey's hands when held. */
+export interface VineRope {
+  /** Where it hangs from the canopy. */
+  top: THREE.Vector3;
+  /** Its bottom end at rest. */
+  rest: THREE.Vector3;
+  /** Position along the swing line a→b, 0..1. */
+  u: number;
+  mesh: THREE.Mesh;
+}
+
+/** A vine span: a row of hanging ropes the monkey swings along like monkey bars (§6.6). */
 export interface VineRig {
   slot: VineSlot;
-  /** Swing pivot (catenary middle). */
-  anchor: THREE.Vector3;
-  /** Rope from the anchor to the monkey's hands, shown only mid-swing. */
-  rope: THREE.Mesh;
+  ropes: VineRope[];
+  /** Root for the rope meshes (the trunks and canopy are in the static zoo mesh). */
+  root: THREE.Group;
 }
 
 export interface Zoo {
@@ -39,6 +50,10 @@ export interface Zoo {
 
 export const VINE_POLE_H = 6.5;
 export const VINE_SAG = 0.9;
+/** Where along a→b the ropes hang; the two end ropes reach low as the "grab here" cue. */
+const ROPE_U = [0.1, 0.37, 0.63, 0.9] as const;
+const ROPE_END_Y = 1.9;
+const ROPE_MID_Y = 3.7;
 
 function addTree(k: Kit, x: number, z: number, variant: number): void {
   k.cyl(0.18, 0.24, 1.2, P.woodDark, { x, z }, 6);
@@ -82,10 +97,10 @@ function addGiftShop(k: Kit, x0: number, z0: number, x1: number, z1: number): vo
   const cz = (z0 + z1) / 2;
   const w = x1 - x0;
   const d = z1 - z0;
-  k.box(w, 3.2, d, P.pink, { x: cx, z: cz });
+  k.box(w, 3.2, d, P.giftShop, { x: cx, z: cz });
   k.box(w + 0.3, 0.3, d + 0.3, P.white, { x: cx, z: cz, y: 3.2 });
   // Door and windows on the south face (toward the plaza).
-  k.box(1.4, 2.2, 0.1, P.pinkDark, { x: cx, z: z1 + 0.02 });
+  k.box(1.4, 2.2, 0.1, P.woodDark, { x: cx, z: z1 + 0.02 });
   k.box(1.6, 1.0, 0.1, P.teal, { x: cx - 2.4, z: z1 + 0.02, y: 1.1 });
   k.box(1.6, 1.0, 0.1, P.teal, { x: cx + 2.4, z: z1 + 0.02, y: 1.1 });
   // Striped awning over the door.
@@ -284,12 +299,14 @@ function addGate(k: Kit, slot: GateSlot, state: 'open' | 'closed' | undefined): 
     );
     return;
   }
-  const col = state === 'open' ? P.green : P.red;
+  // Brand kit: gates are slate in both states; open vs closed reads by shape (bars, X brace and
+  // brass padlock vs leaves swung open under an arch), never by red/green.
+  const col = P.gate;
   for (const s of [-1, 1]) {
     const px = c.x + along.x * s * (half + 0.12);
     const pz = c.z + along.z * s * (half + 0.12);
     k.box(0.36, GATE_HEIGHT + 0.5, 0.36, P.white, { x: px, z: pz });
-    k.ball(0.3, col, { x: px, z: pz, y: GATE_HEIGHT + 0.65 }, 1);
+    k.ball(0.3, state === 'closed' ? P.padlock : P.white, { x: px, z: pz, y: GATE_HEIGHT + 0.65 }, 1);
   }
   const leafW = half - 0.05;
   if (state === 'closed') {
@@ -318,7 +335,7 @@ function addGate(k: Kit, slot: GateSlot, state: 'open' | 'closed' | undefined): 
     }
     // Padlock on both faces.
     for (const s of [-1, 1])
-      k.box(0.36, 0.42, 0.14, P.yellow, {
+      k.box(0.36, 0.42, 0.14, P.padlock, {
         x: c.x + n.x * s * 0.12,
         z: c.z + n.z * s * 0.12,
         y: 1.0,
@@ -339,7 +356,7 @@ function addGate(k: Kit, slot: GateSlot, state: 'open' | 'closed' | undefined): 
       }
     }
     const arch = new THREE.TorusGeometry(half + 0.12, 0.13, 5, 12, Math.PI);
-    k.add(arch, P.green, { x: c.x, z: c.z, y: GATE_HEIGHT + 0.5, ry });
+    k.add(arch, P.gateLight, { x: c.x, z: c.z, y: GATE_HEIGHT + 0.5, ry });
   }
 }
 
@@ -371,31 +388,107 @@ function addVine(k: Kit, slot: VineSlot): VineRig {
       rz: 0.4,
     });
   }
-  // A tendril hanging by each end: the "grab here" cue.
-  for (const [t, end] of [
-    [0.12, slot.a],
-    [0.88, slot.b],
-  ] as const) {
-    const top = curve.getPoint(t);
-    const bottom = new THREE.Vector3(end.x, 1.9, end.z);
-    const mid = top
-      .clone()
-      .lerp(bottom, 0.5)
-      .add(new THREE.Vector3(0.15, 0, 0.15));
-    const tendril = new THREE.CatmullRomCurve3([top, mid, bottom]);
-    k.add(new THREE.TubeGeometry(tendril, 8, 0.07, 4, false), P.vine);
-    k.box(0.3, 0.07, 0.2, P.vineLight, { x: bottom.x, y: bottom.y + 0.1, z: bottom.z, rz: 0.5 });
-    k.box(0.3, 0.07, 0.2, P.leaf, { x: mid.x, y: mid.y, z: mid.z, rz: -0.5, ry: 1 });
+  // The ropes: always there, so nothing pops in when the monkey grabs one.
+  const root = new THREE.Group();
+  const ropes: VineRope[] = ROPE_U.map((u, i) => {
+    const top = curve.getPoint(u);
+    const end = i === 0 || i === ROPE_U.length - 1;
+    const rest = new THREE.Vector3(
+      slot.a.x + (slot.b.x - slot.a.x) * u,
+      end ? ROPE_END_Y : ROPE_MID_Y,
+      slot.a.z + (slot.b.z - slot.a.z) * u,
+    );
+    // Lean the rest end a little toward the trunks so it hangs naturally from the canopy.
+    rest.lerp(new THREE.Vector3(top.x, rest.y, top.z), 0.35);
+    const rk = new Kit();
+    rk.cyl(0.07, 0.07, 1, P.vine, { y: -1 }, 5);
+    // A leaf near the bottom (the grab spot), so the end reads as a vine, not a pole.
+    rk.box(0.3, 0.06, 0.2, P.vineLight, { y: -0.93, rz: 0.5 });
+    rk.box(0.26, 0.06, 0.18, P.leaf, { y: -0.6, rz: -0.5, ry: 1.2 });
+    const mesh = rk.mesh();
+    mesh.castShadow = true;
+    root.add(mesh);
+    return { top, rest, u, mesh };
+  });
+  const rig: VineRig = { slot, ropes, root };
+  updateVine(rig, 0, null);
+  return rig;
+}
+
+/** The monkey's grip on a vine span this frame (null when nobody is swinging on it). */
+export interface VineHold {
+  /** Swing progress 0..1 (the sim's move progress). */
+  p: number;
+  /** World point between the monkey's hands. */
+  hands: THREE.Vector3;
+  /** Monkey's position along a→b, 0..1 (defaults to p, for a swing from a to b). */
+  u?: number;
+}
+
+const _down = new THREE.Vector3(0, -1, 0);
+const _dir = new THREE.Vector3();
+const _bottom = new THREE.Vector3();
+
+/** Pose every rope: idle sway, the held rope follows the hands, ropes just let go swing back. */
+export function updateVine(rig: VineRig, time: number, hold: VineHold | null): void {
+  const holding = hold !== null && hold.p > 0.1 && hold.p < 0.9;
+  const u = hold ? (hold.u ?? hold.p) : 0;
+  // The rope being held: the one nearest the monkey along the span.
+  let held = -1;
+  if (holding) {
+    let best = Infinity;
+    rig.ropes.forEach((r, i) => {
+      const d = Math.abs(r.u - u);
+      if (d < best) {
+        best = d;
+        held = i;
+      }
+    });
   }
-  const anchor = curve.getPoint(0.5);
-  const ropeGeo = new THREE.CylinderGeometry(0.07, 0.07, 1, 5);
-  ropeGeo.translate(0, -0.5, 0); // hangs down from its origin; scale.y = length
-  const rope = new THREE.Mesh(
-    ropeGeo,
-    new THREE.MeshLambertMaterial({ color: P.vine, flatShading: true }),
-  );
-  rope.visible = false;
-  return { slot, anchor, rope };
+  const dirSign = hold && hold.u !== undefined && hold.p > 0 ? Math.sign(hold.u - 0.5 + 1e-6) : 1;
+  rig.ropes.forEach((r, i) => {
+    if (i === held && hold) {
+      _bottom.copy(hold.hands);
+    } else {
+      _bottom.copy(r.rest);
+      const sway = Math.sin(time * 1.3 + i * 1.7) * 0.12;
+      _bottom.x += sway;
+      _bottom.z += Math.cos(time * 1.1 + i) * 0.06;
+      // Just let go: swings back toward rest with a damped wobble along the span.
+      if (hold && hold.p > 0) {
+        const passed = (u - r.u) * dirSign;
+        if (passed > 0 && passed < 0.5) {
+          const k = Math.exp(-passed * 9) * Math.cos(passed * 30);
+          _bottom.x += (rig.slot.b.x - rig.slot.a.x) * 0.12 * k * dirSign;
+          _bottom.z += (rig.slot.b.z - rig.slot.a.z) * 0.12 * k * dirSign;
+        }
+      }
+    }
+    _dir.copy(_bottom).sub(r.top);
+    const len = _dir.length();
+    r.mesh.position.copy(r.top);
+    r.mesh.scale.set(1, len, 1);
+    r.mesh.quaternion.setFromUnitVectors(_down, _dir.normalize());
+  });
+}
+
+/** A standalone vine span (review pages). */
+export function buildVine(slot: VineSlot): { root: THREE.Group; rig: VineRig } {
+  const k = new Kit();
+  const rig = addVine(k, slot);
+  const root = new THREE.Group();
+  root.add(k.mesh(), rig.root);
+  return { root, rig };
+}
+
+/** A standalone gate (review pages): an x-axis slot at the origin, rotated by `ry`. */
+export function buildGate(state: 'open' | 'closed', ry: number): THREE.Group {
+  const k = new Kit();
+  addGate(k, { id: 'g', center: { x: 0, z: 0 }, axis: 'x' }, state);
+  const g = new THREE.Group();
+  g.add(k.mesh());
+  g.rotation.y = ry;
+  return g;
 }
 
 function addEnclosure(k: Kit, map: ZooMap): void {
@@ -501,7 +594,7 @@ export function buildZoo(map: ZooMap, layout: Layout, kitBase: string): Zoo {
   mesh.castShadow = true;
   mesh.name = 'zoo-static';
   root.add(mesh);
-  for (const v of vines.values()) root.add(v.rope);
+  for (const v of vines.values()) root.add(v.root);
 
   const loaded: string[] = [];
   const failed: string[] = [];

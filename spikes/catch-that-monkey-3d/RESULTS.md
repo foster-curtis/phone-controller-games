@@ -204,3 +204,21 @@ A laptop that struggles at 4 views but is fine at `?dpr=1` is still A (lower the
 > Carried into the build: _phone defaults (DPR 1.5, blob shadows, far 45 m, MSAA), catch-cam
 > angle picking, the layout validator; production art as glTF with Mixamo keepers and a
 > custom-rigged monkey_.
+
+## Art pass 1 (2026-12-10, branch `art/catch-that-monkey`)
+
+Foster's notes on the spike art, and what changed:
+
+- **Keepers are organic, with elbows and knees.** Lathe torso (hips, belly, chest, rounded shoulders), capsule limbs with ball joints, a rounder head and hat. Arms are shoulder → elbow → hand, legs hip → knee → ankle, and every keeper animation was redone with them (idle, run, dive, down, get up, cheer, slump, after the catch).
+- **Net:** handle cut from 1.75 m to 0.84 m, and the net is a child of the right hand, so it's in the hand in every animation. The cheer slings a copy across the back.
+- **Catch net:** radius 0.8 → 1.2 m, dome 1.35 → 1.45× tall; the caught monkey pushes out at the sides instead of straight up. `review.html` measures it: ≤ 1% of the monkey's vertices are outside the dome (the tail tip). The catcher slides back during the THWOMP so the bigger net lands past the hands, not over the head.
+- **Vines:** each vine span now has a row of four hanging ropes that are always drawn (end ropes hang low as the "grab here" cue). The monkey swings hand over hand along them like monkey bars; the held rope follows the hands and the others sway and swing back after a let-go. No rope pops in or out.
+- **Dive:** crouch and raise the net behind the head, jump, whip it up and over the head as an extension of the arms, land on the belly with the net flat on the ground ahead.
+- **Nothing under the floor:** the keeper rig has a ground clamp over contact points (torso, head, hat brim, elbows, hands, knees, toes and heels, the net's hoop and bag). Lying and getting-up poses are grounded exactly; everything else can only be lifted. `review.html` reports each frame's lowest vertex: keepers ≥ −5 mm.
+- **Get up:** belly → hands and knees → one knee up → standing, grounded throughout.
+- **Monkey tuft:** soft rounded locks and a curl instead of spiky cones.
+- **Brand palette:** player colors are the brand kit's five (cobalt, crimson, berry, sky, rose); gates are slate in both states with brass padlocks and post caps on closed gates (open vs. closed reads by shape: bars, X brace and padlock vs. leaves swung open under an arch); the gift shop is lilac.
+
+Cost: the keeper is more parts (separate upper arm, forearm, thigh, shin and boot), so draw calls rose (182 vs. 99 per frame on the 4-keeper TV view in the headless run, shadow pass included). For the build, consider one `SkinnedMesh` per character (one draw call each) with these same joints as bones.
+
+`review.html` (new): frame strips of every animation plus the floor and net checks. `?anims=keeperDive,keeperGetUp&frames=8&view=side|front|back|three&cell=200`; results on `window.__review`.

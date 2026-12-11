@@ -1,0 +1,243 @@
+// review.html: art-review sheets. Each row is one animation, sampled into N frames across its cycle,
+// rendered side by side so a whole move reads at a glance. Also runs the art checks the review
+// asks for and publishes them on `window.__review`:
+//   - floor: the lowest vertex of the character (net included) per frame; nothing may go under y=0
+//   - netCover: the share of the caught monkey's vertices outside the catch net's dome
+// Params: `anims=a,b,c` (rows, see ANIMS), `frames=N`, `view=three|side|front|back`, `cell=px`.
+import * as THREE from 'three';
+import { CatchNet, KeeperRig, MonkeyRig, type KeeperPose, type MonkeyPose } from '../render/characters';
+import { Kit, PALETTE, PLAYER_COLORS } from '../render/kit';
+import { buildVine, updateVine } from '../render/zoo';
+import { buildGate } from '../render/zoo';
+
+const q = new URLSearchParams(location.search);
+const FRAMES = Number(q.get('frames') ?? 6);
+const VIEW = q.get('view') ?? 'three';
+const CELL = Number(q.get('cell') ?? 240);
+
+type Anim = {
+  label: string;
+  rig: 'monkey' | 'keeper';
+  /** Pose at progress p (0..1) through the cycle. */
+  pose: (p: number) => MonkeyPose | KeeperPose;
+  /** Seconds for one cycle (drives `time` for wobble terms). */
+  dur: number;
+  height: number;
+  /** Extra scenery and per-frame updates. */
+  extra?: (s: THREE.Scene, rig: MonkeyRig | KeeperRig) => (p: number, t: number) => void;
+  /** Horizontal travel across the cycle (z), for climbs and swings. */
+  travel?: [number, number];
+  checkNet?: boolean;
+};
+
+const vineSlot = {
+  id: 'v',
+  over: 'x',
+  a: { x: 0, z: -3 },
+  b: { x: 0, z: 3 },
+  trunkSide: 1 as const,
+};
+
+const ANIMS: Record<string, Anim> = {
+  monkeyIdle: { label: 'Monkey idle', rig: 'monkey', pose: () => ({ kind: 'idle' }), dur: 6, height: 1.2 },
+  monkeyRun: {
+    label: 'Monkey run',
+    rig: 'monkey',
+    pose: (p) => ({ kind: 'run', speed: 5.5, stride: p * Math.PI * 2 }),
+    dur: 0.5,
+    height: 1.2,
+  },
+  monkeyGate: {
+    label: 'Monkey gate climb',
+    rig: 'monkey',
+    pose: (p) => ({ kind: 'gate', p }),
+    dur: 1.25,
+    height: 2.4,
+    travel: [-1.2, 1.2],
+    extra: (s) => {
+      s.add(buildGate('closed', 0));
+      return () => {};
+    },
+  },
+  monkeyVine: {
+    label: 'Monkey vine swing',
+    rig: 'monkey',
+    pose: (p) => ({ kind: 'vine', p }),
+    dur: 1.5,
+    height: 5.6,
+    travel: [-3, 3],
+    extra: (s, rig) => {
+      const v = buildVine(vineSlot);
+      s.add(v.root);
+      return (p, t) => updateVine(v.rig, t, { p, hands: (rig as MonkeyRig).handsWorld });
+    },
+  },
+  monkeyCaught: {
+    label: 'Monkey caught',
+    rig: 'monkey',
+    pose: (p) => ({ kind: 'caught', t: 0.3 + p * 2 }),
+    dur: 2,
+    height: 1.2,
+    checkNet: true,
+  },
+  monkeyDance: { label: 'Monkey dance', rig: 'monkey', pose: (p) => ({ kind: 'dance', t: p * 2 }), dur: 2, height: 1.2 },
+  keeperIdle: { label: 'Keeper idle', rig: 'keeper', pose: () => ({ kind: 'idle' }), dur: 4, height: 2.1 },
+  keeperRun: {
+    label: 'Keeper run',
+    rig: 'keeper',
+    pose: (p) => ({ kind: 'run', speed: 5.5, stride: p * Math.PI * 2 }),
+    dur: 0.55,
+    height: 1.6,
+  },
+  keeperDive: { label: 'Keeper dive', rig: 'keeper', pose: (p) => ({ kind: 'dive', p }), dur: 0.5, height: 2.4 },
+  keeperDown: {
+    label: 'Keeper down (miss)',
+    rig: 'keeper',
+    pose: (p) => ({ kind: 'down', t: p * 1, getUp: 0 }),
+    dur: 1,
+    height: 1.2,
+  },
+  keeperGetUp: {
+    label: 'Keeper get up',
+    rig: 'keeper',
+    pose: (p) => ({ kind: 'down', t: 1 + p * 0.5, getUp: p }),
+    dur: 0.5,
+    height: 1.6,
+  },
+  keeperCheer: { label: 'Keeper cheer', rig: 'keeper', pose: (p) => ({ kind: 'cheer', t: p * 0.9 }), dur: 0.9, height: 2.4 },
+  keeperSlump: { label: 'Keeper slump', rig: 'keeper', pose: (p) => ({ kind: 'slump', t: p * 2 }), dur: 2, height: 1.6 },
+  keeperNetted: { label: 'Keeper after the catch', rig: 'keeper', pose: () => ({ kind: 'netted' }), dur: 1, height: 1.2 },
+};
+
+const names = (q.get('anims') ?? Object.keys(ANIMS).join(',')).split(',').filter((n) => ANIMS[n]);
+
+const canvas = document.createElement('canvas');
+document.body.style.margin = '0';
+document.body.style.background = '#14161a';
+document.body.appendChild(canvas);
+const W = CELL * FRAMES;
+const LABEL = 22;
+const H = names.length * (CELL + LABEL);
+canvas.style.width = `${W}px`;
+canvas.style.height = `${H}px`;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.setScissorTest(true);
+renderer.shadowMap.enabled = true;
+
+function stage(): THREE.Scene {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(PALETTE.sky);
+  s.add(new THREE.HemisphereLight(0xe8f4ff, 0x9a8a5a, 1.9));
+  const sun = new THREE.DirectionalLight(0xfff0d8, 2.3);
+  sun.position.set(-4, 8, 5);
+  sun.castShadow = true;
+  s.add(sun);
+  const k = new Kit();
+  k.cyl(6, 6, 0.2, PALETTE.sand, { y: -0.2 }, 24);
+  const ground = k.mesh();
+  ground.receiveShadow = true;
+  s.add(ground);
+  // A thin floor line so anything below y = 0 shows as cut off.
+  return s;
+}
+
+function camera(height: number): THREE.PerspectiveCamera {
+  const c = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
+  const d = 4.2 + Math.max(0, height - 1.6) * 2.2;
+  const look = new THREE.Vector3(0, height * 0.5, 0);
+  if (VIEW === 'side') c.position.set(d, height * 0.55, 0);
+  else if (VIEW === 'front') c.position.set(0, height * 0.6 + 0.3, d);
+  else if (VIEW === 'back') c.position.set(0, height * 0.6 + 0.3, -d);
+  else c.position.set(d * 0.62, height * 0.75 + 0.6, d * 0.78);
+  c.lookAt(look);
+  return c;
+}
+
+const tmp = new THREE.Vector3();
+function minY(root: THREE.Object3D): number {
+  let m = Infinity;
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !o.visible) return;
+    let vis = true;
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) vis = false;
+    if (!vis) return;
+    const pos = o.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      tmp.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      if (tmp.y < m) m = tmp.y;
+    }
+  });
+  return m;
+}
+
+/** Share of the monkey's vertices outside the dome ellipsoid. */
+function outsideNet(monkey: THREE.Object3D, net: CatchNet): number {
+  const { center, rx, ry, rz } = net.bounds();
+  let out = 0;
+  let n = 0;
+  monkey.updateMatrixWorld(true);
+  monkey.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !o.visible) return;
+    const pos = o.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      tmp.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(center);
+      n++;
+      if ((tmp.x / rx) ** 2 + (tmp.y / ry) ** 2 + (tmp.z / rz) ** 2 > 1) out++;
+    }
+  });
+  return n ? out / n : 0;
+}
+
+const report: Record<string, { floor: number[]; netOutside?: number[] }> = {};
+const labelCtx: HTMLDivElement[] = [];
+
+names.forEach((name, row) => {
+  const a = ANIMS[name]!;
+  report[name] = { floor: [] };
+  const lab = document.createElement('div');
+  Object.assign(lab.style, {
+    position: 'absolute',
+    left: '6px',
+    top: `${row * (CELL + LABEL) + 3}px`,
+    font: '600 14px system-ui, sans-serif',
+    color: '#fff',
+  });
+  lab.textContent = a.label;
+  document.body.appendChild(lab);
+  labelCtx.push(lab);
+  for (let f = 0; f < FRAMES; f++) {
+    const p = FRAMES === 1 ? 0.5 : f / (FRAMES - 1);
+    const t = p * a.dur;
+    const s = stage();
+    const rig = a.rig === 'monkey' ? new MonkeyRig() : new KeeperRig(PLAYER_COLORS[row % PLAYER_COLORS.length]!);
+    s.add(rig.root);
+    const more = a.extra?.(s, rig);
+    if (a.travel) rig.root.position.z = a.travel[0] + (a.travel[1] - a.travel[0]) * p;
+    const lift = (rig as MonkeyRig).pose(a.pose(p) as MonkeyPose, t);
+    rig.root.position.y = lift;
+    rig.root.updateMatrixWorld(true);
+    if (a.rig === 'monkey') (rig as MonkeyRig).pose(a.pose(p) as MonkeyPose, t);
+    more?.(p, t);
+    let net: CatchNet | null = null;
+    if (a.checkNet) {
+      net = new CatchNet();
+      s.add(net.root);
+      net.update(new THREE.Vector3(0, 0, 0), 0.3 + p * 2, new THREE.Vector3(-2.2, 0.35, 1));
+      (report[name].netOutside ??= []).push(Number(outsideNet(rig.root, net).toFixed(3)));
+    }
+    report[name].floor.push(Number(minY(rig.root).toFixed(3)));
+    const cam = camera(a.height);
+    cam.aspect = 1;
+    cam.updateProjectionMatrix();
+    const x = f * CELL;
+    const y = H - (row + 1) * (CELL + LABEL);
+    renderer.setViewport(x, y, CELL, CELL);
+    renderer.setScissor(x, y, CELL, CELL);
+    renderer.render(s, cam);
+  }
+});
+(window as unknown as { __review: unknown }).__review = report;
+document.body.dataset.ready = '1';

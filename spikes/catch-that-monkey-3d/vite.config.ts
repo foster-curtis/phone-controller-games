@@ -17,6 +17,7 @@ export default defineConfig({
         tv: fromRoot('./tv.html'),
         phone: fromRoot('./phone.html'),
         poses: fromRoot('./poses.html'),
+        review: fromRoot('./review.html'),
       },
     },
   },

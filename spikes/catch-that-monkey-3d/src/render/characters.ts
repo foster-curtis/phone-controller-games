@@ -3,7 +3,7 @@
 // keeper design whose hat takes the player color by a material swap; a long-handled net with a
 // see-through mesh bag.
 import * as THREE from 'three';
-import { Kit, PALETTE as P, flatMaterial, netMaterial } from './kit';
+import { Kit, PALETTE as P, flatMaterial, netMaterial, type Place } from './kit';
 
 const TAU = Math.PI * 2;
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -56,6 +56,7 @@ export class MonkeyRig {
   /** World-space point between the hands (vine rope end). */
   readonly handsWorld = new THREE.Vector3();
   private readonly handR: THREE.Object3D;
+  private readonly handL: THREE.Object3D;
 
   constructor() {
     this.hips = pivot(this.root, 0, 0.5, 0);
@@ -72,9 +73,16 @@ export class MonkeyRig {
       0,
       part((k) => {
         k.ball(0.37, P.fur, { y: 0.2 });
-        // Hair tuft.
-        k.cone(0.09, 0.22, P.furDark, { y: 0.52, rz: 0.3 }, 5);
-        k.cone(0.08, 0.2, P.furDark, { y: 0.52, x: 0.08, rz: -0.4 }, 5);
+        // Hair tuft: three soft, rounded locks and a little curl on top (hair, not spikes).
+        k.ball(0.085, P.furDark, { x: -0.07, y: 0.56, z: 0.02, sx: 0.75, sy: 1.25, rz: 0.45 });
+        k.ball(0.095, P.furDark, { x: 0.0, y: 0.6, z: 0.0, sx: 0.8, sy: 1.35, rz: -0.05 });
+        k.ball(0.08, P.furDark, { x: 0.08, y: 0.56, z: -0.01, sx: 0.75, sy: 1.2, rz: -0.5 });
+        k.add(new THREE.TorusGeometry(0.06, 0.03, 4, 8, Math.PI * 1.3), P.furDark, {
+          x: 0.03,
+          y: 0.7,
+          z: 0,
+          rz: -0.6,
+        });
         // Face mask and muzzle.
         k.ball(0.29, P.face, { y: 0.18, z: 0.2, sx: 1.12, sy: 0.88, sz: 0.55 });
         k.ball(0.19, P.face, { y: 0.03, z: 0.31, sx: 1.15, sy: 0.75, sz: 0.8 });
@@ -109,6 +117,7 @@ export class MonkeyRig {
     this.armL = pivot(this.hips, 0.29, 0.4, 0, arm());
     this.armR = pivot(this.hips, -0.29, 0.4, 0, arm());
     this.handR = pivot(this.armR, 0, -0.55, 0);
+    this.handL = pivot(this.armL, 0, -0.55, 0);
     const leg = () =>
       part((k) => {
         k.cyl(0.07, 0.08, 0.42, P.fur, { y: -0.42 }, 6);
@@ -220,8 +229,11 @@ export class MonkeyRig {
         else if (t < 0.85) lift = VINE_GRAB - VINE_DIP * Math.sin(Math.PI * q);
         else lift = VINE_GRAB * (1 - smooth((t - 0.85) / 0.15));
         const hold = t < 0.9 ? 1 : 0;
-        this.armL.rotation.x = lerp(-0.3, -3.0, hold * smooth(seg(t, 0, 0.12)));
-        this.armR.rotation.x = this.armL.rotation.x;
+        const reach = hold * smooth(seg(t, 0, 0.12));
+        // Hand over hand along the row of ropes (monkey bars): the leading arm reaches ahead.
+        const alt = Math.sin(q * Math.PI * 3) * 0.35 * hold;
+        this.armL.rotation.x = lerp(-0.3, -3.0, reach) + alt;
+        this.armR.rotation.x = lerp(-0.3, -3.0, reach) - alt;
         this.armL.rotation.z = 0.1;
         this.armR.rotation.z = -0.1;
         const swing = Math.sin((q - 0.5) * Math.PI) * 0.7;
@@ -237,10 +249,10 @@ export class MonkeyRig {
         this.hips.position.y = 0.36;
         this.root.rotation.z = Math.sin(t * 17) * 0.16;
         this.hips.rotation.y = Math.sin(t * 9) * 0.35;
-        this.armL.rotation.x = -2.6 + Math.sin(t * 14) * 0.35;
-        this.armR.rotation.x = -2.6 - Math.sin(t * 14) * 0.35;
-        this.armL.rotation.z = 0.5;
-        this.armR.rotation.z = -0.5;
+        this.armL.rotation.x = -1.9 + Math.sin(t * 14) * 0.3;
+        this.armR.rotation.x = -1.9 - Math.sin(t * 14) * 0.3;
+        this.armL.rotation.z = 0.75;
+        this.armR.rotation.z = -0.75;
         this.legL.rotation.x = -1.2 + Math.sin(t * 16) * 0.5;
         this.legR.rotation.x = -1.2 - Math.sin(t * 16) * 0.5;
         this.head.rotation.y = Math.sin(t * 11) * 0.5;
@@ -267,7 +279,9 @@ export class MonkeyRig {
       }
     }
     this.root.updateMatrixWorld(true);
+    // Between the hands (both hold the vine rope).
     this.handR.getWorldPosition(this.handsWorld);
+    this.handsWorld.add(this.handL.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
     this.handsWorld.y += 0.05;
     return lift;
   }
@@ -279,6 +293,10 @@ export const VINE_GRAB = 2.8;
 export const VINE_DIP = 0.5;
 
 // ─── Keeper ────────────────────────────────────────────────────────────────────────────────
+// Rounded, organic body (lathe torso, capsule limbs, ball joints) with elbows and knees, so poses
+// bend like a person instead of a box. The net lives in the right hand in every animation (cheer
+// slings it on the back) and its handle is short (~0.85 m). A ground clamp keeps every body part,
+// the net included, above the floor.
 
 export type KeeperPose =
   | { kind: 'idle' }
@@ -289,193 +307,457 @@ export type KeeperPose =
   | { kind: 'cheer'; t: number }
   | { kind: 'slump'; t: number };
 
+/** Hip joint height when standing. */
+const HIP_Y = 0.91;
+const NET_HANDLE = 0.84;
+const NET_R = 0.34;
+
+function capsule(k: Kit, r: number, len: number, color: number, at: Place = {}): void {
+  // Joint at the origin, hanging down `len` (cap centers at 0 and -len).
+  const g = new THREE.CapsuleGeometry(r, len, 2, 7);
+  g.translate(0, -len / 2, 0);
+  k.add(g, color, at);
+}
+
+function lathe(k: Kit, profile: [number, number][], color: number, at: Place = {}): void {
+  k.add(
+    new THREE.LatheGeometry(
+      profile.map(([r, y]) => new THREE.Vector2(r, y)),
+      9,
+    ),
+    color,
+    at,
+  );
+}
+
+interface Limb {
+  root: THREE.Group;
+  mid: THREE.Group;
+  end: THREE.Group;
+}
+
+interface Contact {
+  obj: THREE.Object3D;
+  at: THREE.Vector3;
+  r: number;
+}
+
+/** The short-handled net, grip at the origin, handle up +y, opening facing +z. */
+function buildNet(): THREE.Group {
+  const g = new THREE.Group();
+  const handle = part((k) => {
+    k.cyl(0.03, 0.03, NET_HANDLE, P.wood, { y: -0.14 }, 5);
+    k.ball(0.04, P.woodDark, { y: -0.15 }, 0);
+    k.add(new THREE.TorusGeometry(NET_R, 0.032, 4, 14), P.white, {
+      y: NET_HANDLE - 0.14 + NET_R,
+    });
+  });
+  const bagGeo = new THREE.CylinderGeometry(NET_R, 0.08, 0.5, 10, 1, true);
+  bagGeo.rotateX(Math.PI / 2);
+  bagGeo.translate(0, NET_HANDLE - 0.14 + NET_R, -0.25);
+  g.add(handle, new THREE.Mesh(bagGeo, netMaterial()));
+  return g;
+}
+
 export class KeeperRig {
   readonly root = new THREE.Group();
   readonly hatMaterial: THREE.MeshLambertMaterial;
   private readonly body: THREE.Group;
   private readonly torso: THREE.Group;
   private readonly head: THREE.Group;
-  private readonly armL: THREE.Group;
-  private readonly armR: THREE.Group;
-  private readonly legL: THREE.Group;
-  private readonly legR: THREE.Group;
+  private readonly armL: Limb;
+  private readonly armR: Limb;
+  private readonly legL: Limb;
+  private readonly legR: Limb;
+  /** The net in the right hand (`grip` aims it relative to the hand). */
+  private readonly grip: THREE.Group;
+  /** The same net slung across the back (cheer). */
+  private readonly netBack: THREE.Group;
   readonly net: THREE.Group;
+  private readonly contacts: Contact[] = [];
 
   constructor(color: string) {
     this.hatMaterial = new THREE.MeshLambertMaterial({ color, flatShading: true });
-    this.body = pivot(this.root, 0, 0.85, 0);
-    const leg = () =>
-      part((k) => {
-        k.cyl(0.09, 0.1, 0.74, P.trousers, { y: -0.74 }, 6);
-        k.box(0.2, 0.14, 0.3, P.boot, { y: -0.85, z: 0.05 });
-      });
-    this.legL = pivot(this.body, 0.13, 0, 0, leg());
-    this.legR = pivot(this.body, -0.13, 0, 0, leg());
+    this.body = pivot(this.root, 0, HIP_Y, 0);
+
+    // Hips and shorts, then the shirt: two lathes with a soft, pear-ish silhouette.
     this.torso = pivot(
       this.body,
       0,
       0,
       0,
       part((k) => {
-        k.box(0.54, 0.62, 0.32, P.shirt, { y: 0.02 });
-        k.box(0.56, 0.1, 0.34, P.boot, { y: 0.02 });
-        k.box(0.08, 0.08, 0.02, P.gold, { y: 0.06, z: 0.17 });
-        k.box(0.16, 0.14, 0.02, P.shirt, { x: 0.13, y: 0.38, z: 0.165 });
-        k.box(0.08, 0.1, 0.02, P.gold, { x: -0.13, y: 0.44, z: 0.17 });
-        k.box(0.3, 0.08, 0.3, P.shirt, { y: 0.62 });
+        lathe(
+          k,
+          [
+            [0.001, -0.11],
+            [0.13, -0.1],
+            [0.19, -0.03],
+            [0.205, 0.07],
+            [0.205, 0.15],
+          ],
+          P.trousers,
+          { sz: 0.74 },
+        );
+        lathe(
+          k,
+          [
+            [0.205, 0.13],
+            [0.218, 0.24],
+            [0.235, 0.37],
+            [0.238, 0.46],
+            [0.215, 0.56],
+            [0.15, 0.625],
+            [0.07, 0.66],
+            [0.001, 0.665],
+          ],
+          P.shirt,
+          { sz: 0.74 },
+        );
+        // Belt and buckle, badge, pocket, collar.
+        k.add(new THREE.TorusGeometry(0.207, 0.03, 4, 14), P.boot, {
+          y: 0.135,
+          rx: Math.PI / 2,
+          sy: 0.74,
+        });
+        k.box(0.07, 0.06, 0.03, P.gold, { y: 0.105, z: 0.152 });
+        k.box(0.07, 0.08, 0.02, P.gold, { x: 0.1, y: 0.42, z: 0.172 });
+        k.box(0.12, 0.1, 0.02, P.shirtDark, { x: -0.1, y: 0.38, z: 0.17 });
+        k.add(new THREE.TorusGeometry(0.085, 0.03, 4, 10), P.shirtDark, {
+          y: 0.63,
+          rx: Math.PI / 2,
+          sy: 0.85,
+        });
+        // Rounded shoulders.
+        for (const s of [-1, 1]) k.ball(0.095, P.shirt, { x: s * 0.215, y: 0.545, sy: 0.85 });
       }),
     );
+
     this.head = pivot(
       this.torso,
       0,
-      0.66,
+      0.64,
       0,
       part((k) => {
-        k.ball(0.21, P.skin, { y: 0.2 });
-        k.ball(0.045, P.skin, { y: 0.17, z: 0.21 }, 0);
-        k.ball(0.032, P.black, { x: 0.075, y: 0.24, z: 0.18 }, 0);
-        k.ball(0.032, P.black, { x: -0.075, y: 0.24, z: 0.18 }, 0);
-        k.box(0.1, 0.02, 0.02, P.mouth, { y: 0.1, z: 0.19 });
-        k.ball(0.05, P.skin, { x: 0.21, y: 0.2 }, 0);
-        k.ball(0.05, P.skin, { x: -0.21, y: 0.2 }, 0);
+        k.cyl(0.065, 0.07, 0.1, P.skin, { y: -0.02 }, 6);
+        k.ball(0.2, P.skin, { y: 0.24, sy: 1.06, sz: 0.96 });
+        k.ball(0.05, P.skin, { y: 0.2, z: 0.2 }, 0);
+        for (const s of [-1, 1]) {
+          k.ball(0.034, P.black, { x: s * 0.075, y: 0.27, z: 0.175 }, 0);
+          k.ball(0.012, P.white, { x: s * 0.075 - 0.01, y: 0.285, z: 0.2 }, 0);
+          k.ball(0.055, P.skin, { x: s * 0.2, y: 0.23, sx: 0.6 }, 0);
+          k.ball(0.04, 0xf0a48a, { x: s * 0.12, y: 0.19, z: 0.155, sz: 0.4 }, 0);
+        }
+        k.add(new THREE.TorusGeometry(0.06, 0.016, 3, 8, Math.PI), P.mouth, {
+          y: 0.15,
+          z: 0.18,
+          rz: Math.PI,
+        });
+        // Hat band (the hat itself takes the player color, below).
+        k.cyl(0.212, 0.212, 0.05, P.boot, { y: 0.375 }, 10);
       }),
     );
-    // Player color: the safari hat (one garment, material swap; SPEC §6.0).
+    // Player color: the safari hat (material swap; SPEC §6.0, decision #60).
     this.head.add(
       part((k) => {
-        k.cyl(0.36, 0.36, 0.04, 0xffffff, { y: 0.32 }, 10);
-        k.cyl(0.19, 0.23, 0.2, 0xffffff, { y: 0.33 }, 8);
+        k.cyl(0.34, 0.35, 0.035, 0xffffff, { y: 0.36 }, 12);
+        k.cyl(0.17, 0.21, 0.2, 0xffffff, { y: 0.37 }, 10);
+        k.ball(0.17, 0xffffff, { y: 0.56, sy: 0.35 });
       }, this.hatMaterial),
     );
-    const arm = (s: number) =>
-      part((k) => {
-        k.cyl(0.075, 0.075, 0.3, P.shirt, { y: -0.3 }, 6);
-        k.cyl(0.06, 0.06, 0.3, P.skin, { y: -0.58 }, 6);
-        k.ball(0.075, P.skin, { y: -0.62, x: 0.01 * s }, 0);
-      });
-    this.armL = pivot(this.torso, 0.33, 0.56, 0, arm(1));
-    this.armR = pivot(this.torso, -0.33, 0.56, 0, arm(-1));
-    // The net: long handle, hoop, see-through bag. Opening faces local +z.
-    this.net = pivot(this.torso, -0.4, 0.25, 0.25);
-    const handle = part((k) => {
-      k.cyl(0.035, 0.035, 1.75, P.wood, { y: -0.35 }, 5);
-      k.add(new THREE.TorusGeometry(0.36, 0.035, 4, 14), P.white, { y: 1.75 });
-    });
-    const bagGeo = new THREE.CylinderGeometry(0.36, 0.08, 0.6, 10, 1, true);
-    bagGeo.rotateX(Math.PI / 2);
-    bagGeo.translate(0, 1.75, -0.3);
-    const bag = new THREE.Mesh(bagGeo, netMaterial());
-    this.net.add(handle, bag);
+
+    const arm = (side: 1 | -1): Limb => {
+      const root = pivot(this.torso, side * 0.27, 0.53, 0);
+      root.add(part((k) => capsule(k, 0.068, 0.25, P.shirt)));
+      const mid = pivot(root, 0, -0.27, 0);
+      // Forearm and hand in one mesh (the wrist never bends; saves a draw call per arm).
+      mid.add(
+        part((k) => {
+          capsule(k, 0.056, 0.22, P.skin);
+          k.add(new THREE.TorusGeometry(0.06, 0.018, 3, 8), P.shirtDark, { y: 0.02, rx: Math.PI / 2 });
+          k.ball(0.072, P.skin, { y: -0.29, sx: 0.85, sz: 1.1 });
+        }),
+      );
+      const end = pivot(mid, 0, -0.26, 0);
+      return { root, mid, end };
+    };
+    this.armL = arm(1);
+    this.armR = arm(-1);
+
+    const leg = (side: 1 | -1): Limb => {
+      const root = pivot(this.body, side * 0.105, -0.02, 0);
+      root.add(part((k) => capsule(k, 0.088, 0.33, P.trousers)));
+      const mid = pivot(root, 0, -0.41, 0);
+      mid.add(part((k) => capsule(k, 0.075, 0.31, P.trousers)));
+      const end = pivot(mid, 0, -0.4, 0);
+      end.add(
+        part((k) => {
+          k.ball(0.1, P.boot, { y: -0.02, z: 0.05, sx: 0.95, sy: 0.72, sz: 1.5 });
+          k.cyl(0.085, 0.08, 0.1, P.boot, { y: -0.04 }, 7);
+        }),
+      );
+      return { root, mid, end };
+    };
+    this.legL = leg(1);
+    this.legR = leg(-1);
+
+    // The net: in the right hand, plus a copy slung on the back for the cheer.
+    this.grip = pivot(this.armR.end, 0, -0.03, 0.02);
+    this.net = buildNet();
+    this.grip.add(this.net);
+    this.netBack = buildNet();
+    // Slung diagonally across the back: grip at the right hip, hoop behind the left shoulder.
+    this.netBack.position.set(-0.2, 0.0, -0.2);
+    this.netBack.rotation.set(-0.25, 0, -0.75);
+    this.torso.add(this.netBack);
+
+    // Contact points for the ground clamp (local offsets and radii).
+    const c = (obj: THREE.Object3D, x: number, y: number, z: number, r: number) =>
+      this.contacts.push({ obj, at: new THREE.Vector3(x, y, z), r });
+    for (const [y, z] of [
+      [0.0, 0.15],
+      [0.25, 0.165],
+      [0.42, 0.175],
+      [0.55, 0.14],
+      [0.42, -0.175],
+      [0.0, -0.15],
+    ] as const)
+      c(this.torso, 0, y, z, 0.0);
+    for (const s of [-1, 1]) c(this.torso, s * 0.215, 0.545, 0, 0.09);
+    c(this.head, 0, 0.24, 0, 0.21);
+    for (const [x, z] of [
+      [0.34, 0],
+      [-0.34, 0],
+      [0, 0.34],
+      [0, -0.34],
+    ] as const)
+      c(this.head, x, 0.36, z, 0.02);
+    for (const l of [this.armL, this.armR]) {
+      c(l.mid, 0, 0, 0, 0.06);
+      c(l.end, 0, -0.03, 0, 0.075);
+    }
+    for (const l of [this.legL, this.legR]) {
+      c(l.mid, 0, 0, 0, 0.085);
+      c(l.end, 0, -0.035, 0.19, 0.06);
+      c(l.end, 0, -0.035, -0.08, 0.06);
+    }
+    const hoopY = NET_HANDLE - 0.14 + NET_R;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      c(this.net, Math.cos(a) * NET_R, hoopY + Math.sin(a) * NET_R, 0, 0.03);
+    }
+    c(this.net, 0, hoopY, -0.48, 0.06); // the bag's tip
+  }
+
+  /** Shoulder swing `fwd` (negative raises forward), `out` (away from the body), elbow bend. */
+  private arm(l: Limb, side: 1 | -1, fwd: number, out: number, elbow: number, twist = 0): void {
+    l.root.rotation.set(fwd, twist * side, out * side);
+    l.mid.rotation.set(-elbow, 0, 0);
+    l.end.rotation.set(0, 0, 0);
+  }
+
+  /** Hip swing `fwd` (negative swings the leg forward), knee bend, foot angle. */
+  /** Hip swing `fwd` (negative swings the leg forward), knee bend; `flat` keeps the sole level. */
+  private leg(l: Limb, fwd: number, knee: number, foot = 0, flat = 1): void {
+    l.root.rotation.set(fwd, 0, 0);
+    l.mid.rotation.set(knee, 0, 0);
+    l.end.rotation.set(foot - (fwd + knee + this.body.rotation.x) * flat, 0, 0);
   }
 
   private rest(): void {
     this.root.rotation.set(0, this.root.rotation.y, 0);
-    this.body.position.set(0, 0.85, 0);
+    this.body.position.set(0, HIP_Y, 0);
     this.body.rotation.set(0, 0, 0);
     this.torso.rotation.set(0, 0, 0);
     this.head.rotation.set(0, 0, 0);
-    this.armL.rotation.set(0, 0, 0.1);
-    this.armR.rotation.set(-0.5, 0, -0.1);
-    this.legL.rotation.set(0, 0, 0);
-    this.legR.rotation.set(0, 0, 0);
+    this.arm(this.armL, 1, 0.05, 0.1, 0.25);
+    this.arm(this.armR, -1, -0.25, 0.12, 0.9);
+    this.leg(this.legL, 0, 0);
+    this.leg(this.legR, 0, 0);
+    // Net held up and a little out from the body.
+    this.grip.rotation.set(1.15, 0, 0.35);
     this.net.visible = true;
-    this.net.rotation.set(-0.25, 0, 0.15);
+    this.netBack.visible = false;
   }
 
-  /** Lying face-down: body pitched forward and lowered. */
-  private lie(amount: number): void {
-    this.body.rotation.x = 1.4 * amount;
-    this.body.position.y = 0.85 - 0.6 * amount;
-    this.legL.rotation.x = -0.2 * amount;
-    this.legR.rotation.x = -0.2 * amount;
+  private readonly tmp = new THREE.Vector3();
+
+  /** Lowest point of the body and net (bottom of each contact sphere), in root space. */
+  private lowest(): number {
+    this.root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
+    let m = Infinity;
+    for (const c of this.contacts) {
+      let vis = c.obj.visible;
+      for (let p = c.obj.parent; p && vis; p = p.parent) vis = p.visible;
+      if (!vis) continue;
+      this.tmp.copy(c.at).applyMatrix4(c.obj.matrixWorld).applyMatrix4(inv);
+      m = Math.min(m, this.tmp.y - c.r);
+    }
+    return m;
+  }
+
+  /**
+   * Pose the rig and return the root's height above the ground. `snap` grounds the lowest point
+   * exactly (lying and getting up); otherwise the clamp only lifts, so nothing sinks into the floor.
+   */
+  private finish(lift: number, snap: boolean): number {
+    const low = this.lowest();
+    return snap ? -low : Math.max(lift, -low);
   }
 
   pose(p: KeeperPose, time: number): number {
     this.rest();
     let lift = 0;
+    let snap = false;
+    const { armL, armR, legL, legR } = this;
     switch (p.kind) {
-      case 'idle':
-        this.body.position.y = 0.85 + Math.sin(time * 2) * 0.012;
+      case 'idle': {
+        this.body.position.y = HIP_Y + Math.sin(time * 2) * 0.01;
+        this.torso.rotation.x = Math.sin(time * 2) * 0.015;
         this.head.rotation.y = Math.sin(time * 0.6) * 0.3;
+        this.arm(armL, 1, 0.05 + Math.sin(time * 2) * 0.03, 0.1, 0.25);
+        this.leg(legL, 0, 0.04);
+        this.leg(legR, 0, 0.04);
         break;
+      }
       case 'run': {
         const s = p.stride;
         const k = Math.min(1, p.speed / 5.5);
-        this.body.position.y = 0.85 + Math.abs(Math.sin(s)) * 0.08 * k;
-        this.body.rotation.x = 0.18 * k;
-        this.legL.rotation.x = Math.sin(s) * 0.9 * k;
-        this.legR.rotation.x = -Math.sin(s) * 0.9 * k;
-        this.armL.rotation.x = -Math.sin(s) * 0.8 * k;
-        this.armR.rotation.x = -0.9 + Math.sin(s) * 0.2 * k;
-        this.net.rotation.x = -0.45 + Math.sin(s * 2) * 0.05;
+        this.body.position.y = HIP_Y - 0.05 * k + Math.abs(Math.cos(s)) * 0.07 * k;
+        this.body.rotation.x = 0.16 * k;
+        this.torso.rotation.y = Math.sin(s) * 0.12 * k;
+        this.head.rotation.y = -Math.sin(s) * 0.1 * k;
+        this.head.rotation.x = -0.1 * k;
+        // Legs: the swinging leg folds at the knee; the planted leg stays nearly straight.
+        const kneeL = k * (0.15 + 1.25 * Math.max(0, Math.cos(s)));
+        const kneeR = k * (0.15 + 1.25 * Math.max(0, -Math.cos(s)));
+        this.leg(legL, -Math.sin(s) * 0.85 * k, kneeL);
+        this.leg(legR, Math.sin(s) * 0.85 * k, kneeR);
+        // Left arm pumps opposite the left leg, elbow bent like a runner.
+        this.arm(armL, 1, Math.sin(s) * 0.75 * k, 0.12, 1.25);
+        // Right arm carries the net forward and up, bobbing with the stride.
+        this.arm(armR, -1, -0.55 + Math.sin(s) * 0.12 * k, 0.15, 1.0);
+        this.grip.rotation.set(2.45, 0, 0.3);
         break;
       }
       case 'dive': {
-        // Jump forward, swing the net over the head, land on the belly (§6.9). Angles are world
-        // pitch minus the body's pitch (arms and net hang off the pitched torso).
+        // Load (0–.18): crouch, both hands raise the net up and back behind the head. Swing
+        // (.18–.62): jump forward while the arms whip the net up and over the head in one big arc,
+        // the net held as an extension of the arms. Land (.5–.85): onto the belly, net slammed flat
+        // on the ground ahead. Settle (.85–1).
         const t = p.p;
-        lift = 0.45 * Math.sin(Math.PI * Math.min(1, t * 1.1));
-        this.lie(smooth(seg(t, 0.15, 0.95)));
-        const pitch = this.body.rotation.x;
-        const swing = smooth(seg(t, 0.08, 0.7));
-        const arms = lerp(-3.0, -1.55, swing) - pitch;
-        this.armL.rotation.x = arms;
-        this.armR.rotation.x = arms;
-        this.net.rotation.x = lerp(-0.7, 1.62, swing) - pitch;
-        this.net.position.set(-0.15, 0.7, 0.05);
-        this.legL.rotation.x = -0.6 * Math.sin(Math.PI * t);
-        this.legR.rotation.x = -0.4 * Math.sin(Math.PI * t);
+        const load = smooth(seg(t, 0, 0.18));
+        const swing = smooth(seg(t, 0.18, 0.62));
+        const land = smooth(seg(t, 0.5, 0.85));
+        lift = 0.55 * Math.sin(Math.PI * seg(t, 0.15, 0.75));
+        const pitch = lerp(-0.15 * load, 1.42, land);
+        this.body.rotation.x = pitch;
+        this.body.position.y = HIP_Y - 0.2 * load * (1 - swing) - 0.75 * land;
+        // Arm angle in the world (0 = hanging, negative = forward and up), minus the body pitch.
+        const world = lerp(lerp(-0.3, -3.4, load), -1.58, swing);
+        const elbow = lerp(lerp(0.3, 0.9, load), 0.05, swing);
+        this.arm(armR, -1, world - pitch, 0.1, elbow);
+        this.arm(armL, 1, world - pitch, 0.06, elbow);
+        // The net points along the arms: behind the head at the top of the load, over the head in
+        // the swing, flat on the ground ahead at the end.
+        this.grip.rotation.set(lerp(lerp(1.15, 2.35, load), 3.05, swing), 0, lerp(0.35, 0, load));
+        this.head.rotation.x = lerp(-0.25 * load, -0.55, land);
+        const tuck = Math.sin(Math.PI * seg(t, 0.15, 0.7));
+        this.leg(legL, lerp(-0.7 * load - 0.5 * tuck, 0.12, land), lerp(0.9 * load + 0.6 * tuck, 0.55, land), 0, 1 - land);
+        this.leg(legR, lerp(-0.2 * load - 0.2 * tuck, 0.12, land), lerp(0.6 * load + 0.9 * tuck, 0.85, land), 0, 1 - land);
+        snap = t > 0.8;
         break;
       }
       case 'down': {
-        const up = smooth(p.getUp);
-        this.lie(1 - up);
-        const pitch = this.body.rotation.x;
-        this.legL.rotation.x = -0.2 + Math.sin(p.t * 9) * 0.3 * (1 - up);
-        this.legR.rotation.x = -0.2 - Math.sin(p.t * 9) * 0.3 * (1 - up);
-        this.head.rotation.z = Math.sin(p.t * 5) * 0.2 * (1 - up); // dizzy
-        this.head.rotation.x = -0.5 * (1 - up); // looks up from the ground
-        this.armL.rotation.x = lerp(-1.3, 0, up) - pitch * (1 - up);
-        this.armR.rotation.x = lerp(-1.4, -0.5, up) - pitch * (1 - up);
-        // The net lies on the ground ahead, then comes back up to the shoulder.
-        this.net.rotation.x = lerp(1.62 - pitch, -0.25, up);
-        this.net.position.set(lerp(-0.15, -0.4, up), lerp(0.7, 0.25, up), lerp(0.05, 0.25, up));
+        // Belly-down after a miss: head up and dizzy, legs kicking, net flat on the ground ahead.
+        // Getting up: hands and knees, then one knee up, then standing (keyframes, grounded).
+        const keys = [
+          // g, pitch, armWorld, elbow, grip, hipL(world), kneeL, hipR(world), kneeR, head
+          [0.0, 1.45, -1.58, 0.15, 3.05, 1.55, 0.35, 1.55, 0.6, -0.6],
+          [0.35, 1.45, -0.05, 0.05, 1.55, 0.0, 1.57, 0.0, 1.57, -0.35],
+          [0.7, 0.3, 0.2, 0.3, 1.25, -1.45, 1.5, 0.0, 1.6, -0.1],
+          [1.0, 0.0, -0.25, 0.9, 1.15, 0.0, 0.0, 0.0, 0.0, 0.0],
+        ] as const;
+        const g = p.getUp;
+        let i = 0;
+        while (i < keys.length - 2 && g > keys[i + 1]![0]) i++;
+        const a = keys[i]!;
+        const b = keys[i + 1]!;
+        const f = smooth(seg(g, a[0], b[0]));
+        const v = (n: number) => lerp(a[n]!, b[n]!, f);
+        const pitch = v(1);
+        this.body.rotation.x = pitch;
+        this.body.position.y = 0.2;
+        const dizzy = 1 - smooth(seg(g, 0, 0.3));
+        this.head.rotation.x = v(9);
+        this.head.rotation.z = Math.sin(p.t * 5) * 0.2 * dizzy;
+        const kick = Math.sin(p.t * 9) * 0.35 * dizzy;
+        this.arm(armR, -1, v(2) - pitch, 0.12, v(3));
+        this.arm(armL, 1, (g < 0.5 ? v(2) : lerp(v(2), 0.05, f)) - pitch, 0.12, g < 0.5 ? v(3) : 0.25);
+        this.grip.rotation.set(v(4), 0, lerp(0, 0.35, smooth(seg(g, 0.6, 1))));
+        // Legs in world angles too (thigh from straight down, negative = forward).
+        this.leg(legL, v(5) - pitch, v(6) + kick, 0, g > 0.5 ? 1 : 0);
+        this.leg(legR, v(7) - pitch, v(8) - kick, 0, g > 0.85 ? 1 : 0);
+        snap = true;
         break;
       }
-      case 'netted':
-        // The catcher: down on the belly, the net is over the monkey (CatchNet).
-        this.lie(1);
-        this.armL.rotation.x = -1.55 - this.body.rotation.x;
-        this.armR.rotation.x = -1.55 - this.body.rotation.x;
+      case 'netted': {
+        // The catcher: belly-down, both hands on the handle (the CatchNet draws the net).
+        const pitch = 1.4;
+        this.body.rotation.x = pitch;
+        this.body.position.y = 0.2;
+        this.head.rotation.x = -0.5;
+        this.arm(armR, -1, -1.6 - pitch, 0.1, 0.15);
+        this.arm(armL, 1, -1.6 - pitch, -0.05, 0.15);
+        this.leg(legL, 0.15, 0.6, 0, 0);
+        this.leg(legR, 0.15, 0.9, 0, 0);
         this.net.visible = false;
-        this.head.rotation.x = -0.4;
+        snap = true;
         break;
-      case 'cheer':
-        lift = Math.abs(Math.sin(p.t * 7)) * 0.2;
-        this.armL.rotation.set(-2.9, 0, 0.4 + Math.sin(p.t * 10) * 0.2);
-        this.armR.rotation.set(-2.9, 0, -0.4 - Math.sin(p.t * 10) * 0.2);
-        this.net.rotation.x = -0.1;
+      }
+      case 'cheer': {
+        // Jump for joy, both fists pumping overhead; the net is slung on the back.
+        const hop = Math.abs(Math.sin(p.t * 7));
+        lift = hop * 0.22;
+        const pump = Math.sin(p.t * 14) * 0.25;
+        this.arm(armL, 1, -2.75 + pump, 0.45, 0.5 - pump);
+        this.arm(armR, -1, -2.75 - pump, 0.45, 0.5 + pump);
+        this.leg(legL, -0.25 * hop, 0.5 * hop);
+        this.leg(legR, -0.1 * hop, 0.3 * hop);
+        this.head.rotation.x = -0.25;
+        this.net.visible = false;
+        this.netBack.visible = true;
         break;
-      case 'slump':
-        this.body.rotation.x = 0.3;
-        this.head.rotation.x = 0.55;
-        this.armL.rotation.x = 0.2;
-        this.armR.rotation.x = 0.1;
-        this.net.rotation.x = 0.9;
-        this.body.position.y = 0.8 + Math.sin(p.t * 1.5) * 0.01;
+      }
+      case 'slump': {
+        // Time up: shoulders drop, head hangs, the net droops toward the ground.
+        this.body.position.y = HIP_Y - 0.04 + Math.sin(p.t * 1.5) * 0.008;
+        this.torso.rotation.x = 0.32;
+        this.head.rotation.x = 0.5;
+        this.arm(armL, 1, -0.2, 0.05, 0.1);
+        this.arm(armR, -1, -0.25, 0.08, 0.2);
+        this.grip.rotation.set(2.1, 0, 0.1);
+        this.leg(legL, -0.08, 0.16);
+        this.leg(legR, -0.08, 0.16);
         break;
+      }
     }
-    return lift;
+    return this.finish(lift, snap);
   }
 
-  /** World position of the keeper's hands (catch-net handle end). */
+  /** World position of the keeper's grip (catch-net handle end). */
   handsWorld(out: THREE.Vector3): THREE.Vector3 {
     this.root.updateMatrixWorld(true);
-    return this.armR.localToWorld(out.set(0, -0.62, 0));
+    return this.armR.end.localToWorld(out.set(0, -0.03, 0));
   }
 }
 
 // ─── The net over a caught monkey ──────────────────────────────────────────────────────────
+
+/** Big enough to cover the caught monkey entirely, head, hands and tail (§6.9). */
+export const CATCH_R = 1.2;
+const CATCH_H = 1.45;
 
 export class CatchNet {
   readonly root = new THREE.Group();
@@ -484,10 +766,13 @@ export class CatchNet {
 
   constructor() {
     const hoop = part((k) =>
-      k.add(new THREE.TorusGeometry(0.8, 0.05, 4, 18), P.white, { rx: Math.PI / 2, y: 0.05 }),
+      k.add(new THREE.TorusGeometry(CATCH_R, 0.055, 4, 22), P.white, {
+        rx: Math.PI / 2,
+        y: 0.05,
+      }),
     );
-    const domeGeo = new THREE.SphereGeometry(0.8, 12, 6, 0, TAU, 0, Math.PI / 2);
-    domeGeo.scale(1, 1.35, 1);
+    const domeGeo = new THREE.SphereGeometry(CATCH_R, 14, 7, 0, TAU, 0, Math.PI / 2);
+    domeGeo.scale(1, CATCH_H, 1);
     this.dome = new THREE.Mesh(domeGeo, netMaterial());
     const hGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 5);
     hGeo.translate(0, 0.5, 0);
@@ -505,16 +790,16 @@ export class CatchNet {
     this.root.visible = true;
     const drop = smooth(Math.min(1, t / 0.18));
     this.root.position.set(at.x, lerp(1.6, 0, drop), at.z);
-    // THWOMP squash, then the monkey's wriggles push the mesh.
-    const squash = t < 0.18 ? 1 : 1 - Math.exp(-(t - 0.18) * 9) * Math.cos((t - 0.18) * 30) * 0.25;
+    // THWOMP squash, then the monkey's wriggles push the mesh (never squashed below the monkey).
+    const squash = t < 0.18 ? 1 : 1 - Math.exp(-(t - 0.18) * 9) * Math.cos((t - 0.18) * 30) * 0.12;
     this.dome.scale.set(
-      2 - squash + Math.sin(t * 17) * 0.04,
-      squash + Math.sin(t * 14) * 0.05,
+      2 - squash + Math.sin(t * 17) * 0.03,
+      squash + Math.sin(t * 14) * 0.03,
       2 - squash,
     );
     // Handle from the hoop's rim to the catcher's hands.
     const rim = new THREE.Vector3(hands.x - at.x, 0, hands.z - at.z)
-      .setLength(0.8)
+      .setLength(CATCH_R)
       .add(this.root.position);
     rim.y = this.root.position.y + 0.05;
     const len = rim.distanceTo(hands);
@@ -523,9 +808,20 @@ export class CatchNet {
     this.handle.lookAt(hands);
   }
 
+  /** The dome as an ellipsoid in world space (art check: the monkey must be inside). */
+  bounds(): { center: THREE.Vector3; rx: number; ry: number; rz: number } {
+    return {
+      center: this.root.position.clone(),
+      rx: CATCH_R * this.dome.scale.x,
+      ry: CATCH_R * CATCH_H * this.dome.scale.y,
+      rz: CATCH_R * this.dome.scale.z,
+    };
+  }
+
   hide(): void {
     this.root.visible = false;
   }
 }
+
 
 export { lerp, smooth, seg };

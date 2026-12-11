@@ -6,15 +6,17 @@ import { BALANCE, ticks } from '../sim/balance';
 import type { Layout, ZooMap } from '../sim/map';
 import type { SimState } from '../sim/sim';
 import {
+  CATCH_R,
   CatchNet,
   KeeperRig,
   MonkeyRig,
   seg,
+  smooth,
   type KeeperPose,
   type MonkeyPose,
 } from './characters';
 import { PALETTE, PLAYER_COLORS, blobShadow } from './kit';
-import { buildZoo, type Zoo } from './zoo';
+import { buildZoo, updateVine, type Zoo } from './zoo';
 
 export interface WorldOptions {
   shadows: boolean;
@@ -119,7 +121,6 @@ export class World {
     let px = lerp(m0.pos.x, m1.pos.x, alpha);
     let pz = lerp(m0.pos.z, m1.pos.z, alpha);
     const move = m1.move;
-    for (const v of this.zoo.vines.values()) v.rope.visible = false;
     if (cur.phase === 'caught') pose = { kind: 'caught', t: since(cur.endTick) };
     else if (cur.phase === 'timeup') pose = { kind: 'dance', t: since(cur.endTick) };
     else if (move) {
@@ -139,19 +140,16 @@ export class World {
     const lift = this.monkey.pose(pose, time);
     this.monkey.root.position.y = lift;
     mv.pos.set(px, lift, pz);
-    if (move?.kind === 'vine' && cur.phase === 'chase') {
-      const rig = this.zoo.vines.get(move.id);
-      const p = (tick - move.start) / (move.end - move.start);
-      if (rig && p > 0.1 && p < 0.88) {
-        // Rope from the swing pivot to the hands.
+    // Vines: always drawn; the one being swung on follows the monkey's hands (§6.6).
+    for (const [id, rig] of this.zoo.vines) {
+      if (move?.kind === 'vine' && move.id === id && cur.phase === 'chase') {
+        const p = (tick - move.start) / (move.end - move.start);
+        const ax = rig.slot.b.x - rig.slot.a.x;
+        const az = rig.slot.b.z - rig.slot.a.z;
+        const u = ((px - rig.slot.a.x) * ax + (pz - rig.slot.a.z) * az) / (ax * ax + az * az);
         this.monkey.pose(pose, time);
-        const hands = this.monkey.handsWorld;
-        const dir = this.tmp.copy(hands).sub(rig.anchor);
-        rig.rope.visible = true;
-        rig.rope.position.copy(rig.anchor);
-        rig.rope.scale.set(1, dir.length(), 1);
-        rig.rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
-      }
+        updateVine(rig, time, { p, hands: this.monkey.handsWorld, u });
+      } else updateVine(rig, time, null);
     }
 
     // Keepers.
@@ -189,6 +187,19 @@ export class World {
       rig.root.rotation.y = view.facing;
       rig.root.position.copy(view.pos);
       rig.root.position.y = rig.pose(kp, time + i);
+      // The catcher slides back as the net comes down, so the big net (it covers the whole
+      // monkey) lands just past the hands instead of over the catcher's head.
+      if (cur.phase === 'caught' && i === cur.caughtBy && cur.netPos) {
+        const hands = rig.handsWorld(this.tmp);
+        const dx = view.pos.x - cur.netPos.x;
+        const dz = view.pos.z - cur.netPos.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const reach = Math.hypot(hands.x - cur.netPos.x, hands.z - cur.netPos.z);
+        const short = Math.max(0, CATCH_R + 0.3 - reach);
+        const k = smooth(Math.min(1, since(cur.endTick) / SLAM_S));
+        rig.root.position.x += (dx / len) * short * k;
+        rig.root.position.z += (dz / len) * short * k;
+      }
     });
 
     // The net over a caught monkey.

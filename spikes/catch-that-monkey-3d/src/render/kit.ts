@@ -42,11 +42,18 @@ export const PALETTE = {
   trousers: 0x3a4f6e,
   skin: 0xf2c29a,
   boot: 0x5a3a22,
+  shirtDark: 0xb9a06a,
+  // Gates (brand kit: slate with a brass padlock)
+  gate: 0x4a5563,
+  gateLight: 0x6b7787,
+  padlock: 0xffc83a,
+  // Landmarks (brand kit)
+  giftShop: 0x8e6cc8,
 } as const;
 
-/** Placeholder player colors (no brand kit yet, SPEC §6.0). Red is kept for closed gates. */
-export const PLAYER_COLORS = ['#2f7cf6', '#ff8a1f', '#9b5cf6', '#ff5fa2'] as const;
-export const PLAYER_NAMES = ['Sam', 'Robin', 'Jo', 'Kai'] as const;
+/** Player colors from the brand kit (SPEC §6.0, decision #60): cobalt, crimson, berry, sky, rose. */
+export const PLAYER_COLORS = ['#2f63c4', '#c23b3b', '#a8327f', '#7cc4f2', '#f2a0b8'] as const;
+export const PLAYER_NAMES = ['Sam', 'Robin', 'Jo', 'Kai', 'Ava'] as const;
 
 export const flatMaterial = new THREE.MeshLambertMaterial({
   vertexColors: true,
