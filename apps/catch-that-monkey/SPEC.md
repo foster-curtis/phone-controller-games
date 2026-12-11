@@ -3,7 +3,7 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Zoo Breakout" (then "Chase hide-and-seek"); either name refers to this game. Design history: project doc `claude/zoo-breakout.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-12-10 (rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
+> Last updated: 2026-12-10 (rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
 
 **Status:** v1 game design is complete. The 3D spike is done: the game is **3D (three.js) with art built in code** (§5, §12.1). Technical design (engine details, protocol shapes, prediction and reconciliation, file layout) is left to the implementer, who records decisions in a §12 Technical design section, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
@@ -80,9 +80,13 @@ Rules:
 - **Theme:** zoo breakout. Zookeepers chase one escaped monkey around a zoo. **Friendly fun chase, not a deadly one.** The monkey is mischievous, never scared or hurt.
 - **Name:** **Catch That Monkey!** (with the exclamation mark). **"Closing time" is not used anywhere** in the theme: not the title, round flavor, timer, bell or end screen (decision #39).
 - **Art direction: chunky low-poly toy style** (Mario Chase playset look): simple faceted shapes, flat bright colors, toy-like proportions, warm zoo palette (decision #38). Big simple shapes stay readable in a quarter of the TV and on a phone.
-- **Brand kit:** not made yet. Produced later (`pcg-brand-kit`) and stored as kit files (`src/styles/brand.css`, `brand/`, `public/`) like the other games. Until then the build uses placeholder tokens.
-- **Player colors** appear on each keeper's **character** (one garment, e.g. hat or shorts; chosen in art) and as that keeper's dot on the overview map. **No colored quadrant borders.** The monkey has no player color; it is always the monkey.
-- **Tagline (placeholder):** "Talk. Surround. Net it."
+- **Brand kit: "Toy playset"** (2026-12-10, decision #59), stored as kit files (`src/styles/brand.css`, `brand/`, `public/`) like the other games; `brand/README.md` has the full rules.
+  - **Display font:** Titan One (OFL), uppercase for titles, banners and buttons. Body Geist, numbers and codes JetBrains Mono (family core).
+  - **Signature treatment: the toy-block bevel:** a lighter top lip and a darker bottom edge on raised surfaces, and a hard dark drop under display text.
+  - **Mark:** the cheeky monkey face with a dark toy outline, holding the stolen key ring; the favicon and small sizes drop the keys. Wordmark: the mark on an amber block with "CATCH THAT / MONKEY!" stacked.
+  - **Colors:** amber = the main action and the keepers' side; **leaf green = the monkey's side only** (CLIMB, the monkey toggle, the monkey's results panel, "THE MONKEY ESCAPES!"); red = danger and the distance meter's glow. Zoo, monkey and keeper scene colors are brand tokens too, so the 3D art and the UI share one palette.
+- **Player colors** (decision #60): **cobalt, crimson, berry, sky and rose** from the family palette, one per player (5 max). They appear on each keeper's **hat**, the keeper's TV name tag, the keeper's dot on the overview map and the phone banner. Jade, forest and bone are left out because they vanish on grass, sand or the khaki uniform. **No colored quadrant borders.** The monkey has no player color; it is always the monkey.
+- **Tagline:** "Net him if you can!" (decision #61)
 
 ### 6.1 Scope
 
@@ -321,7 +325,7 @@ v1 ships **music plus a small sound-effects set** (decision #48), following the 
 - **Budget:** each character about 5k triangles or fewer; the zoo in a few dozen draw calls after merging.
 - **Characters:**
   - **Monkey:** the star and the most expressive character (big eyes, cheeky grin within the low-poly style). The hardest asset (non-humanoid). Animations: idle, run, climb (gate), swing (vine), caught (struggle in the net), victory dance waving the keys, key swipe (intro).
-  - **Zookeeper:** one design, zoo uniform shirt, with one garment (hat or shorts, chosen in art) tinted to the player color by a material swap. Animations: idle, run, dive (jump, overhead net swing, land), down on the ground (miss), get up, rattle the door (head start), "huh?" react (intro), slump (time up), cheer (catch).
+  - **Zookeeper:** one design, zoo uniform shirt, with the **hat** tinted to the player color by a material swap (§6.0). Animations: idle, run, dive (jump, overhead net swing, land), down on the ground (miss), get up, rattle the door (head start), "huh?" react (intro), slump (time up), cheer (catch).
   - **Net:** long handle, **see-through open mesh**.
 - **Zoo kit:** paths, fences, walls, gates (open and closed states that read at a glance), vines, the monkey enclosure with lockable door, landmark buildings with distinct silhouettes and colors (gift shop, snack stand, fountain, aviary, etc.), trees and planters.
 - **2D:** overview map style, monkey-face map icon, game logo, title screen, results screen layout, How to play illustrations.
@@ -399,10 +403,9 @@ Build v1 so these can be added without rewrites.
 
 1. **Phone performance:** the spike's phone bench numbers on a mid-range phone are still to be recorded in §12.1.
 2. **Final name check** before any public release (USPTO, Steam, itch.io). Light web check (2026-12-05) found no exact match.
-3. **Tagline:** "Talk. Surround. Net it." is a placeholder.
-4. **Art details:** palette, monkey and keeper designs, which garment carries the player color, landmark list per map (`pcg-brand-kit`, `pcg-game-art`).
-5. **Map layouts:** the three zoos' actual layouts and candidate slots, drawn during the build.
-6. **Balance numbers** (§7): all starting values, especially dive reach, catch window, climb times, gate and vine counts, and map size per player count.
+3. **Art details:** the art pass on the monkey and keeper designs and the landmark list per map (`pcg-game-art`). The palette and the hat as the player-color garment are settled (§6.0).
+4. **Map layouts:** the three zoos' actual layouts, gate positions and vine slots, drawn during the build.
+5. **Balance numbers** (§7): all starting values, especially dive reach, catch window, climb times, gate and vine counts, and map size per player count.
 
 ## 11. Decision log
 
@@ -466,6 +469,9 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 56. 2026-12-10: **vine trunks block movement** for everyone.
 57. 2026-12-10: **the monkey enclosure may be a dead end** (one door); it's exempt from the no-dead-ends rule (#27).
 58. 2026-12-10: **distance meter:** plain color at 15 m and over; red glow under 15 m; brighter glow and shake under 7 m. Replaces #49's blue-to-red blend.
+59. 2026-12-10: **brand direction "Toy playset":** Titan One display font, toy-block bevel signature, monkey-with-keys mark, amber for the keepers' side and main action, leaf green for the monkey's side only.
+60. 2026-12-10: **player colors** cobalt, crimson, berry, sky, rose; the keeper's **hat** carries the player color.
+61. 2026-12-10: **tagline "Net him if you can!"** (replaces the placeholder).
 
 ## 12. Technical design
 
