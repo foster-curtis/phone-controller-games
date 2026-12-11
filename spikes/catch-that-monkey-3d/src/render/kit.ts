@@ -172,7 +172,7 @@ export function netMaterial(): THREE.MeshLambertMaterial {
     g.stroke();
     netTexture = new THREE.CanvasTexture(c);
     netTexture.wrapS = netTexture.wrapT = THREE.RepeatWrapping;
-    netTexture.repeat.set(6, 3);
+    netTexture.repeat.set(9, 4);
     netTexture.colorSpace = THREE.SRGBColorSpace;
   }
   return new THREE.MeshLambertMaterial({

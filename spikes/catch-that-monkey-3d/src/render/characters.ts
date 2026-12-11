@@ -59,6 +59,8 @@ export class MonkeyRig {
   private readonly handL: THREE.Object3D;
 
   constructor() {
+    // A little shorter than a keeper (~1.3 m with the tuft), so it fits under one net (§6.9).
+    this.root.scale.setScalar(MONKEY_SCALE);
     this.hips = pivot(this.root, 0, 0.5, 0);
     this.hips.add(
       part((k) => {
@@ -244,20 +246,21 @@ export class MonkeyRig {
         break;
       }
       case 'caught': {
-        // Pushing and wriggling under the net.
+        // Squashed down under the net: sitting, hunched, pushing up at the mesh and wriggling.
         const t = p.t;
-        this.hips.position.y = 0.36;
-        this.root.rotation.z = Math.sin(t * 17) * 0.16;
-        this.hips.rotation.y = Math.sin(t * 9) * 0.35;
-        this.armL.rotation.x = -1.9 + Math.sin(t * 14) * 0.3;
-        this.armR.rotation.x = -1.9 - Math.sin(t * 14) * 0.3;
-        this.armL.rotation.z = 0.75;
-        this.armR.rotation.z = -0.75;
-        this.legL.rotation.x = -1.2 + Math.sin(t * 16) * 0.5;
-        this.legR.rotation.x = -1.2 - Math.sin(t * 16) * 0.5;
-        this.head.rotation.y = Math.sin(t * 11) * 0.5;
-        this.head.rotation.x = -0.35;
-        this.tailPose(-1.0, 0.3, 0.9, t * 6);
+        this.hips.position.y = 0.17;
+        this.hips.rotation.x = 0.3;
+        this.root.rotation.z = Math.sin(t * 17) * 0.06;
+        this.hips.rotation.y = Math.sin(t * 9) * 0.3;
+        this.armL.rotation.x = -2.0 + Math.sin(t * 14) * 0.25;
+        this.armR.rotation.x = -2.0 - Math.sin(t * 14) * 0.25;
+        this.armL.rotation.z = 0.15;
+        this.armR.rotation.z = -0.15;
+        this.legL.rotation.x = -1.9 + Math.sin(t * 16) * 0.35;
+        this.legR.rotation.x = -1.9 - Math.sin(t * 16) * 0.35;
+        this.head.rotation.y = Math.sin(t * 11) * 0.45;
+        this.head.rotation.x = -0.25;
+        this.tailPose(-2.2, 0.55, 0.5, t * 6);
         break;
       }
       case 'dance': {
@@ -316,7 +319,39 @@ export type KeeperLook = 'man' | 'woman';
 /** Hip joint height when standing. */
 const HIP_Y = 0.91;
 const NET_HANDLE = 0.84;
-const NET_R = 0.34;
+/** One net size everywhere: the keepers carry the same net that lands over the monkey. */
+const NET_R = 0.52;
+/** Bag depth (a deep, rounded monkey net). */
+const NET_D = 1.18;
+
+/** The net's bag: a rounded sock along +y from its hoop (radius NET_R) at y = 0. */
+const BAG_PROFILE: [number, number][] = [
+  [1, 0],
+  [1.0, 0.25],
+  [0.94, 0.5],
+  [0.8, 0.72],
+  [0.55, 0.9],
+  [0.2, 1],
+];
+
+/** The bag's radius at height `y` above the hoop (0 above the top). */
+function bagRadius(y: number): number {
+  const v = y / NET_D;
+  if (v < 0) return NET_R;
+  for (let i = 1; i < BAG_PROFILE.length; i++) {
+    const [r1, y1] = BAG_PROFILE[i]!;
+    const [r0, y0] = BAG_PROFILE[i - 1]!;
+    if (v <= y1) return NET_R * (r0 + ((r1 - r0) * (v - y0)) / (y1 - y0));
+  }
+  return 0;
+}
+
+function bagGeometry(): THREE.BufferGeometry {
+  return new THREE.LatheGeometry(
+    BAG_PROFILE.map(([r, y]) => new THREE.Vector2(r * NET_R, y * NET_D)),
+    14,
+  );
+}
 
 function capsule(k: Kit, r: number, len: number, color: number, at: Place = {}): void {
   // Joint at the origin, hanging down `len` (cap centers at 0 and -len).
@@ -354,13 +389,13 @@ function buildNet(): THREE.Group {
   const handle = part((k) => {
     k.cyl(0.03, 0.03, NET_HANDLE, P.wood, { y: -0.14 }, 5);
     k.ball(0.04, P.woodDark, { y: -0.15 }, 0);
-    k.add(new THREE.TorusGeometry(NET_R, 0.032, 4, 14), P.white, {
+    k.add(new THREE.TorusGeometry(NET_R, 0.035, 4, 16), P.white, {
       y: NET_HANDLE - 0.14 + NET_R,
     });
   });
-  const bagGeo = new THREE.CylinderGeometry(NET_R, 0.08, 0.5, 10, 1, true);
-  bagGeo.rotateX(Math.PI / 2);
-  bagGeo.translate(0, NET_HANDLE - 0.14 + NET_R, -0.25);
+  const bagGeo = bagGeometry();
+  bagGeo.rotateX(-Math.PI / 2); // bag hangs back along -z from the hoop
+  bagGeo.translate(0, NET_HANDLE - 0.14 + NET_R, 0);
   g.add(handle, new THREE.Mesh(bagGeo, netMaterial()));
   return g;
 }
@@ -574,7 +609,8 @@ export class KeeperRig {
       const a = (i / 8) * TAU;
       c(this.net, Math.cos(a) * NET_R, hoopY + Math.sin(a) * NET_R, 0, 0.03);
     }
-    c(this.net, 0, hoopY, -0.48, 0.06); // the bag's tip
+    c(this.net, 0, hoopY, -NET_D * 0.95, 0.08); // the bag's tip
+    c(this.net, 0, hoopY - NET_R * 0.8, -NET_D * 0.5, 0.03); // the bag's belly
   }
 
   /** Shoulder swing `fwd` (negative raises forward), `out` (away from the body), elbow bend. */
@@ -818,8 +854,8 @@ export const CATCH_GETUP_S = 0.8;
 // ─── The net over a caught monkey ──────────────────────────────────────────────────────────
 
 /** Big enough to cover the caught monkey entirely, head, hands and tail (§6.9). */
-export const CATCH_R = 1.2;
-const CATCH_H = 1.45;
+export const CATCH_R = NET_R;
+export const MONKEY_SCALE = 0.66;
 
 export class CatchNet {
   readonly root = new THREE.Group();
@@ -828,14 +864,13 @@ export class CatchNet {
 
   constructor() {
     const hoop = part((k) =>
-      k.add(new THREE.TorusGeometry(CATCH_R, 0.055, 4, 22), P.white, {
+      k.add(new THREE.TorusGeometry(CATCH_R, 0.035, 4, 16), P.white, {
         rx: Math.PI / 2,
         y: 0.05,
       }),
     );
-    const domeGeo = new THREE.SphereGeometry(CATCH_R, 14, 7, 0, TAU, 0, Math.PI / 2);
-    domeGeo.scale(1, CATCH_H, 1);
-    this.dome = new THREE.Mesh(domeGeo, netMaterial());
+    // The same bag as the keepers' nets, upside down over the monkey.
+    this.dome = new THREE.Mesh(bagGeometry(), netMaterial());
     const hGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 5);
     hGeo.translate(0, 0.5, 0);
     hGeo.rotateX(Math.PI / 2); // along +z, length 1
@@ -871,12 +906,20 @@ export class CatchNet {
     this.handle.lookAt(this.root.position.clone().add(rim).add(dir));
   }
 
-  /** The dome as an ellipsoid in world space (art check: the monkey must be inside). */
+  /** Art check: is this world point under the net (inside the bag's shape)? */
+  contains(p: THREE.Vector3): boolean {
+    const x = (p.x - this.root.position.x) / this.dome.scale.x;
+    const z = (p.z - this.root.position.z) / this.dome.scale.z;
+    const y = (p.y - this.root.position.y) / this.dome.scale.y;
+    return Math.hypot(x, z) <= bagRadius(y);
+  }
+
+  /** The dome as an ellipsoid in world space. */
   bounds(): { center: THREE.Vector3; rx: number; ry: number; rz: number } {
     return {
       center: this.root.position.clone(),
       rx: CATCH_R * this.dome.scale.x,
-      ry: CATCH_R * CATCH_H * this.dome.scale.y,
+      ry: NET_D * this.dome.scale.y,
       rz: CATCH_R * this.dome.scale.z,
     };
   }

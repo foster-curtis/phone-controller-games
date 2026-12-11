@@ -229,3 +229,9 @@ Cost: the keeper is more parts (separate upper arm, forearm, thigh, shin and boo
 - **No lying still after a miss:** the `down` pose is gone; a miss goes straight into `getUp` over the whole recovery (~1 s): belly → hands and knees → one knee up → standing, with a quick dazed head shake at the start.
 - **New catch ending:** at the THWOMP the catcher lets go (the handle drops onto the ground, pointing back toward the catcher), gets up (0.8 s), steps over and plants the left foot on the handle, hands on hips, looking down at the monkey and shaking the head (`gloat`). The catch cam frames the monkey and the catcher's spot side-on at a similar depth, aimed a little high so the "Caught!" title clears both heads. Catch cam lengthened to 3 s so the head shake reads.
 - **Keeper looks:** `KeeperRig(color, 'man' | 'woman')`. Same uniform, rig and animations; the woman has a nipped-in waist, slightly narrower shoulders, fuller hips, lashes and a ponytail; the man has short hair and sideburns. The spike rolls one per keeper from the seed (the game: picked in the lobby, random by default).
+
+## Art pass 3 (2026-12-10): one net size, smaller monkey
+
+- **One net everywhere:** the keepers carry the same net that lands over the monkey: hoop ~1.04 m across, a deep rounded bag (~1.2 m). The catch net is that bag upside down, no longer a separate 2.4 m dome.
+- **Smaller monkey:** scaled to 0.66 (~1.2 m with the tuft, about 60% of a keeper). Caught, it sits hunched and pushes up at the mesh; ≤ 5% of its vertices poke out of the bag (hand and tail tips mid-wriggle), checked by `review.html` against the bag's real shape.
+- The monkey's phone camera moved in to match (back 5.0 → 4.2 m, height 3.9 → 3.2 m).

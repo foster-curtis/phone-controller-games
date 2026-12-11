@@ -228,7 +228,6 @@ function minY(root: THREE.Object3D): number {
 
 /** Share of the monkey's vertices outside the dome ellipsoid. */
 function outsideNet(monkey: THREE.Object3D, net: CatchNet): number {
-  const { center, rx, ry, rz } = net.bounds();
   let out = 0;
   let n = 0;
   monkey.updateMatrixWorld(true);
@@ -236,9 +235,9 @@ function outsideNet(monkey: THREE.Object3D, net: CatchNet): number {
     if (!(o instanceof THREE.Mesh) || !o.visible) return;
     const pos = o.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
-      tmp.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(center);
+      tmp.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
       n++;
-      if ((tmp.x / rx) ** 2 + (tmp.y / ry) ** 2 + (tmp.z / rz) ** 2 > 1) out++;
+      if (!net.contains(tmp)) out++;
     }
   });
   return n ? out / n : 0;

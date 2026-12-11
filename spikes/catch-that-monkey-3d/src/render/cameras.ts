@@ -12,7 +12,8 @@ export interface FollowRig {
 }
 
 export const TV_RIG: FollowRig = { back: 7.2, height: 6.2, lookAhead: 1.8, turnRate: 2.2 };
-export const PHONE_RIG: FollowRig = { back: 5.0, height: 3.9, lookAhead: 2.2, turnRate: 2.6 };
+// Closer than the spike first had it: the monkey is 0.66 scale now (art pass 3).
+export const PHONE_RIG: FollowRig = { back: 4.2, height: 3.2, lookAhead: 2.0, turnRate: 2.6 };
 
 export class FollowCam {
   readonly camera: THREE.PerspectiveCamera;
