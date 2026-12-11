@@ -1009,7 +1009,7 @@ Rules:
 
 ## 6. Progress checklist
 
-- [ ] Pre-flight green (S1)
+- [x] Pre-flight green (S1)
 - **CTM0**
   - [ ] SPEC §12.2–§12.12 written; §6.9 numbering fixed
   - [ ] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
