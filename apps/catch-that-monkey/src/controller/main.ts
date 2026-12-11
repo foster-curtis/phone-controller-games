@@ -44,7 +44,8 @@ function bootDev(): void {
   const send = client.send.bind(client);
   client.send = (d: unknown) => {
     send(d);
-    if (isPhoneMsg(d)) queueMicrotask(() => client.emit({ t: 'joined', name: d.name }));
+    if (isPhoneMsg(d) && d.t === 'join')
+      queueMicrotask(() => client.emit({ t: 'joined', name: d.name }));
   };
   createApp({ root, client, code: 'DEVV' });
 }

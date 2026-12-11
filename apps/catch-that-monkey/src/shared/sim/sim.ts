@@ -6,97 +6,21 @@
 import { BALANCE, TICK_S, ticks } from '../../content/balance';
 import { dirOf, dist, pushOut, yawOf, type Shape, type Vec2 } from './geom';
 import { gateNormal, walkColliders, type Layout, type ZooMap } from './map';
+import type {
+  ClimbTarget,
+  KeeperMode,
+  KeeperState,
+  RestoreSim,
+  Sim,
+  SimEvent,
+  SimState,
+  StickInput,
+} from './types';
 
-export interface StickInput {
-  /** World-space stick, length ≤ 1 (longer is clamped). x east, z south. */
-  x: number;
-  z: number;
-  /** CLIMB for the monkey, DIVE for a keeper. Held state; the sim reacts to the press edge. */
-  button: boolean;
-}
-
-export interface Inputs {
-  monkey: StickInput;
-  keepers: StickInput[];
-}
+// The sim's types live in ./types (frozen at CTM0); re-exported for the modules that import them here.
+export type * from './types';
 
 export const IDLE: StickInput = { x: 0, z: 0, button: false };
-
-export type MoveKind = 'gate' | 'vine';
-
-/** A committed climb or swing (§6.8). Ticks are absolute sim ticks. */
-export interface Move {
-  kind: MoveKind;
-  id: string;
-  from: Vec2;
-  to: Vec2;
-  start: number;
-  end: number;
-}
-
-export interface ClimbTarget {
-  kind: MoveKind;
-  id: string;
-  to: Vec2;
-}
-
-export interface MonkeyState {
-  pos: Vec2;
-  /** Actual velocity last tick (m/s), for animation. */
-  vel: Vec2;
-  /** Commanded velocity (accelerates toward the stick). */
-  cmd: Vec2;
-  facing: number;
-  move: Move | null;
-  cooldownEnd: number;
-  /** What CLIMB would do right now (lit button), ignoring the cooldown. */
-  reach: ClimbTarget | null;
-  gatesClimbed: number;
-  vinesSwung: number;
-  distance: number;
-}
-
-export type KeeperMode = 'run' | 'dive' | 'down';
-
-export interface KeeperState {
-  pos: Vec2;
-  vel: Vec2;
-  cmd: Vec2;
-  facing: number;
-  mode: KeeperMode;
-  modeStart: number;
-  /** Dive: end of the swing. Down: when the keeper can run again. */
-  modeEnd: number;
-  diveDir: Vec2;
-  dives: number;
-  misses: number;
-  distance: number;
-}
-
-export type Phase = 'chase' | 'caught' | 'timeup';
-
-export interface SimState {
-  tick: number;
-  phase: Phase;
-  endTick: number;
-  /** Keeper index that made the catch, or -1. */
-  caughtBy: number;
-  /** Where the net came down. */
-  netPos: Vec2 | null;
-  monkey: MonkeyState;
-  keepers: KeeperState[];
-}
-
-export interface Sim {
-  readonly map: ZooMap;
-  readonly layout: Layout;
-  readonly state: SimState;
-  step(inputs: Inputs): void;
-  /** Whether the net could take the monkey this tick (§6.8: not mid-climb). */
-  monkeyCatchable(): boolean;
-  /** Debug (`?catch=1`): the nearest keeper nets the monkey on the spot. */
-  forceCatch(): void;
-}
 
 const zero = (): Vec2 => ({ x: 0, z: 0 });
 
@@ -118,15 +42,16 @@ export function createSim(
   keeperCount: number,
   opts: SimOptions = {},
 ): Sim {
-  const colliders: Shape[] = walkColliders(map, layout);
-  const roundTicks = ticks(opts.roundS ?? BALANCE.roundS);
-  const diveTicks = ticks(BALANCE.diveS);
-  const catchTicks = ticks(BALANCE.climbCatchableS);
   const n = Math.max(1, Math.min(keeperCount, map.spawns.keepers.length));
-
   const state: SimState = {
     tick: 0,
     phase: 'chase',
+    // The scaffold has no head start yet (CTM1): the door is open and the clock runs from tick 0.
+    simPhase: 'chase',
+    outcome: null,
+    door: 'open',
+    chaseStartTick: 0,
+    roundTicks: ticks(opts.roundS ?? BALANCE.roundS),
     endTick: -1,
     caughtBy: -1,
     netPos: null,
@@ -138,6 +63,7 @@ export function createSim(
       move: null,
       cooldownEnd: 0,
       reach: null,
+      prevButton: false,
       gatesClimbed: 0,
       vinesSwung: 0,
       distance: 0,
@@ -151,13 +77,24 @@ export function createSim(
       modeStart: 0,
       modeEnd: 0,
       diveDir: { x: 0, z: 1 },
+      prevButton: false,
       dives: 0,
       misses: 0,
       distance: 0,
     })),
   };
-  let prevMonkeyButton = false;
-  const prevKeeperButton = state.keepers.map(() => false);
+  return simFrom(map, layout, state);
+}
+
+/** Resumes a sim from `state` (copied): the same future as the sim that produced it (§12.3). */
+export const restoreSim: RestoreSim = (map, layout, state) =>
+  simFrom(map, layout, structuredClone(state));
+
+/** The sim over `state`, which it owns and mutates. Everything else is derived from map + layout. */
+function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
+  const colliders: Shape[] = walkColliders(map, layout);
+  const diveTicks = ticks(BALANCE.diveS);
+  const catchTicks = ticks(BALANCE.climbCatchableS);
 
   const closedGates = map.gateSlots.filter((s) => layout.gates[s.id] === 'closed');
   const vines = map.vineSlots.filter((s) => layout.vines.includes(s.id));
@@ -295,8 +232,8 @@ export function createSim(
 
   function stepMonkey(input: StickInput): void {
     const m = state.monkey;
-    const pressed = input.button && !prevMonkeyButton;
-    prevMonkeyButton = input.button;
+    const pressed = input.button && !m.prevButton;
+    m.prevButton = input.button;
     if (m.move) {
       const mv = m.move;
       // Committed (§6.8): the stick does nothing until the landing.
@@ -345,8 +282,8 @@ export function createSim(
 
   function stepKeeper(i: number, input: StickInput): void {
     const k = state.keepers[i]!;
-    const pressed = input.button && !prevKeeperButton[i];
-    prevKeeperButton[i] = input.button;
+    const pressed = input.button && !k.prevButton;
+    k.prevButton = input.button;
     const stick = clampStick(input);
 
     if (k.mode === 'down') {
@@ -419,6 +356,8 @@ export function createSim(
   function endWithCatch(i: number): void {
     const k = state.keepers[i]!;
     state.phase = 'caught';
+    state.simPhase = 'frozen';
+    state.outcome = 'caught';
     state.endTick = state.tick;
     state.caughtBy = i;
     state.netPos = { ...state.monkey.pos };
@@ -437,18 +376,23 @@ export function createSim(
     monkeyCatchable,
     step(inputs) {
       state.tick++;
-      if (state.phase !== 'chase') return;
+      // CTM1 fills this tick's events (§12.3); the shape is frozen in ./types.
+      const events: SimEvent[] = [];
+      if (state.simPhase !== 'chase') return events;
       stepMonkey(inputs.monkey);
       for (let i = 0; i < state.keepers.length; i++) stepKeeper(i, inputs.keepers[i] ?? IDLE);
       separate();
       checkCatches();
-      if (state.phase === 'chase' && state.tick >= roundTicks) {
+      if (state.simPhase === 'chase' && state.tick >= state.chaseStartTick + state.roundTicks) {
         state.phase = 'timeup';
+        state.simPhase = 'frozen';
+        state.outcome = 'timeUp';
         state.endTick = state.tick;
       }
+      return events;
     },
     forceCatch() {
-      if (state.phase !== 'chase') return;
+      if (state.simPhase !== 'chase') return;
       const m = state.monkey;
       m.move = null;
       let bestI = 0;

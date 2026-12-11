@@ -1,52 +1,31 @@
-// Zoo map model (SPEC §6.5, §6.6): fixed, hand-built data plus each round's gates and vines.
+// Zoo map model (SPEC §6.5, §6.6, §12.7): fixed, hand-built data plus each round's gates and vines.
 // One source of truth per round: the sim's colliders, the 3D scene and the overview map all come
-// from `ZooMap` + `Layout` through the helpers here.
+// from `ZooMap` (compiled from a `MapDef`) + `Layout` through the helpers here.
+import type {
+  Gate,
+  GateState,
+  Line,
+  LineKind,
+  MapDef,
+  Prop,
+  PropKind,
+  RoundLayout,
+  VineSlot,
+} from '../../content/maps/types';
 import { circle, rect, type Rect, type Shape, type Vec2 } from './geom';
 
-/** Landmarks and props. Every prop blocks walking (fixed, never moves). */
-export type PropKind =
-  | 'giftShop'
-  | 'snackStand'
-  | 'fountain'
-  | 'aviary'
-  | 'pond'
-  | 'tree'
-  | 'planter'
-  | 'rock'
-  | 'barrels';
+// The map data format lives in src/content/maps/types.ts (SPEC §12.7); these names stay for the
+// modules that read the compiled map.
+export type { GateState, Line, LineKind, Prop, PropKind, VineSlot };
+/** A gate's fixed place in a fence or wall line (§6.6, decision #55). */
+export type GateSlot = Gate;
+/** One round's random part (§6.6). */
+export type Layout = RoundLayout;
 
-export interface Prop {
-  kind: PropKind;
-  shape: Shape;
-}
-
-/** Straight, axis-aligned barriers. None is climbable (decision #31). */
-export type LineKind = 'hedge' | 'wall' | 'fence';
-
-export interface Line {
-  kind: LineKind;
-  a: Vec2;
-  b: Vec2;
-}
-
-/** A slot in a fence or wall line where a gate may go (§6.6). `axis` is the line's direction. */
-export interface GateSlot {
-  id: string;
-  center: Vec2;
-  axis: 'x' | 'z';
-}
-
-/** A vine candidate: a swing between two walkable ends across an obstacle (§6.6). */
-export interface VineSlot {
-  id: string;
-  /** What it spans; two vines never share one. */
-  over: string;
-  a: Vec2;
-  b: Vec2;
-  /** Which side of the swing line its two trunks stand on (1 left of a→b, -1 right). */
-  trunkSide: 1 | -1;
-}
-
+/**
+ * The compiled map every runtime module reads (SPEC §12.7): a `MapDef` with its boundary hedges
+ * spelled out and its landmarks merged into `props`. Build one with `toZooMap`.
+ */
 export interface ZooMap {
   id: string;
   /** Keeper count this map is built for (§6.5). */
@@ -59,8 +38,37 @@ export interface ZooMap {
   vineSlots: VineSlot[];
   enclosure: { area: Rect; door: Vec2; doorAxis: 'x' | 'z' };
   spawns: { monkey: Vec2; keepers: Vec2[] };
-  /** Loop points for the bots (spike only; not part of the shipped map format). */
+  /** Loop points for the bots (dev only; never drawn). */
   waypoints: Vec2[];
+}
+
+/** Compiles map data into the runtime map (boundary hedges first, then landmarks, then props). */
+export function toZooMap(def: MapDef): ZooMap {
+  const { width: w, depth: d } = def.boundary;
+  const hedge = (a: Vec2, b: Vec2): Line => ({ kind: 'hedge', a, b });
+  return {
+    id: def.id,
+    keepers: def.keepers,
+    width: w,
+    depth: d,
+    props: [...def.landmarks.map((l) => ({ kind: l.kind, shape: l.shape })), ...def.props],
+    lines: [
+      hedge({ x: 0, z: 0 }, { x: w, z: 0 }),
+      hedge({ x: 0, z: d }, { x: w, z: d }),
+      hedge({ x: 0, z: 0 }, { x: 0, z: d }),
+      hedge({ x: w, z: 0 }, { x: w, z: d }),
+      ...def.lines,
+    ],
+    gateSlots: def.gates,
+    vineSlots: def.vineSlots,
+    enclosure: {
+      area: def.enclosure.area,
+      door: def.enclosure.door,
+      doorAxis: def.enclosure.doorAxis,
+    },
+    spawns: { monkey: def.monkeySpawn, keepers: def.enclosure.keeperSpawns },
+    waypoints: def.waypoints ?? [],
+  };
 }
 
 export const LINE_THICKNESS: Record<LineKind, number> = { hedge: 1, wall: 0.6, fence: 0.3 };
@@ -68,17 +76,6 @@ export const LINE_HEIGHT: Record<LineKind, number> = { hedge: 1.4, wall: 1.9, fe
 export const GATE_WIDTH = 2.6;
 export const DOOR_WIDTH = 2.6;
 export const GATE_HEIGHT = 1.9;
-
-export type GateState = 'open' | 'closed';
-
-/** One round's random part (§6.6). Slots without a gate are filled with plain fence. */
-export interface Layout {
-  seed: number;
-  gates: Record<string, GateState>;
-  vines: string[];
-  /** Re-rolls it took to pass validation. */
-  attempts: number;
-}
 
 export function gateNormal(slot: GateSlot): Vec2 {
   return slot.axis === 'x' ? { x: 0, z: 1 } : { x: 1, z: 0 };

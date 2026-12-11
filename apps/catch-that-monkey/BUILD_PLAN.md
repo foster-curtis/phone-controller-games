@@ -1190,6 +1190,30 @@ Format: `- [CTM#] decision: one line, with the reason.`
   values (CTM0, CTM6), camera occlusion and steering drift (CTM3), bots bunching (CTM7),
   `webglcontextlost` (CTM2 phone, CTM9 TV), phone numbers (C1), escape intro and door rattle (CTM12 +
   art), shader warm-up (CTM2, CTM9), draw calls / `SkinnedMesh` (art agent, budget in CTM16).
+- [CTM0] decision: `SimState` keeps the scaffold's `phase` (`chase | caught | timeup`) beside the new
+  `simPhase` + `outcome`, kept in step, because `src/shared/render/world.ts` (not CTM0's) reads it.
+- [CTM0] decision: `MapDef` is the frozen data format; the sim and renderer keep reading the compiled
+  `ZooMap` (`toZooMap` in `src/shared/sim/map.ts`), because it keeps every runtime module unchanged.
+- [CTM0] decision: the test zoo keeps all ten spike slots as fixed gates (`closedGates` [3, 5]) and the
+  scaffold roll still places 5–7 per round (`BALANCE.gatesPerRound`, marked scaffold-only), because
+  that keeps every spike test and the sim's behavior identical; CTM1 may drop `gatesPerRound`.
+- [CTM0] decision: `Sim.step()` returns `readonly SimEvent[]`, empty until CTM1 emits them, because
+  CTM1 owns events and stats.
+- [CTM0] decision: `join.v` is optional in the guard (a join without it counts as protocol 0 →
+  `outdated` once CTM10 enforces it), because the scaffold controller sends none until CTM5.
+- [CTM0] decision: outside Owns, one line each in `src/host/main.ts` and `src/controller/main.ts`
+  narrow `isPhoneMsg` to `join`, because widening `PhoneMsg` broke their `.name` reads (compile only).
+- [CTM0] decision: the input tuple's x and y are integers in ±`STICK_SCALE` (100), y down like the
+  screen; the monkey's world stick uses y = the sim's +z (south), because that is the joystick's own
+  output and keeps packets small.
+- [CTM0] decision: viewer types mirror the sim structurally (no import) and a test checks they stay
+  assignable both ways, because the viewer folder must stay free of game imports.
+- [CTM0] decision: the harness runner is `tsx` 4.23.15 (already pinned by the relay and Fort Frenzy),
+  not vite-node, because the harness needs no Vite features.
+- [CTM0] decision: the door poses (`slam`, `opening`) are recorded but not drawn (the spike's door
+  always stands open), because CTM0 may not add geometry; CTM12 and the art pass draw them.
+- [CTM0] decision: debug hook groups extend `DebugContext` by module augmentation in their own file,
+  because that keeps `src/host/debugHooks/index.ts` untouched by parallel milestones.
 
 ## 9. Final handoff (and early setup)
 

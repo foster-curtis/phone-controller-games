@@ -3,9 +3,9 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Zoo Breakout" (then "Chase hide-and-seek"); either name refers to this game. Design history: project doc `claude/zoo-breakout.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-12-10 (rev 5: smaller monkey, bigger catch net. rev 4: art review: leaping dive, get-up after a miss, catcher gloat, man and woman keepers. rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
+> Last updated: 2026-12-11 (rev 6: technical design §12.2–§12.12 written at CTM0; §6.9 step numbering fixed. rev 5: smaller monkey, bigger catch net. rev 4: art review: leaping dive, get-up after a miss, catcher gloat, man and woman keepers. rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
 
-**Status:** v1 game design is complete. The 3D spike is done: the game is **3D (three.js) with art built in code** (§5, §12.1). Technical design (engine details, protocol shapes, prediction and reconciliation, file layout) is left to the implementer, who records decisions in a §12 Technical design section, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
+**Status:** v1 game design is complete. The 3D spike is done: the game is **3D (three.js) with art built in code** (§5, §12.1). Technical design (engine details, protocol shapes, prediction and reconciliation, file layout) is in §12, recorded by the build as it settles each decision, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
 ---
 
@@ -210,7 +210,7 @@ Rules:
 2. **Catch cam (~3 s, full screen everywhere):** the TV **drops the split screen** and shows one full-screen shot, and **the monkey's phone shows the same shot full screen**. The caught monkey **pushes and wriggles against the net**. **The net is see-through** (open mesh) so the monkey is clearly visible inside it.
 3. **The catcher gloats** (decision #64): they let go of the net (its handle drops to the ground), get up (~0.8 s), step over, **plant one foot on the net's handle**, put their hands on their hips and **look down at the monkey, shaking their head**.
 4. **"Caught!"** appears, in the catching keeper's player color.
-4. On to the results screen (§6.11).
+5. On to the results screen (§6.11).
 
 **Catch cam angle:** the shot frames **both the monkey and the catcher's gloat spot**, side-on and at a similar distance so the keeper doesn't look small next to the monkey, aimed a little high so the title clears both heads. Test a handful of preset angles around them, cast rays to both, and use the first one not blocked by a wall or structure. Fall back to a top-down shot if all are blocked. (The time-up dance uses the same picker on the monkey alone.)
 
@@ -494,3 +494,184 @@ Spike branch `spike/catch-that-monkey-3d` (never merged); code and full notes in
 - **Decision:** 3D with three.js, art built in code (decisions #53, #54).
 - **Worth carrying into the app:** the sim (`src/sim/`, with its tests), the map data and layout validator (updated for fixed gate positions, #55), the split-screen renderer, follow cameras, catch-cam angle picker, overview map, the bench and HUD as debug tools, and the procedural art as the starting point for the art pass.
 - **Known issues to fix in the build:** follow cameras can be blocked by trees or buildings for a moment (no fade-out or pull-in yet); camera-relative steering drifts when the camera turns behind the character (compare with `?cam=fixed`); keeper bots bunch up; the escape intro and door rattle aren't built.
+
+### 12.2 Module map and file layout
+
+Written at CTM0 (BUILD_PLAN §3). Paths are under `apps/catch-that-monkey/`. **Frozen** marks a contract (additive changes only, logged in BUILD_PLAN §8 and here); **append-only** marks a registry (add entries, never reorder or remove).
+
+| Path | What | Who imports it |
+|---|---|---|
+| `src/shared/messages.ts` | **Frozen.** Wire messages, `CTM_PROTOCOL`, input tuple, button bits, phone screens, guards (§12.4) | host, controller, monkey chunk |
+| `src/shared/viewer/types.ts` | **Frozen.** `Snapshot`, `RoundSetup`, codec signatures, `SNAPSHOT_BUDGET_BYTES`, `InterpBuffer`, `Predictor` (§12.5). No game imports | viewer, host stream, monkey chunk |
+| `src/shared/viewer/` | Snapshot codec, stream, interpolation, prediction (CTM2). No game imports: the sim comes in as a parameter | host, monkey chunk |
+| `src/shared/sim/types.ts` | **Frozen.** `SimState` (self-contained), `StickInput`, `Inputs`, `InputSource`, `SimEvent` (append-only), `Sim`, `RestoreSim` (§12.3) | everything that runs or reads the sim |
+| `src/shared/sim/` | The plain-TS sim: geometry, compiled map (`ZooMap`, `toZooMap`), layout roll and validator, nav grid, movement, bots. Lint: no DOM, net, `Math.random` or wall clock | host, monkey chunk (prediction), harness |
+| `src/content/maps/types.ts` | **Frozen.** Map data format `MapDef`, `RoundLayout` (§12.7) | sim, render, round machine |
+| `src/content/maps/index.ts` | **Append-only** map registry, keyed by keeper count, a list per count (§12.7) | round machine, `/mapview`, harness |
+| `src/content/balance.ts` | **Frozen key names**, free values: every §7 value plus build keys | everything |
+| `src/content/roles.ts` | Roles and abilities as data: the monkey climbs gates and vines, a keeper dives and has the meter; button slots (§9 prep) | sim (CTM1), controller |
+| `src/host/round/types.ts` | **Frozen.** Room phases, `Player`, `Room` (listed vs. active players), `RoundRecord`, `RoundEvent`, `Effect`, `TvView` (§12.3) | round machine, host wiring, TV UI |
+| `src/host/round/` | The round machine: a reducer `(room, event) → (room, effects)` (CTM4) | host wiring |
+| `src/host/` | TV wiring (client, room, fixed-step loop, snapshot stream, effects), TV DOM UI, split-screen renderer, debug hooks | `index.html` only |
+| `src/host/debugHooks/` | `window.__pcg` groups, one file per group (**append-only**), and the debug URL params (§12.11) | host wiring |
+| `src/shared/render/boundary.ts` | **Frozen art boundary**: model factories, clip names, `ZooModel` with door poses, `CatchNetModel`, `OverviewStyle` (§12.8) | TV renderer, monkey chunk, dev pages |
+| `src/shared/render/` | The code-built art behind the boundary (rigs, zoo kit, nets) and render helpers (cameras, overview map, perf) | through `boundary.ts` (art files: CTM0 adapters and CTM17 only) |
+| `src/assets/2d/index.ts` | **Frozen, append-only** 2D asset manifest (title, How to play, keeper looks, monkey face, results) | TV, keeper phones |
+| `src/shared/sfx.ts` | **Frozen.** `CueName` (append-only), `Sfx`, `noopSfx` (§12.9) | host, monkey chunk |
+| `src/shared/audio/` | The audio engine (CTM14), extraction-ready, no game imports | host, monkey chunk |
+| `src/controller/` | Phone shell, screens, keeper controller (CTM5); the monkey's lazy chunk (CTM2). Never imports `host/` or three.js outside the lazy chunk | `play.html` only |
+| `spike.html`, `camlab.html`, `mapview.html` | Checkpoint pages, build inputs (§12.11) | previews |
+| `scripts/harness.ts` | Headless bot rounds and the balance report (CTM7, CTM15), run with `tsx` | dev only |
+
+**The split.** The *sim* (`src/shared/sim/`) moves bodies and decides catches, tick by tick, from inputs; it knows nothing of rooms, phones or time outside its ticks. The *round machine* (`src/host/round/`) owns everything around the sim: the room, the monkey pick, phases and their timers, the pause, the round record. *Render* (`src/shared/render/`, `src/host/` views, the monkey chunk) only reads sim snapshots and `TvView`s. The *viewer* (`src/shared/viewer/`) carries sim state to the monkey's phone and predicts the monkey there. The host wiring connects the four and the relay client.
+
+### 12.3 Sim and round machine
+
+**The sim** (`src/shared/sim/`, types in `types.ts`) runs at a fixed 60 Hz step (`BALANCE.tickHz`) with no wall clock. `SimState` is **self-contained**: positions, velocities, committed moves, each body's previous button state (press edges), the door, the sim phase, the round clock (`chaseStartTick`, `roundTicks`) and the ending all live in it, and nothing lives in closures. `restoreSim(map, layout, state)` therefore resumes any sim exactly (same map, layout and state → the same next ticks); the monkey's prediction uses it on every snapshot (§12.5).
+
+- **Sim phases** (`simPhase`): `headStart` (the enclosure door is `locked`, the keepers are inside, the monkey runs; the round clock is stopped) → `chase` (the door is `open`; the clock runs `roundTicks` from `chaseStartTick`) → `frozen` (an ending happened; `outcome` is `caught` or `timeUp`; every input is ignored). The round machine opens the door (`openDoor` effect); the sim flips `headStart → chase` and emits `doorOpen`. The legacy `phase` field (`chase | caught | timeup`) is the scaffold renderer's view of the same thing and stays in step.
+- **The door lock** is geometry: while `door` is `locked` the door gap is a solid collider for everyone, so the keepers can only shuffle and rattle (§6.2 step 5). The monkey starts its head start just outside the door (`MapDef.monkeySpawn`); the escape intro shows the dash as presentation, never as scripted sim movement.
+- **Inputs** are world-space sticks clamped to length 1 plus one button per body (`StickInput`), one per body per tick (`Inputs`: the monkey, then keepers in sim index order). Who produces a body's input is an `InputSource` (`human`, `bot`, or `idle` for a disconnected keeper, who stands still and still blocks, §6.14).
+- **Events** (`SimEvent`, append-only): `diveStart`, `catch`, `miss` (with the closest net-to-monkey gap of that swing, for the near-miss stat), `climbStart`, `climbLand`, `doorOpen`, `timeUp`. `step()` returns each tick's events; sound, stats and presentation read them, never the sim's internals. (CTM1 emits them; the scaffold returns none.)
+- The sim never knows about pauses, intros or results: the round machine just stops stepping it.
+
+**The round machine** (`src/host/round/`, types in `types.ts`) is a reducer `(room, event) → (room, effects)` like Say Cheese's match: plain TS, timers and sends as effects, testable without a browser. Room phases: `lobby | howToPlay | pick | intro | headStart | gateOpen | chase | caught | timeUp | results | paused | resume | calledOff`. It owns the roster (listed players, the cap from `MAX_PLAYERS`, leader, colors, looks, ready, the monkey toggle and the rotation of §6.3), the round's *active* players (separate from the listed ones, §9 "bench"), the map pick (the registry's list for the keeper count, seeded), the layout roll, phase timers from `BALANCE`, late joins, disconnects and the monkey pause (§6.14), and the `RoundRecord` (§6.11; kept in room state for v2 scored matches). Events in: phone messages, relay peer changes, timers, host controls, sim events, `monkeyStall`, tab hidden. Effects out: per-phone `screen`s, the `TvView`, timers, `startRound` (build the sim, send `round` to the monkey), `openDoor`, `simRunning`, `endRound`, sound cues and music, `kick`.
+
+### 12.4 Wire protocol
+
+Game messages ride in the relay's `send.data` (relay SPEC §3), JSON, defined in `src/shared/messages.ts` (frozen at CTM0). Every message has a `t`. Runtime guards `isPhoneMsg` and `isHostMsg` check shape; the host still checks *who* may send what (only the leader starts, only the monkey's `seq` is used). The player range comes from `game.meta.ts` (`MAX_PLAYERS`, `MIN_PLAYERS`).
+
+**Protocol version.** `CTM_PROTOCOL` (1) rides in `join` as `v` (net-client has no game version field). The host answers a mismatch, or a `join` without `v`, with the `outdated` screen ("reload"). Any breaking wire change bumps it.
+
+**Phone → host:**
+
+| `t` | Fields | When |
+|---|---|---|
+| `join` | `name`, `v` | Join, and again after every reconnect |
+| `in` | `s: [x, y, buttons, seq]` | Input state, at the controller-kit sender's rate (§12.6) |
+| `color` | `color` (player color id) | Lobby |
+| `look` | `look`: `man`, `woman` or `random` (back to the default) | Lobby |
+| `monkeyToggle` | `on` | Lobby, any time between rounds |
+| `ready` | `ready` | Lobby |
+| `start`, `howToPlay`, `rulesNext`, `rulesSkip`, `continue` | — | Leader only |
+| `leave` | — | Leave game (full removal, §6.14) |
+
+**Host → phone** (all with the relay's `to`, one phone each):
+
+| `t` | Fields | To |
+|---|---|---|
+| `joined` | `name` | The joiner |
+| `screen` | `screen: PhoneScreen` | Every phone, on change: `lobby` (rows, taken colors, can start), `rules`, `role` (reveal), `headStart` (`endsInMs`), `keeper` (controller: color, name, `canDive`), `monkey` (the live view), `frozen`, `caught` (catcher name and color), `timeUp`, `results` (own stats, leader), `waiting`, `roomFull`, `paused` / `resume` (`endsInMs`), `calledOff`, `outdated` |
+| `round` | `setup: RoundSetup` | **The monkey only**, once per round, before its first snapshot |
+| `snap` | `s` (encoded `Snapshot`) | **The monkey only**, at `BALANCE.snapshotHz` (20 Hz), latest-only |
+
+Countdowns travel as `endsInMs` (time left when sent), never as wall-clock times, so phone and TV clocks need not agree. Keeper phones get no `round` or `snap`, so they never need scene code.
+
+### 12.5 Viewer: snapshots, interpolation, prediction
+
+Types in `src/shared/viewer/types.ts` (frozen at CTM0, no game imports; a test keeps `MonkeySnap` assignable both ways with the sim's `MonkeyState`).
+
+- **`RoundSetup`**, sent once per round to the monkey: `roundId`, `mapId`, the layout spelled out (every gate's state, the filled vine slots, the seed), the keepers' names, colors and looks in sim index order, `roundTicks`. The phone builds its zoo from the registry map plus this layout; it never re-rolls the layout from the seed, so a validator change can't make the phone's zoo differ.
+- **`Snapshot`**: `roundId`, `tick`, sim `phase`, `door`, `clockMs` (round clock left; head-start time left before the door opens), `ack` (the last monkey input `seq` the host applied), the monkey's **full** sim state (`MonkeySnap`: everything `restoreSim` needs), each keeper's `pos`, `facing`, `mode`, `modeStart` and `connected`, and the ending (`outcome`, `endTick`, `caughtBy`, `netPos`) so the phone can show the same catch cam or dance (§6.9, §6.10).
+- **Encoding:** `encodeSnapshot` turns it into a compact JSON array with positions rounded to the centimeter (`SnapshotWire`), `decodeSnapshot` checks and rebuilds it (null for anything malformed). Budget: `SNAPSHOT_BUDGET_BYTES` = 2048 bytes of JSON with 4 keepers (the relay's limit is 16 KB). CTM2 implements the codec.
+- **Rate:** `BALANCE.snapshotHz` (20 Hz), **latest-only**: the host sends the newest state at each send time and never queues; the phone drops snapshots older than its newest and any from another `roundId`.
+- **Interpolation** (`InterpBuffer`): keepers and every other character on the phone are drawn `BALANCE.interpDelayMs` (100 ms, two snapshots) in the past, between the two snapshots around that time. `push(snapshot)` stamps arrival with the buffer's own clock; `sample(now)` returns the pair and the blend.
+- **Prediction** (`Predictor`, decision #34): only the monkey is predicted. Each local input gets a `seq` and is applied at once by the same sim code the host runs, against static geometry plus the keepers at their **latest** snapshot positions (not the interpolated ones). On each snapshot, `reconcile` takes the host's monkey state, drops every input up to `ack`, replays the rest on top of it, and compares the result with what it showed: an error under `BALANCE.predictSnapM` (1.5 m) is eased out at `BALANCE.predictCorrectRate` (10/s, exponential), a larger one snaps. `error()` reports the correction left (the spike's debug overlay). Climbs and swings are committed (§6.8), so a CLIMB press is predicted too; if the host disagrees, the next snapshot corrects it.
+- **The host decides every catch** (§2). The phone never judges a catch; it shows the host's.
+
+### 12.6 Input frames
+
+- **The tuple** is `[x, y, buttons, seq]` (`InputTuple`): x and y integers in ±`STICK_SCALE` (100, the controller-kit joystick's output scale), y growing downward like the screen; `buttons` bits `BTN_DIVE` (1) and `BTN_CLIMB` (2); `seq` the monkey's input counter (keepers send 0). Sent by controller-kit's `createInputSender` at its default rates; the button is an edge and goes out at once.
+- **Keeper sticks are screen-relative.** "Up" means away from that keeper's camera. The host converts each keeper's stick to world space with that keeper's current camera yaw (`stickToWorld`), so the frame matches the quadrant the player is watching (CTM3's steering module keeps it stable while the camera turns).
+- **The monkey's stick is converted on its phone** to world space (x east, y south = the sim's +z), because the monkey's camera lives on the phone; the host applies it as is.
+- **Equal top speed is the sim's job:** the sim clamps every stick to length 1 (`clampStick`), so no client can run faster by sending a longer vector (decision #3).
+- Stale input: a keeper whose input stops is treated as idle after the platform's 250 ms rule; the monkey's silence is the stall rule (`BALANCE.monkeyStallMs`, §12.3, BUILD_PLAN §8).
+
+### 12.7 Maps: format and validator
+
+Format in `src/content/maps/types.ts` (frozen at CTM0). A `MapDef` is fixed, hand-built data:
+
+- `id`, `keepers` (the count it is built for: 2, 3 or 4), `boundary` (`width` × `depth`, a hedge nobody leaves, north at z = 0);
+- `landmarks`: `{ id, kind, name, shape }`, the named structures players call out ("by the gift shop!"), each a blocker with its own silhouette; `props`: unnamed blockers (trees, planters, rocks);
+- `lines`: interior walls, fences and hedges, never climbable (#31);
+- `gates`: `{ id, center, axis }`, **every gate placed by hand** (#55); `closedGates: [min, max]`: how many are closed each round;
+- `vineSlots` (`{ id, over, a, b, trunkSide }`) and `vines: [min, max]`: how many slots each round fills; trunks are solid (#56);
+- `enclosure`: `area`, `door`, `doorAxis`, `keeperSpawns` inside; `monkeySpawn` just outside the door; optional `waypoints` for bots.
+
+`RoundLayout` is a round's random part: every gate's state, the filled vine slot ids, the seed and the rolls it took. Runtime modules read the compiled `ZooMap` (`toZooMap(def)`: boundary hedges spelled out, landmarks merged into the props), which stays the sim's and renderer's map type.
+
+**Registry** (`src/content/maps/index.ts`, append-only): `MAPS` keyed by keeper count with a list per count (§9 "more maps"), `mapsFor(n)`, `mapById(id)`. Until CTM8 the test zoo (`test-zoo-4`) serves 2, 3 and 4 keepers. Landmark lists per map are recorded here once C3 approves them (CTM8).
+
+**Validator rules** (run after each seeded roll; re-roll on failure, deterministic per seed):
+
+1. **No true dead ends on foot** (#27): on the region graph (walkable areas with every gate shut; open gates are edges), no open gate is a bridge, so every area keeps a second way out. Closed gates count as blocked, vines as not a path, vine trunks as solid (#56). **The monkey enclosure is exempt** (#57).
+2. **Every open area is reachable on foot** from the enclosure door.
+3. **The enclosure door is never blocked:** no gate or vine end within 4 m of it.
+4. **Counts in range:** closed gates within the map's `closedGates`, vines within its `vines`, at least one gate open and one closed.
+
+The scaffold still rolls 5–7 of the test zoo's ten gates per round (`BALANCE.gatesPerRound`); CTM1 switches the roll to every fixed gate with the map's ranges.
+
+### 12.8 Rendering
+
+- **TV:** one `WebGLRenderer`, split screen by viewport and scissor (§6.12): two halves, three quadrants plus the panel quadrant, or four quadrants; one follow camera per keeper; the overview map as a 2D overlay where the views meet; DOM overlays for name tags, meters, timer and banners. The catch cam and the dance drop to one full-screen view.
+- **Monkey's phone:** the same scene code in a lazy chunk, one follow camera, blob shadows, `BALANCE.phonePixelRatio` and `phoneDrawDistanceM`.
+- **The art boundary** (`src/shared/render/boundary.ts`, frozen at CTM0): game code builds and poses art only through `createMonkeyModel()`, `createKeeperModel(color, look)` (→ `CharacterModel { root, pose(clip, params, t) → lift, hands(out), dispose() }`), `createZooModel(map, layout)` (→ `ZooModel { root, blockers, vines, setDoor('open' | 'closed' | 'slam' | 'opening', t), door, ready, dispose() }`), `createCatchNetModel()` and `OVERVIEW_STYLE` (`OverviewStyle`: colors and line widths). Clips: monkey `idle | run | gateClimb | vineSwing | caught | dance | keySwipe`; keeper `idle | run | dive | getUp | gloat | cheer | slump | rattle | huh`. CTM0 implements them as adapters over the spike's rigs; `keySwipe`, `rattle`, `huh` and the door's `slam` / `opening` are placeholders (nearest pose; the door stays open) until the art pass. The art agent keeps every name and signature.
+- **2D assets** (`src/assets/2d/index.ts`, frozen names): `title`, `howto1`–`howto6`, `keeperMan`, `keeperWoman`, `monkeyFace`, `resultsBg`, as URLs; placeholder SVGs until the art pass. Keeper look previews on keeper phones are these 2D images (keeper phones never load three.js).
+- **Shader warm-up** (§5): compile every material during the escape intro (`renderer.compile` on the round's scene) on the TV and the monkey's phone, before the round clock starts.
+- **`webglcontextlost`:** prevent the default, stop the loop, show a "Reloading the zoo…" overlay; on `webglcontextrestored` rebuild the renderer's GPU resources and resume. The sim never stops for it (the TV keeps simulating; the phone keeps predicting).
+- **Quality knobs** (defaults in `balance.ts`, tiers and auto step-down in CTM16): pixel-ratio caps (`tvPixelRatio`, `phonePixelRatio`), real shadows on the TV and blob shadows on the phone (`tvShadows`, `phoneShadows`), the phone's draw distance. Headless frame rates mean nothing; frame rate and heat are checked on real devices at the checkpoints.
+
+### 12.9 Audio
+
+- **Interface:** `src/shared/sfx.ts` (frozen at CTM0): `CueName` lists every §6.16 cue (append-only), `Sfx { unlock(), cue(name, opts?), music(state), unlocked }`, `MusicState = off | lobby | chase | chaseFast | chaseFaster`, and `noopSfx` for keeper phones, tests and everything before CTM14.
+- **TV:** ZzFX for SFX and **Tone.js for music, on the TV only**, loaded lazily after the first user gesture (`unlock`). The chase loop speeds up at `BALANCE.musicSpeedUpsS` (60 s and 30 s left); music ducks under the THWOMP, the alarm bell and the stings.
+- **Monkey's phone:** ZzFX only, a few quiet cues of its own (climb, swing, catch, time up), inside the monkey's lazy chunk. **Keeper phones stay silent** and load neither library.
+- **Cue file:** `src/content/cues.ts` (CTM14) holds each cue's ZzFX parameters or sample path; CTM18 swaps in the delivered sounds under `audio/` with a license entry per file.
+
+### 12.10 Bundles and lazy loading
+
+- **Keeper phones never load three.js, Tone.js or ZzFX.** `play.html`'s initial JS stays under its 40 KB gzipped limit (`scripts/check-bundle.mjs`, which also fails if three.js reaches the initial chunk). The controller imports no `src/host/**` (lint).
+- **The monkey's chunk:** the monkey's scene (three.js, the render code behind the boundary, the sim for prediction, the viewer, ZzFX) is one dynamic `import()` from the controller, started the moment the `role` screen says `monkey` (§3), during the escape intro. Spike size: ~179 KB gzipped (§12.1).
+- **The TV** loads three.js eagerly (`index.html`) and Tone.js lazily after the first gesture.
+- **Checkpoint pages** (`spike.html`, `camlab.html`, `mapview.html`) are separate build inputs and share no entry chunk with `play.html`.
+- e2e checks the split by watching network requests (CTM2, CTM10, CTM14); CTM5 greps the controller bundle.
+
+### 12.11 Debug and test hooks
+
+- **`window.__pcg`** on the TV, in dev or with `?debug=1` (game-kit `debugEnabled`, `installDebug`), built from hook groups in `src/host/debugHooks/`: one file per group exporting `group: DebugGroup`, found with `import.meta.glob` (append-only; a hook name used twice throws). Groups needing host state augment `DebugContext` in their own file. CTM0's group `params` returns the parsed debug params.
+- **Debug URL params** (`readDebugParams`), honored **only** when debug is on, so never in a normal room (§6.1 "No bots"):
+
+| Param | What |
+|---|---|
+| `?debug=1` | Debug on in a production build (hooks, overlays) |
+| `?timeScale=` | Sim and timer speed factor, 0.1–20 (default 1), so e2e runs rounds fast |
+| `?seed=` | Integer round seed (monkey pick, map pick, layout) for deterministic runs |
+| `?map=` | A registry map id instead of the keeper count's pick |
+| `?bots=` | 0–4 bot players added to the room (bots exist only here and in the harness) |
+
+- **Phones:** `/play?dev=1` (controller-kit dev harness, no relay) and `?debug=1` (diagnostics overlay).
+- **Pages:** `/spike` (CTM2, prediction on a real phone, C1), `/camlab` (CTM3, cameras and steering, C2), `/mapview` (CTM8, the three zoos and landmarks, C3) are build inputs so they reach Vercel previews; CTM10 deletes the spike, CTM16 moves the other two to dev-only. `dev/review.html` and `dev/card.html` stay dev-only.
+- **Harness:** `pnpm --filter @pcg/catch-that-monkey harness` runs `scripts/harness.ts` with `tsx` (headless bot rounds and the balance report, CTM7; a stub that prints usage until then).
+
+### 12.12 Technical decision log
+
+| # | Date | Decision | Choice | Why |
+|---|---|---|---|---|
+| 1 | 2026-12-10 | Engine | three.js, art built in code (§12.1) | The spike's result (#53, #54) |
+| 2 | 2026-12-11 | Viewer and audio engine | Built in-app, extraction-ready (`src/shared/viewer/`, `src/shared/audio/`, no game imports) | No second consumer yet; move to `@pcg/net-client` / `@pcg/game-kit` when one exists |
+| 3 | 2026-12-11 | Round setup | Sent explicitly to the monkey (map id, gate states, vine slots), never re-rolled on the phone | A validator change can't make the phone's zoo differ |
+| 4 | 2026-12-11 | Input frames | Keeper sticks screen-relative, turned by the keeper's camera yaw on the host; the monkey's stick world-space from its phone; the sim clamps to length 1 | Each player steers in the frame they watch; equal speed stays the sim's job (#3) |
+| 5 | 2026-12-11 | Prediction | The monkey alone, against static geometry plus keepers at their latest snapshot positions; inputs carry `seq`, snapshots ack it; ease small errors, snap big ones; the host decides every catch | #34 and §2: responsive monkey, one authority |
+| 6 | 2026-12-11 | Head start | The monkey starts just outside the enclosure door; the intro's dash is presentation only | The sim never scripts movement |
+| 7 | 2026-12-11 | Protocol version | Game-level `CTM_PROTOCOL` in `join`; mismatch → "outdated, reload" | net-client has no version field |
+| 8 | 2026-12-11 | Monkey pause trigger | Relay `peer left` **or** no monkey input for `monkeyStallMs` (1500 ms); the 15 s window counts from the trigger | The relay can take 10–15 s to notice a sleeping phone; a frozen monkey would be netted meanwhile (flagged for the user at C0) |
+| 9 | 2026-12-11 | Bots | Only behind `?bots=` (debug) and in the harness | §6.1 "No bots" in real rooms stays true |
+| 10 | 2026-12-11 | Keeper look previews | 2D images from the asset manifest on keeper phones | Keeper phones never load three.js |
+| 11 | 2026-12-11 | Sound loading | Tone.js on the TV only, lazy after the first gesture; ZzFX only in the monkey's chunk; keeper phones load neither | Keeper phones stay light (§3) |
+| 12 | 2026-12-11 | Checkpoint pages | `/spike`, `/camlab`, `/mapview` are build inputs until CTM10 / CTM16 | They deploy to previews for C1–C3 |
+| 13 | 2026-12-11 | Self-contained sim state | Button edges, door, phase and round clock live in `SimState`; `restoreSim` resumes it exactly | Prediction restores the sim from every snapshot |
+| 14 | 2026-12-11 | Sim phase field | New `simPhase` (`headStart \| chase \| frozen`) plus `outcome`; the old `phase` (`chase \| caught \| timeup`) stays in step for the scaffold renderer | Adds the phases without breaking the spike's renderer |
+| 15 | 2026-12-11 | Map data vs. runtime map | `MapDef` is the frozen data format; runtime modules read the compiled `ZooMap` (`toZooMap`) | The sim and renderer keep one simple shape; map files stay readable |
+| 16 | 2026-12-11 | Test zoo gates | All ten spike slots become fixed gates; the scaffold roll still places 5–7 per round until CTM1 | Keeps every spike test and behavior unchanged (BUILD_PLAN CTM0) |
+| 17 | 2026-12-11 | Join without `v` | Accepted by the guard and treated as protocol 0 (→ `outdated` once CTM10 enforces it) | The scaffold controller sends none until CTM5 |
+| 18 | 2026-12-11 | Harness runner | `tsx` (already pinned in the repo) | No Vite features needed; one runner for the repo |

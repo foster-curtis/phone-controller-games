@@ -43,7 +43,7 @@ const render = () =>
   lobby.update({ code: client.code, names: roster.players().map((p) => p.name) });
 
 client.onMessage((from, data) => {
-  if (!isPhoneMsg(data)) return;
+  if (!isPhoneMsg(data) || data.t !== 'join') return;
   const name = roster.join(from, data.name);
   if (name === null) return;
   client.send({ t: 'joined', name } satisfies HostMsg, from);

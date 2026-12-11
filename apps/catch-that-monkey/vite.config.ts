@@ -1,6 +1,8 @@
 // Two entries (PLATFORM §4, SPEC §4): index.html is the TV host, play.html the phone controller.
 // dev/*.html (the art review page and the card-art render) are served by `vite` only: they are not
-// build inputs, so they never reach Vercel.
+// build inputs, so they never reach Vercel. The checkpoint pages spike.html (CTM2), camlab.html
+// (CTM3) and mapview.html (CTM8) are build inputs so they deploy to previews (SPEC §12.11); CTM10
+// deletes the spike and CTM16 moves the other two to dev-only.
 import { fileURLToPath } from 'node:url';
 import { catalogCheck } from '@pcg/catalog/vite';
 import { lanUrl, playRoute, webApp } from '@pcg/game-kit/vite';
@@ -22,6 +24,9 @@ export default defineConfig({
       input: {
         host: fromRoot('./index.html'),
         controller: fromRoot('./play.html'),
+        spike: fromRoot('./spike.html'),
+        camlab: fromRoot('./camlab.html'),
+        mapview: fromRoot('./mapview.html'),
       },
     },
   },
