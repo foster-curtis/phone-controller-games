@@ -1011,10 +1011,10 @@ Rules:
 
 - [x] Pre-flight green (S1)
 - **CTM0**
-  - [ ] SPEC §12.2–§12.12 written; §6.9 numbering fixed
-  - [ ] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
-  - [ ] Deps (`zzfx`, `tone`, harness runner), page stubs, debug hook loader
-  - [ ] Full gate green
+  - [x] SPEC §12.2–§12.12 written; §6.9 numbering fixed
+  - [x] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
+  - [x] Deps (`zzfx`, `tone`, harness runner), page stubs, debug hook loader
+  - [x] Full gate green
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C0 (SPEC §12 + contracts)
 - **CTM1**
@@ -1214,6 +1214,10 @@ Format: `- [CTM#] decision: one line, with the reason.`
   always stands open), because CTM0 may not add geometry; CTM12 and the art pass draw them.
 - [CTM0] decision: debug hook groups extend `DebugContext` by module augmentation in their own file,
   because that keeps `src/host/debugHooks/index.ts` untouched by parallel milestones.
+- [CTM0] decision: Full gate run 2026-12-11: `check:affected` green; `e2e:affected` green on
+  Chromium for every app (CTM 5/5), but the other games' Firefox/WebKit compat projects can't launch
+  here (`/opt/pw-browsers` has Chromium only, and sessions must not run `playwright install`), so
+  those 17 tests failed to start; nothing CTM0 changed reaches them (lockfile adds only this app's deps).
 
 ## 9. Final handoff (and early setup)
 
