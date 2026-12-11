@@ -3,7 +3,7 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Zoo Breakout" (then "Chase hide-and-seek"); either name refers to this game. Design history: project doc `claude/zoo-breakout.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-12-10 (rev 4: art review: leaping dive, get-up after a miss, catcher gloat, man and woman keepers. rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
+> Last updated: 2026-12-10 (rev 5: one net size, smaller monkey. rev 4: art review: leaping dive, get-up after a miss, catcher gloat, man and woman keepers. rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
 
 **Status:** v1 game design is complete. The 3D spike is done: the game is **3D (three.js) with art built in code** (§5, §12.1). Technical design (engine details, protocol shapes, prediction and reconciliation, file layout) is left to the implementer, who records decisions in a §12 Technical design section, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
@@ -206,7 +206,7 @@ Rules:
 
 **The catch moment** (decisions #40, #44):
 
-1. **THWOMP:** the net comes down over the monkey; the round ends at once and all controls freeze. **The net covers the whole monkey.**
+1. **THWOMP:** the net comes down over the monkey; the round ends at once and all controls freeze. **The net covers the whole monkey**, which squashes down inside it.
 2. **Catch cam (~3 s, full screen everywhere):** the TV **drops the split screen** and shows one full-screen shot, and **the monkey's phone shows the same shot full screen**. The caught monkey **pushes and wriggles against the net**. **The net is see-through** (open mesh) so the monkey is clearly visible inside it.
 3. **The catcher gloats** (decision #64): they let go of the net (its handle drops to the ground), get up (~0.8 s), step over, **plant one foot on the net's handle**, put their hands on their hips and **look down at the monkey, shaking their head**.
 4. **"Caught!"** appears, in the catching keeper's player color.
@@ -325,9 +325,9 @@ v1 ships **music plus a small sound-effects set** (decision #48), following the 
 - **Sources:** primitives in code for everything by default: meshes merged per object, vertex colors, one shared flat-shaded material, hierarchical rigs posed from sim state. **Optional glTF/GLB props** from free CC0 low-poly kits (Kenney, Quaternius) or AI 3D generators (static props only) where a piece needs more detail, in the same palette. **Commercially licensed or CC0 assets only** (launch-readiness rule), with a license entry per file.
 - **Budget:** each character about 5k triangles or fewer; the zoo in a few dozen draw calls after merging.
 - **Characters:**
-  - **Monkey:** the star and the most expressive character (big eyes, cheeky grin within the low-poly style). The hardest asset (non-humanoid). Animations: idle, run, climb (gate), swing (vine), caught (struggle in the net), victory dance waving the keys, key swipe (intro).
+  - **Monkey:** the star and the most expressive character, about **60% of a keeper's height** (~1.2 m with the tuft) so it fits under one net when caught (big eyes, cheeky grin within the low-poly style). The hardest asset (non-humanoid). Animations: idle, run, climb (gate), swing (vine), caught (struggle in the net), victory dance waving the keys, key swipe (intro).
   - **Zookeeper:** one uniform (khaki shirt, navy trousers, boots) in **two looks, man and woman**, on the same rig with the same animations (the woman: nipped-in waist, slightly narrower shoulders, fuller hips, lashes, ponytail; the man: short hair, sideburns). Rounded body with elbows and knees. The **hat** is tinted to the player color by a material swap (§6.0). Animations: idle, run, dive (crouch, leap with the net out ahead, fall onto the belly), get up (straight after a miss), gloat (foot on the handle, head shake), rattle the door (head start), "huh?" react (intro), slump (time up), cheer (net slung on the back).
-  - **Net:** short handle (~0.85 m), always in the keeper's hand (on the back for the cheer); **see-through open mesh**. The catch net is big enough to cover the whole monkey.
+  - **Net:** **one size everywhere** (decision #66): short handle (~0.85 m), a hoop about 1 m across and a deep, rounded bag, always in the keeper's hand (on the back for the cheer); **see-through open mesh**. The net that lands over the monkey is the same net, so it never looks bigger than the ones the other keepers carry.
 - **Zoo kit:** paths, fences, walls, gates (open and closed states that read at a glance), vines, the monkey enclosure with lockable door, landmark buildings with distinct silhouettes and colors (gift shop, snack stand, fountain, aviary, etc.), trees and planters.
 - **2D:** overview map style, monkey-face map icon, game logo, title screen, results screen layout, How to play illustrations.
 - Anything missing at build time falls back to dev-only shapes, as in Fort Frenzy.
@@ -477,6 +477,7 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 63. 2026-12-10 (art review): **no lying still after a miss;** the get-up starts at once and fills the ~1 s recovery.
 64. 2026-12-10 (art review): **catch ending:** the catcher gets up, plants a foot on the net's handle and shakes their head at the monkey; the catch cam frames both at a similar scale and runs ~3 s. Refines #40 and #44.
 65. 2026-12-10 (art review): **keepers come in two looks, man and woman,** chosen in the lobby, random by default (v1).
+66. 2026-12-10 (art review): **one net size** for carrying and catching (hoop ~1 m, deep bag); **the monkey is about 60% of a keeper's height** so it fits under it.
 
 ## 12. Technical design
 
