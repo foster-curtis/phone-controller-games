@@ -6,8 +6,10 @@ import { BALANCE, ticks } from '../sim/balance';
 import type { Layout, ZooMap } from '../sim/map';
 import type { SimState } from '../sim/sim';
 import {
+  CATCH_GETUP_S,
   CATCH_R,
   CatchNet,
+  gloatSpot,
   KeeperRig,
   MonkeyRig,
   seg,
@@ -34,7 +36,6 @@ export interface ActorView {
 const DIVE_TICKS = ticks(BALANCE.diveS);
 /** After a catch the split screen holds this long while the net slams down, then the catch cam. */
 export const SLAM_S = 0.3;
-const GETUP_TICKS = ticks(BALANCE.getUpS);
 
 export class World {
   readonly scene = new THREE.Scene();
@@ -53,6 +54,9 @@ export class World {
   private readonly tmp = new THREE.Vector3();
   /** Ending shot: the monkey turns to face the camera so its face reads. */
   endFacing: number | null = null;
+  private readonly tmp2 = new THREE.Vector3();
+  private readonly catcherLie = new THREE.Vector3();
+  private readonly gloatAt = new THREE.Vector3();
 
   constructor(map: ZooMap, layout: Layout, keeperCount: number, opts: WorldOptions) {
     const s = this.scene;
@@ -85,7 +89,13 @@ export class World {
 
     this.keepers = Array.from(
       { length: keeperCount },
-      (_, i) => new KeeperRig(PLAYER_COLORS[i % PLAYER_COLORS.length]!),
+      // Keeper look (SPEC §6.0): the player picks in the lobby, random by default. The spike has
+      // no lobby, so it rolls one per keeper from the layout seed.
+      (_, i) =>
+        new KeeperRig(
+          PLAYER_COLORS[i % PLAYER_COLORS.length]!,
+          ((layout.seed * 2654435761 + i * 40503) >>> 7) % 2 ? 'woman' : 'man',
+        ),
     );
     this.keeperViews = this.keepers.map(() => ({ pos: new THREE.Vector3(), facing: 0, speed: 0 }));
     this.strides = this.keepers.map(() => 0);
@@ -165,20 +175,23 @@ export class World {
         // Finish the swing: the net comes down over the monkey (THWOMP).
         const p0 = (cur.endTick - k1.modeStart) / DIVE_TICKS;
         kp = { kind: 'dive', p: p0 + (1 - p0) * (since(cur.endTick) / SLAM_S) };
-      } else if (cur.phase === 'caught')
+      } else if (cur.phase === 'caught' && i === cur.caughtBy) {
+        // After the THWOMP the catcher lets go, gets up, and gloats (§6.9).
+        const after = since(cur.endTick) - SLAM_S;
         kp =
-          i === cur.caughtBy
-            ? { kind: 'netted' }
-            : { kind: 'cheer', t: since(cur.endTick) + i * 0.3 };
+          after < CATCH_GETUP_S
+            ? { kind: 'getUp', p: after / CATCH_GETUP_S, net: false }
+            : { kind: 'gloat', t: after - CATCH_GETUP_S };
+      } else if (cur.phase === 'caught')
+        kp = { kind: 'cheer', t: since(cur.endTick) + i * 0.3 };
       else if (cur.phase === 'timeup') kp = { kind: 'slump', t: since(cur.endTick) };
       else if (k1.mode === 'dive')
         kp = { kind: 'dive', p: Math.min(1, (tick - k1.modeStart) / DIVE_TICKS) };
       else if (k1.mode === 'down') {
-        const left = k1.modeEnd - tick;
+        // A miss: straight into getting up, over the whole recovery (no lying still).
         kp = {
-          kind: 'down',
-          t: (tick - k1.modeStart) / BALANCE.tickHz,
-          getUp: 1 - seg(left, 0, GETUP_TICKS),
+          kind: 'getUp',
+          p: seg(tick, k1.modeStart, k1.modeEnd),
         };
       } else if (view.speed > 0.4) {
         this.strides[i]! += view.speed * dt * 2.0;
@@ -187,29 +200,46 @@ export class World {
       rig.root.rotation.y = view.facing;
       rig.root.position.copy(view.pos);
       rig.root.position.y = rig.pose(kp, time + i);
-      // The catcher slides back as the net comes down, so the big net (it covers the whole
-      // monkey) lands just past the hands instead of over the catcher's head.
       if (cur.phase === 'caught' && i === cur.caughtBy && cur.netPos) {
-        const hands = rig.handsWorld(this.tmp);
         const dx = view.pos.x - cur.netPos.x;
         const dz = view.pos.z - cur.netPos.z;
         const len = Math.hypot(dx, dz) || 1;
-        const reach = Math.hypot(hands.x - cur.netPos.x, hands.z - cur.netPos.z);
-        const short = Math.max(0, CATCH_R + 0.3 - reach);
-        const k = smooth(Math.min(1, since(cur.endTick) / SLAM_S));
-        rig.root.position.x += (dx / len) * short * k;
-        rig.root.position.z += (dz / len) * short * k;
+        const dir = this.tmp2.set(dx / len, 0, dz / len);
+        const s = since(cur.endTick);
+        if (s < SLAM_S) {
+          // The catcher slides back as the net comes down, so the big net (it covers the whole
+          // monkey) lands just past the hands instead of over the catcher's head.
+          const hands = rig.handsWorld(this.tmp);
+          const reach = Math.hypot(hands.x - cur.netPos.x, hands.z - cur.netPos.z);
+          const short = Math.max(0, CATCH_R + 0.3 - reach);
+          const k = smooth(Math.min(1, s / SLAM_S));
+          rig.root.position.x += dir.x * short * k;
+          rig.root.position.z += dir.z * short * k;
+          this.catcherLie.copy(rig.root.position);
+        } else {
+          // Get up and step over to the handle, turning to face the net; then gloat there.
+          if (this.catcherLie.lengthSq() === 0) this.catcherLie.copy(view.pos);
+          const net = this.tmp.set(cur.netPos.x, 0, cur.netPos.z);
+          const yaw = gloatSpot(net, dir, this.gloatAt);
+          const k = smooth(seg(s - SLAM_S, CATCH_GETUP_S * 0.45, CATCH_GETUP_S));
+          rig.root.position.x = lerp(this.catcherLie.x, this.gloatAt.x, k);
+          rig.root.position.z = lerp(this.catcherLie.z, this.gloatAt.z, k);
+          rig.root.rotation.y = lerpAngle(view.facing, yaw, k);
+          rig.root.position.y = rig.pose(kp, time + i);
+        }
       }
     });
+    if (cur.phase === 'chase') this.catcherLie.set(0, 0, 0);
 
     // The net over a caught monkey.
     if (cur.phase === 'caught' && cur.netPos && since(cur.endTick) >= SLAM_S) {
       const catcher = this.keepers[cur.caughtBy];
-      if (catcher)
+      const k = cur.keepers[cur.caughtBy];
+      if (catcher && k)
         this.catchNet.update(
           new THREE.Vector3(cur.netPos.x, 0, cur.netPos.z),
           since(cur.endTick) - SLAM_S + 0.12,
-          catcher.handsWorld(this.tmp),
+          this.tmp.set(k.pos.x, 0, k.pos.z),
         );
     } else this.catchNet.hide();
 
@@ -222,6 +252,16 @@ export class World {
   }
 
   /** Reference yaw for the ending shot: toward the catcher, else the monkey's facing. */
+  /** Where the catcher ends up gloating (catch cam frames the monkey and this spot). */
+  catchSubject(cur: SimState): THREE.Vector3 | null {
+    const k = cur.keepers[cur.caughtBy];
+    if (cur.phase !== 'caught' || !k || !cur.netPos) return null;
+    const net = new THREE.Vector3(cur.netPos.x, 0, cur.netPos.z);
+    const dir = new THREE.Vector3(k.pos.x - net.x, 0, k.pos.z - net.z).normalize();
+    gloatSpot(net, dir, this.gloatAt);
+    return this.gloatAt.clone();
+  }
+
   shotYaw(cur: SimState): number {
     const k = cur.keepers[cur.caughtBy];
     if (cur.phase === 'caught' && k)

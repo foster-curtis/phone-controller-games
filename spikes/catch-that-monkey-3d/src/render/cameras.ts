@@ -97,8 +97,18 @@ const raycaster = new THREE.Raycaster();
  * to the catcher (so both read: the monkey in the net and the keeper on the ground); the first
  * whose rays to the monkey hit nothing wins; else straight down.
  */
-export function pickShot(monkey: THREE.Vector3, baseYaw: number, blockers: THREE.Object3D[]): Shot {
-  const target = monkey.clone().add(new THREE.Vector3(0, 0.55, 0));
+export function pickShot(
+  monkey: THREE.Vector3,
+  baseYaw: number,
+  blockers: THREE.Object3D[],
+  /** The catcher's gloat spot: framed with the monkey, side-on, at a similar depth. */
+  also: THREE.Vector3 | null = null,
+): Shot {
+  const centre = also ? monkey.clone().lerp(also, 0.5) : monkey.clone();
+  const span = also ? Math.hypot(also.x - monkey.x, also.z - monkey.z) : 0;
+  // Aim a little high with the catcher in shot, so the "Caught!" title sits above both heads.
+  const target = centre.add(new THREE.Vector3(0, also ? 1.35 : 0.55, 0));
+  const subjects = also ? [monkey.clone().setY(0.6), also.clone().setY(1.2)] : [target];
   const offsets = [
     Math.PI / 2,
     -Math.PI / 2,
@@ -114,19 +124,19 @@ export function pickShot(monkey: THREE.Vector3, baseYaw: number, blockers: THREE
     new THREE.Vector3(0, 0.45, 0),
     new THREE.Vector3(0, -0.35, 0),
   ];
+  const near = Math.max(4.6, span * 1.15 + 2.6);
   for (const [dist, height] of [
-    [4.6, 2.2],
-    [3.6, 3.4],
+    [near, 1.9],
+    [near * 0.85, 3.2],
   ] as const) {
     for (const o of offsets) {
       const yaw = baseYaw + o;
       const pos = new THREE.Vector3(
-        monkey.x + Math.sin(yaw) * dist,
+        target.x + Math.sin(yaw) * dist,
         monkey.y + height,
-        monkey.z + Math.cos(yaw) * dist,
+        target.z + Math.cos(yaw) * dist,
       );
-      const blocked = probes.some((off) => {
-        const aim = target.clone().add(off);
+      const blocked = subjects.flatMap((s) => probes.map((off) => s.clone().add(off))).some((aim) => {
         const dir = aim.clone().sub(pos);
         const len = dir.length();
         raycaster.set(pos, dir.normalize());

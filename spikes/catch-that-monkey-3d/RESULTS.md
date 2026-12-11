@@ -222,3 +222,10 @@ Foster's notes on the spike art, and what changed:
 Cost: the keeper is more parts (separate upper arm, forearm, thigh, shin and boot), so draw calls rose (182 vs. 99 per frame on the 4-keeper TV view in the headless run, shadow pass included). For the build, consider one `SkinnedMesh` per character (one draw call each) with these same joints as bones.
 
 `review.html` (new): frame strips of every animation plus the floor and net checks. `?anims=keeperDive,keeperGetUp&frames=8&view=side|front|back|three&cell=200`; results on `window.__review`.
+
+## Art pass 2 (2026-12-10)
+
+- **Dive is a leap, not a trip:** crouch and swing the arms back, spring forward off both legs with the arms and net thrust out ahead, stretch out flat in the air (peak ~0.6 m), then drop onto the belly with the net slapping the ground ahead.
+- **No lying still after a miss:** the `down` pose is gone; a miss goes straight into `getUp` over the whole recovery (~1 s): belly → hands and knees → one knee up → standing, with a quick dazed head shake at the start.
+- **New catch ending:** at the THWOMP the catcher lets go (the handle drops onto the ground, pointing back toward the catcher), gets up (0.8 s), steps over and plants the left foot on the handle, hands on hips, looking down at the monkey and shaking the head (`gloat`). The catch cam frames the monkey and the catcher's spot side-on at a similar depth, aimed a little high so the "Caught!" title clears both heads. Catch cam lengthened to 3 s so the head shake reads.
+- **Keeper looks:** `KeeperRig(color, 'man' | 'woman')`. Same uniform, rig and animations; the woman has a nipped-in waist, slightly narrower shoulders, fuller hips, lashes and a ponytail; the man has short hair and sideburns. The spike rolls one per keeper from the seed (the game: picked in the lobby, random by default).

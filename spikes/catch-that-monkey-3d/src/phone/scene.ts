@@ -222,14 +222,14 @@ export function start(chunkLoadMs: number): void {
       // The same full-screen shot as the TV (§6.9, §6.13).
       const since = endSince - (cur.phase === 'caught' ? SLAM_S : 0);
       if (!shot) {
-        shot = pickShot(world.monkeyView.pos, world.shotYaw(cur), world.blockers());
+        shot = pickShot(world.monkeyView.pos, world.shotYaw(cur), world.blockers(), world.catchSubject(cur));
         world.endFacing = Math.atan2(
           shot.position.x - shot.target.x,
           shot.position.z - shot.target.z,
         );
       }
       const zoom = Math.min(1, since / BALANCE.catchCamS);
-      shotCam.position.copy(shot.position.clone().lerp(shot.target, 0.18 * zoom));
+      shotCam.position.copy(shot.position.clone().lerp(shot.target, 0.08 * zoom));
       shotCam.lookAt(shot.target);
       renderer.render(world.scene, shotCam);
       ui.style.display = 'none';

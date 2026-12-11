@@ -28,7 +28,6 @@ export const BALANCE = {
   catchWindow: [0.2, 0.8] as const,
   /** Missed-dive recovery: down on the ground, the last part of it is the get-up. */
   missRecoveryS: 1.0,
-  getUpS: 0.3,
 
   /** Climbs and swings (§6.8). */
   gateClimbS: 1.25,
@@ -51,7 +50,7 @@ export const BALANCE = {
   meterNear: 5,
 
   /** Ending shots (§7). */
-  catchCamS: 2.5,
+  catchCamS: 3,
   victoryDanceS: 3,
 } as const;
 

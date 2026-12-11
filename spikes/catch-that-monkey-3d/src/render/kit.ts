@@ -43,6 +43,8 @@ export const PALETTE = {
   skin: 0xf2c29a,
   boot: 0x5a3a22,
   shirtDark: 0xb9a06a,
+  hair: 0x5a3a24,
+  lips: 0xd27a6e,
   // Gates (brand kit: slate with a brass padlock)
   gate: 0x4a5563,
   gateLight: 0x6b7787,

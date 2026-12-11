@@ -295,14 +295,14 @@ function frame(now: number): void {
     // One full-screen shot (§6.9 catch cam / §6.10 victory dance).
     const since = endSince - (cur.phase === 'caught' ? SLAM_S : 0);
     if (!shot) {
-      shot = pickShot(world.monkeyView.pos, world.shotYaw(cur), world.blockers());
+      shot = pickShot(world.monkeyView.pos, world.shotYaw(cur), world.blockers(), world.catchSubject(cur));
       world.endFacing = Math.atan2(
         shot.position.x - shot.target.x,
         shot.position.z - shot.target.z,
       );
     }
     const zoom = Math.min(1, since / BALANCE.catchCamS);
-    const pos = shot.position.clone().lerp(shot.target, 0.18 * zoom);
+    const pos = shot.position.clone().lerp(shot.target, 0.08 * zoom);
     shotCam.position.copy(pos);
     shotCam.lookAt(shot.target);
     renderer.setViewport(0, 0, W, H);

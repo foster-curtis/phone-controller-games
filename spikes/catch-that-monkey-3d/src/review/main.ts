@@ -5,7 +5,20 @@
 //   - netCover: the share of the caught monkey's vertices outside the catch net's dome
 // Params: `anims=a,b,c` (rows, see ANIMS), `frames=N`, `view=three|side|front|back`, `cell=px`.
 import * as THREE from 'three';
-import { CatchNet, KeeperRig, MonkeyRig, type KeeperPose, type MonkeyPose } from '../render/characters';
+import {
+  CATCH_GETUP_S,
+  CATCH_R,
+  CatchNet,
+  KeeperRig,
+  MonkeyRig,
+  gloatSpot,
+  lerp,
+  seg,
+  smooth,
+  type KeeperLook,
+  type KeeperPose,
+  type MonkeyPose,
+} from '../render/characters';
 import { Kit, PALETTE, PLAYER_COLORS } from '../render/kit';
 import { buildVine, updateVine } from '../render/zoo';
 import { buildGate } from '../render/zoo';
@@ -28,6 +41,10 @@ type Anim = {
   /** Horizontal travel across the cycle (z), for climbs and swings. */
   travel?: [number, number];
   checkNet?: boolean;
+  look?: KeeperLook;
+  noFloor?: boolean;
+  /** Frame centre along z (default 0). */
+  centerZ?: number;
 };
 
 const vineSlot = {
@@ -90,23 +107,59 @@ const ANIMS: Record<string, Anim> = {
     height: 1.6,
   },
   keeperDive: { label: 'Keeper dive', rig: 'keeper', pose: (p) => ({ kind: 'dive', p }), dur: 0.5, height: 2.4 },
-  keeperDown: {
-    label: 'Keeper down (miss)',
-    rig: 'keeper',
-    pose: (p) => ({ kind: 'down', t: p * 1, getUp: 0 }),
-    dur: 1,
-    height: 1.2,
-  },
   keeperGetUp: {
-    label: 'Keeper get up',
+    label: 'Keeper miss: straight into getting up',
     rig: 'keeper',
-    pose: (p) => ({ kind: 'down', t: 1 + p * 0.5, getUp: p }),
-    dur: 0.5,
+    pose: (p) => ({ kind: 'getUp', p }),
+    dur: 1,
     height: 1.6,
   },
+  keeperGloat: { label: 'Catcher: foot on the handle, head shake', rig: 'keeper', pose: (p) => ({ kind: 'gloat', t: p * 0.9 }), dur: 0.9, height: 1.8 },
+  catchScene: {
+    label: 'Catch: THWOMP, the catcher gets up and gloats',
+    rig: 'keeper',
+    pose: () => ({ kind: 'idle' }),
+    dur: 2.4,
+    height: 2.4,
+    noFloor: true,
+    centerZ: 1.3,
+    extra: (s, rig) => {
+      const keeper = rig as KeeperRig;
+      const monkey = new MonkeyRig();
+      const net = new CatchNet();
+      s.add(monkey.root, net.root);
+      const dir = new THREE.Vector3(0, 0, 1);
+      const lie = new THREE.Vector3(0, 0, CATCH_R + 0.3 + 1.2);
+      const spot = new THREE.Vector3();
+      return (p) => {
+        const t = p * 2.4;
+        monkey.root.rotation.y = Math.PI / 2;
+        monkey.root.position.y = monkey.pose({ kind: 'caught', t: t + 0.3 }, t);
+        net.update(new THREE.Vector3(), t + 0.12, new THREE.Vector3(0, 0, 3));
+        const yaw = gloatSpot(new THREE.Vector3(), dir, spot);
+        const k = smooth(seg(t, CATCH_GETUP_S * 0.45, CATCH_GETUP_S));
+        keeper.root.position.set(lerp(lie.x, spot.x, k), 0, lerp(lie.z, spot.z, k));
+        keeper.root.rotation.y = lerp(Math.PI, yaw, k);
+        const kp: KeeperPose =
+          t < CATCH_GETUP_S
+            ? { kind: 'getUp', p: t / CATCH_GETUP_S, net: false }
+            : { kind: 'gloat', t: t - CATCH_GETUP_S };
+        keeper.root.position.y = keeper.pose(kp, t);
+      };
+    },
+  },
+  womanIdle: { label: 'Keeper (woman) idle', rig: 'keeper', look: 'woman', pose: () => ({ kind: 'idle' }), dur: 4, height: 2.1 },
+  womanRun: {
+    label: 'Keeper (woman) run',
+    rig: 'keeper',
+    look: 'woman',
+    pose: (p) => ({ kind: 'run', speed: 5.5, stride: p * Math.PI * 2 }),
+    dur: 0.55,
+    height: 1.8,
+  },
+  womanDive: { label: 'Keeper (woman) dive', rig: 'keeper', look: 'woman', pose: (p) => ({ kind: 'dive', p }), dur: 0.5, height: 2.4 },
   keeperCheer: { label: 'Keeper cheer', rig: 'keeper', pose: (p) => ({ kind: 'cheer', t: p * 0.9 }), dur: 0.9, height: 2.4 },
   keeperSlump: { label: 'Keeper slump', rig: 'keeper', pose: (p) => ({ kind: 'slump', t: p * 2 }), dur: 2, height: 1.6 },
-  keeperNetted: { label: 'Keeper after the catch', rig: 'keeper', pose: () => ({ kind: 'netted' }), dur: 1, height: 1.2 },
 };
 
 const names = (q.get('anims') ?? Object.keys(ANIMS).join(',')).split(',').filter((n) => ANIMS[n]);
@@ -143,14 +196,14 @@ function stage(): THREE.Scene {
   return s;
 }
 
-function camera(height: number): THREE.PerspectiveCamera {
+function camera(height: number, cz = 0): THREE.PerspectiveCamera {
   const c = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
   const d = 4.2 + Math.max(0, height - 1.6) * 2.2;
-  const look = new THREE.Vector3(0, height * 0.5, 0);
-  if (VIEW === 'side') c.position.set(d, height * 0.55, 0);
-  else if (VIEW === 'front') c.position.set(0, height * 0.6 + 0.3, d);
-  else if (VIEW === 'back') c.position.set(0, height * 0.6 + 0.3, -d);
-  else c.position.set(d * 0.62, height * 0.75 + 0.6, d * 0.78);
+  const look = new THREE.Vector3(0, height * 0.5, cz);
+  if (VIEW === 'side') c.position.set(d, height * 0.55, cz);
+  else if (VIEW === 'front') c.position.set(0, height * 0.6 + 0.3, cz + d);
+  else if (VIEW === 'back') c.position.set(0, height * 0.6 + 0.3, cz - d);
+  else c.position.set(d * 0.62, height * 0.75 + 0.6, cz + d * 0.78);
   c.lookAt(look);
   return c;
 }
@@ -212,7 +265,7 @@ names.forEach((name, row) => {
     const p = FRAMES === 1 ? 0.5 : f / (FRAMES - 1);
     const t = p * a.dur;
     const s = stage();
-    const rig = a.rig === 'monkey' ? new MonkeyRig() : new KeeperRig(PLAYER_COLORS[row % PLAYER_COLORS.length]!);
+    const rig = a.rig === 'monkey' ? new MonkeyRig() : new KeeperRig(PLAYER_COLORS[row % PLAYER_COLORS.length]!, a.look);
     s.add(rig.root);
     const more = a.extra?.(s, rig);
     if (a.travel) rig.root.position.z = a.travel[0] + (a.travel[1] - a.travel[0]) * p;
@@ -229,7 +282,7 @@ names.forEach((name, row) => {
       (report[name].netOutside ??= []).push(Number(outsideNet(rig.root, net).toFixed(3)));
     }
     report[name].floor.push(Number(minY(rig.root).toFixed(3)));
-    const cam = camera(a.height);
+    const cam = camera(a.height, a.centerZ);
     cam.aspect = 1;
     cam.updateProjectionMatrix();
     const x = f * CELL;

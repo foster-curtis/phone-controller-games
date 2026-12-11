@@ -161,20 +161,16 @@ const cells: Cell[] = [
     PLAYER_COLORS[1],
   ),
   keeperCell(
-    'Keeper · dive (net swing)',
+    'Keeper · dive (leap)',
     (t) => ({ kind: 'dive', p: Math.min(1, cycle(t, 1.4) * 2) }),
     PLAYER_COLORS[2],
   ),
   keeperCell(
-    'Keeper · down after a miss',
-    (t) => ({ kind: 'down', t, getUp: 0 }),
+    'Keeper · get up (after a miss)',
+    (t) => ({ kind: 'getUp', p: Math.min(1, cycle(t, 1.6) * 1.3) }),
     PLAYER_COLORS[3],
   ),
-  keeperCell(
-    'Keeper · get up',
-    (t) => ({ kind: 'down', t, getUp: Math.min(1, cycle(t, 1.6) * 1.5) }),
-    PLAYER_COLORS[0],
-  ),
+  keeperCell('Keeper · after the catch', (t) => ({ kind: 'gloat', t }), PLAYER_COLORS[0]),
   keeperCell('Keeper · cheer (catch)', (t) => ({ kind: 'cheer', t }), PLAYER_COLORS[1]),
 ];
 

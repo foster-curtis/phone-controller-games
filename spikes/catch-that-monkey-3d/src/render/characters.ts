@@ -302,10 +302,16 @@ export type KeeperPose =
   | { kind: 'idle' }
   | { kind: 'run'; speed: number; stride: number }
   | { kind: 'dive'; p: number }
-  | { kind: 'down'; t: number; getUp: number }
+  /** Getting up after a dive (a miss starts it at once; also the catcher after the THWOMP). */
+  | { kind: 'getUp'; p: number; net?: boolean }
   | { kind: 'netted' }
+  /** The catcher: standing, one foot on the net's handle, looking down and shaking the head. */
+  | { kind: 'gloat'; t: number }
   | { kind: 'cheer'; t: number }
   | { kind: 'slump'; t: number };
+
+/** The two keeper looks (SPEC §6.0): same uniform and rig; build, face and hair differ. */
+export type KeeperLook = 'man' | 'woman';
 
 /** Hip joint height when standing. */
 const HIP_Y = 0.91;
@@ -376,9 +382,14 @@ export class KeeperRig {
   readonly net: THREE.Group;
   private readonly contacts: Contact[] = [];
 
-  constructor(color: string) {
+  constructor(color: string, look: KeeperLook = 'man') {
     this.hatMaterial = new THREE.MeshLambertMaterial({ color, flatShading: true });
     this.body = pivot(this.root, 0, HIP_Y, 0);
+    const w = look === 'woman';
+    // The woman: a nipped-in waist, slightly narrower shoulders, fuller hips.
+    const waist = w ? 0.9 : 1;
+    const hips = w ? 1.06 : 1;
+    const shoulders = w ? 0.93 : 1;
 
     // Hips and shorts, then the shirt: two lathes with a soft, pear-ish silhouette.
     this.torso = pivot(
@@ -391,10 +402,10 @@ export class KeeperRig {
           k,
           [
             [0.001, -0.11],
-            [0.13, -0.1],
-            [0.19, -0.03],
-            [0.205, 0.07],
-            [0.205, 0.15],
+            [0.13 * hips, -0.1],
+            [0.19 * hips, -0.03],
+            [0.205 * hips, 0.07],
+            [0.205 * (w ? 0.96 : 1), 0.15],
           ],
           P.trousers,
           { sz: 0.74 },
@@ -402,11 +413,11 @@ export class KeeperRig {
         lathe(
           k,
           [
-            [0.205, 0.13],
-            [0.218, 0.24],
-            [0.235, 0.37],
-            [0.238, 0.46],
-            [0.215, 0.56],
+            [0.205 * (w ? 0.96 : 1), 0.13],
+            [0.218 * waist, 0.24],
+            [0.235 * (w ? 0.95 : 1), 0.37],
+            [0.238 * shoulders, 0.46],
+            [0.215 * shoulders, 0.56],
             [0.15, 0.625],
             [0.07, 0.66],
             [0.001, 0.665],
@@ -415,7 +426,7 @@ export class KeeperRig {
           { sz: 0.74 },
         );
         // Belt and buckle, badge, pocket, collar.
-        k.add(new THREE.TorusGeometry(0.207, 0.03, 4, 14), P.boot, {
+        k.add(new THREE.TorusGeometry(0.207 * (w ? 0.96 : 1), 0.03, 4, 14), P.boot, {
           y: 0.135,
           rx: Math.PI / 2,
           sy: 0.74,
@@ -429,7 +440,8 @@ export class KeeperRig {
           sy: 0.85,
         });
         // Rounded shoulders.
-        for (const s of [-1, 1]) k.ball(0.095, P.shirt, { x: s * 0.215, y: 0.545, sy: 0.85 });
+        for (const s of [-1, 1])
+          k.ball(0.095 * shoulders, P.shirt, { x: s * 0.215 * shoulders, y: 0.545, sy: 0.85 });
       }),
     );
 
@@ -448,11 +460,27 @@ export class KeeperRig {
           k.ball(0.055, P.skin, { x: s * 0.2, y: 0.23, sx: 0.6 }, 0);
           k.ball(0.04, 0xf0a48a, { x: s * 0.12, y: 0.19, z: 0.155, sz: 0.4 }, 0);
         }
-        k.add(new THREE.TorusGeometry(0.06, 0.016, 3, 8, Math.PI), P.mouth, {
+        k.add(new THREE.TorusGeometry(0.06, 0.016, 3, 8, Math.PI), w ? P.lips : P.mouth, {
           y: 0.15,
           z: 0.18,
           rz: Math.PI,
         });
+        if (w) {
+          // Lashes, and hair: side locks under the hat and a ponytail out the back.
+          for (const s of [-1, 1])
+            k.box(0.07, 0.018, 0.02, P.black, { x: s * 0.08, y: 0.305, z: 0.18, rz: -s * 0.25 });
+          for (const s of [-1, 1])
+            k.ball(0.09, P.hair, { x: s * 0.16, y: 0.29, z: -0.02, sx: 0.5, sy: 1.1 });
+          k.ball(0.17, P.hair, { y: 0.3, z: -0.07, sz: 0.85 });
+          k.ball(0.075, P.hair, { y: 0.26, z: -0.21 }, 0);
+          k.ball(0.07, P.hair, { y: 0.16, z: -0.25, sx: 0.85, sy: 1.25 });
+          k.ball(0.055, P.hair, { y: 0.05, z: -0.26, sx: 0.8, sy: 1.2 });
+        } else {
+          // Short hair showing under the hat, and sideburns.
+          k.ball(0.18, P.hair, { y: 0.3, z: -0.05, sz: 0.9, sy: 0.85 });
+          for (const s of [-1, 1])
+            k.box(0.03, 0.07, 0.05, P.hair, { x: s * 0.19, y: 0.26, z: 0.03 });
+        }
         // Hat band (the hat itself takes the player color, below).
         k.cyl(0.212, 0.212, 0.05, P.boot, { y: 0.375 }, 10);
       }),
@@ -551,7 +579,8 @@ export class KeeperRig {
 
   /** Shoulder swing `fwd` (negative raises forward), `out` (away from the body), elbow bend. */
   private arm(l: Limb, side: 1 | -1, fwd: number, out: number, elbow: number, twist = 0): void {
-    l.root.rotation.set(fwd, twist * side, out * side);
+    // XZY: the twist turns the arm about its own length first, so it aims the elbow's bend.
+    l.root.rotation.set(fwd, twist * side, out * side, 'XZY');
     l.mid.rotation.set(-elbow, 0, 0);
     l.end.rotation.set(0, 0, 0);
   }
@@ -642,44 +671,44 @@ export class KeeperRig {
         break;
       }
       case 'dive': {
-        // Load (0–.18): crouch, both hands raise the net up and back behind the head. Swing
-        // (.18–.62): jump forward while the arms whip the net up and over the head in one big arc,
-        // the net held as an extension of the arms. Land (.5–.85): onto the belly, net slammed flat
-        // on the ground ahead. Settle (.85–1).
+        // Crouch (0–.15): knees bend, arms swing back. Leap (.15–.6): spring forward off both legs,
+        // arms and net thrust out ahead, body stretching out flat in the air. Fall (.6–.85): drop
+        // onto the belly, net slapping the ground ahead. Settle (.85–1).
         const t = p.p;
-        const load = smooth(seg(t, 0, 0.18));
-        const swing = smooth(seg(t, 0.18, 0.62));
-        const land = smooth(seg(t, 0.5, 0.85));
-        lift = 0.55 * Math.sin(Math.PI * seg(t, 0.15, 0.75));
-        const pitch = lerp(-0.15 * load, 1.42, land);
+        const crouch = Math.sin((Math.PI / 2) * smooth(seg(t, 0, 0.15))) * (1 - smooth(seg(t, 0.15, 0.3)));
+        const reach = smooth(seg(t, 0.12, 0.4));
+        const stretch = smooth(seg(t, 0.15, 0.5));
+        const fall = smooth(seg(t, 0.55, 0.85));
+        lift = 0.6 * Math.sin(Math.PI * seg(t, 0.17, 0.78));
+        const pitch = lerp(0.4 * crouch, 1.2, stretch) + 0.24 * fall;
         this.body.rotation.x = pitch;
-        this.body.position.y = HIP_Y - 0.2 * load * (1 - swing) - 0.75 * land;
-        // Arm angle in the world (0 = hanging, negative = forward and up), minus the body pitch.
-        const world = lerp(lerp(-0.3, -3.4, load), -1.58, swing);
-        const elbow = lerp(lerp(0.3, 0.9, load), 0.05, swing);
-        this.arm(armR, -1, world - pitch, 0.1, elbow);
-        this.arm(armL, 1, world - pitch, 0.06, elbow);
-        // The net points along the arms: behind the head at the top of the load, over the head in
-        // the swing, flat on the ground ahead at the end.
-        this.grip.rotation.set(lerp(lerp(1.15, 2.35, load), 3.05, swing), 0, lerp(0.35, 0, load));
-        this.head.rotation.x = lerp(-0.25 * load, -0.55, land);
-        const tuck = Math.sin(Math.PI * seg(t, 0.15, 0.7));
-        this.leg(legL, lerp(-0.7 * load - 0.5 * tuck, 0.12, land), lerp(0.9 * load + 0.6 * tuck, 0.55, land), 0, 1 - land);
-        this.leg(legR, lerp(-0.2 * load - 0.2 * tuck, 0.12, land), lerp(0.6 * load + 0.9 * tuck, 0.85, land), 0, 1 - land);
+        this.body.position.y = HIP_Y - 0.24 * crouch - 0.7 * fall;
+        // Arms: back for the crouch, then thrust forward (a little above horizontal) holding the net
+        // straight out ahead as an extension of the arms.
+        const world = lerp(0.7 * crouch, -1.8, reach) + 0.2 * fall;
+        const elbow = lerp(0.35, 0.05, reach);
+        this.arm(armR, -1, world - pitch, 0.08, elbow);
+        this.arm(armL, 1, world - pitch, 0.04, elbow);
+        this.grip.rotation.set(lerp(1.5, 3.05, reach), 0, lerp(0.3, 0, reach));
+        this.head.rotation.x = -0.15 * crouch - 0.6 * stretch;
+        // Legs: deep crouch, push off straight behind the body (one knee kicks up), feet trailing.
+        const push = smooth(seg(t, 0.15, 0.35));
+        this.leg(legL, lerp(-1.0 * crouch, 0.1, push), lerp(1.6 * crouch, 0.25, push) + 0.45 * fall, 0, 1 - push);
+        this.leg(legR, lerp(-1.0 * crouch, 0.05, push), lerp(1.6 * crouch, 0.7, push) + 0.2 * fall, 0, 1 - push);
         snap = t > 0.8;
         break;
       }
-      case 'down': {
-        // Belly-down after a miss: head up and dizzy, legs kicking, net flat on the ground ahead.
-        // Getting up: hands and knees, then one knee up, then standing (keyframes, grounded).
+      case 'getUp': {
+        // From belly-down straight into getting up: hands and knees, one knee up, standing.
+        // Keyframes, grounded throughout.
         const keys = [
           // g, pitch, armWorld, elbow, grip, hipL(world), kneeL, hipR(world), kneeR, head
           [0.0, 1.45, -1.58, 0.15, 3.05, 1.55, 0.35, 1.55, 0.6, -0.6],
-          [0.35, 1.45, -0.05, 0.05, 1.55, 0.0, 1.57, 0.0, 1.57, -0.35],
-          [0.7, 0.3, 0.2, 0.3, 1.25, -1.45, 1.5, 0.0, 1.6, -0.1],
+          [0.33, 1.45, -0.05, 0.05, 1.55, 0.0, 1.57, 0.0, 1.57, -0.35],
+          [0.68, 0.3, 0.2, 0.3, 1.25, -1.45, 1.5, 0.0, 1.6, -0.1],
           [1.0, 0.0, -0.25, 0.9, 1.15, 0.0, 0.0, 0.0, 0.0, 0.0],
         ] as const;
-        const g = p.getUp;
+        const g = p.p;
         let i = 0;
         while (i < keys.length - 2 && g > keys[i + 1]![0]) i++;
         const a = keys[i]!;
@@ -689,16 +718,30 @@ export class KeeperRig {
         const pitch = v(1);
         this.body.rotation.x = pitch;
         this.body.position.y = 0.2;
-        const dizzy = 1 - smooth(seg(g, 0, 0.3));
         this.head.rotation.x = v(9);
-        this.head.rotation.z = Math.sin(p.t * 5) * 0.2 * dizzy;
-        const kick = Math.sin(p.t * 9) * 0.35 * dizzy;
+        // A quick head shake as they come up (dazed for a moment).
+        this.head.rotation.z = Math.sin(g * 30) * 0.15 * (1 - smooth(seg(g, 0, 0.5)));
         this.arm(armR, -1, v(2) - pitch, 0.12, v(3));
         this.arm(armL, 1, (g < 0.5 ? v(2) : lerp(v(2), 0.05, f)) - pitch, 0.12, g < 0.5 ? v(3) : 0.25);
         this.grip.rotation.set(v(4), 0, lerp(0, 0.35, smooth(seg(g, 0.6, 1))));
-        // Legs in world angles too (thigh from straight down, negative = forward).
-        this.leg(legL, v(5) - pitch, v(6) + kick, 0, g > 0.5 ? 1 : 0);
-        this.leg(legR, v(7) - pitch, v(8) - kick, 0, g > 0.85 ? 1 : 0);
+        this.leg(legL, v(5) - pitch, v(6), 0, g > 0.5 ? 1 : 0);
+        this.leg(legR, v(7) - pitch, v(8), 0, g > 0.85 ? 1 : 0);
+        if (p.net === false) this.net.visible = false;
+        snap = true;
+        break;
+      }
+      case 'gloat': {
+        // The catcher: left foot planted on the net's handle, hands on hips, looking down at the
+        // monkey and slowly shaking the head ("tsk tsk").
+        this.body.position.y = HIP_Y;
+        this.torso.rotation.x = 0.12;
+        this.head.rotation.x = 0.42;
+        this.head.rotation.y = Math.sin(p.t * 7) * 0.32;
+        this.arm(armL, 1, 0.2, 0.62, 1.95, -1.5);
+        this.arm(armR, -1, 0.2, 0.62, 1.95, -1.5);
+        this.leg(legL, -0.5, 0.18);
+        this.leg(legR, 0.02, 0.02);
+        this.net.visible = false;
         snap = true;
         break;
       }
@@ -753,6 +796,25 @@ export class KeeperRig {
   }
 }
 
+/**
+ * Where the catcher stands for the gloat: facing the net, left foot on the handle (which lies on
+ * the ground from the hoop's rim straight out toward the catcher). `dir` points from the net
+ * centre toward the catcher (unit, xz).
+ */
+export function gloatSpot(net: THREE.Vector3, dir: THREE.Vector3, out: THREE.Vector3): number {
+  // Left foot lands ~0.5 m along the handle; it sits 0.32 m ahead of and 0.105 m left of the root.
+  const along = CATCH_R + 0.5 + 0.32;
+  const yaw = Math.atan2(-dir.x, -dir.z); // face the net
+  out.set(net.x + dir.x * along, 0, net.z + dir.z * along);
+  // Shift right so the left foot is on the handle line (left of facing = +x in local space).
+  out.x -= Math.cos(yaw) * 0.105;
+  out.z += Math.sin(yaw) * 0.105;
+  return yaw;
+}
+
+/** Catch sequence timing after the THWOMP (s): the catcher gets up, then gloats. */
+export const CATCH_GETUP_S = 0.8;
+
 // ─── The net over a caught monkey ──────────────────────────────────────────────────────────
 
 /** Big enough to cover the caught monkey entirely, head, hands and tail (§6.9). */
@@ -785,8 +847,11 @@ export class CatchNet {
     this.root.visible = false;
   }
 
-  /** `t` seconds since the THWOMP; `hands` is the catcher's grip, in world space. */
-  update(at: THREE.Vector3, t: number, hands: THREE.Vector3): void {
+  /**
+   * `t` seconds since the THWOMP. The handle lies on the ground from the rim straight toward the
+   * catcher (`toward`, a world point), the catcher having let go of it.
+   */
+  update(at: THREE.Vector3, t: number, toward: THREE.Vector3): void {
     this.root.visible = true;
     const drop = smooth(Math.min(1, t / 0.18));
     this.root.position.set(at.x, lerp(1.6, 0, drop), at.z);
@@ -797,15 +862,13 @@ export class CatchNet {
       squash + Math.sin(t * 14) * 0.03,
       2 - squash,
     );
-    // Handle from the hoop's rim to the catcher's hands.
-    const rim = new THREE.Vector3(hands.x - at.x, 0, hands.z - at.z)
-      .setLength(CATCH_R)
-      .add(this.root.position);
-    rim.y = this.root.position.y + 0.05;
-    const len = rim.distanceTo(hands);
-    this.handle.position.copy(rim).sub(this.root.position);
-    this.handle.scale.set(1, 1, len);
-    this.handle.lookAt(hands);
+    // Handle on the ground from the rim outward, toward the catcher.
+    const dir = new THREE.Vector3(toward.x - at.x, 0, toward.z - at.z).normalize();
+    const rim = dir.clone().multiplyScalar(CATCH_R);
+    rim.y = 0.04;
+    this.handle.position.copy(rim);
+    this.handle.scale.set(1, 1, NET_HANDLE);
+    this.handle.lookAt(this.root.position.clone().add(rim).add(dir));
   }
 
   /** The dome as an ellipsoid in world space (art check: the monkey must be inside). */
