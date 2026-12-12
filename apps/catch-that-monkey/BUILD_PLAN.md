@@ -1030,9 +1030,9 @@ Rules:
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C1 (prediction on a real phone); numbers in SPEC §12.1
 - **CTM3**
-  - [ ] Occlusion pull-in / fade + tests
-  - [ ] Steering module + tests
-  - [ ] Camera lab + e2e
+  - [x] Occlusion pull-in / fade + tests
+  - [x] Steering module + tests
+  - [x] Camera lab + e2e
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C2 (camera and steering feel)
 - **CTM4**
@@ -1275,6 +1275,35 @@ Format: `- [CTM#] decision: one line, with the reason.`
   and builds its region grid per vine set (cached), because trunks change the walkable space (#56).
 - [CTM1] decision: `forceCatch()` (debug) emits no `catch` event, because it runs outside `step()`.
 - [CTM1] decision: `BALANCE.gatesPerRound` stays (frozen key name) but is no longer read.
+- [CTM3] decision: fade is a dithered see-through disc around the character on the blocking mesh's
+  own material instance (only fragments above the ground and in front of the character), not a
+  whole-object opacity fade, because the art boundary delivers the zoo as one merged blocker mesh
+  (`zoo-static`): fading it whole would fade the zoo, and splitting it is the art agent's (CTM17).
+  The landmarks fade the same way once they are separate meshes.
+- [CTM3] decision: measured draw calls in `/camlab` (SwiftShader, 4 keepers, TV quadrant, shadows
+  on): occlusion `off` 166, `fade` 166, `pull`/`both` 164 (closer camera, fewer objects in view);
+  phone view 18. Fading adds no draw calls (one cloned material, discard-based, no transparency
+  sort); the see-through shader is compiled at setup (`renderer.compile`), never mid-chase.
+- [CTM3] decision: camera rays test a 2 m ground-grid index of the blockers' triangles
+  (`BlockerIndex`, ground left out) instead of `Raycaster` on the merged zoo mesh, because three.js
+  would test every triangle of the zoo for each ray (2 rays per camera per frame), and adding
+  `three-mesh-bvh` is a root lockfile change.
+- [CTM3] decision: steering and camera tuning live in their modules (`STEER_DEFAULTS` in
+  `src/shared/input/steering.ts`, `TV_RIG` / `PHONE_RIG` / `OCCLUSION_DEFAULTS` in
+  `src/shared/render/cameras.ts`), not `balance.ts`, because they are feel values for C2 and
+  `balance.ts` isn't CTM3's; CTM16 may move them with the quality knobs.
+- [CTM3] decision: follow cameras don't swing while the character runs more than 120° from the
+  camera's forward (`backpedalRad`: running at the camera backs it up) and turn at most 100°/s
+  (TV) / 120°/s (phone), because a 180° swing has no stable side to turn to and is the fastest
+  swing there is; with that, a held stick never reaches the steering's 150° re-base threshold, so
+  frozen steering only re-bases while held after an outside swing (a climb, a vine, a snap).
+- [CTM3] decision: `steer=fixed` also fixes the camera (yaw π, map north up), as the spike's
+  `?cam=fixed`, because a fixed basis under a turning camera matches nothing on screen.
+- [CTM3] decision: the camera lab uses the scaffold `World` (it poses everything from sim
+  snapshots, as the TV will) rather than the boundary factories directly, and restarts a round 3 s
+  after it ends; outside Owns, `e2e/ctm0-pages.spec.ts` drops its camlab stub row (the stub is gone)
+  and the occlusion tests live in `src/shared/render/__tests__/cameras.test.ts` (tests go in
+  `__tests__/` next to the code).
 
 ## 9. Final handoff (and early setup)
 
