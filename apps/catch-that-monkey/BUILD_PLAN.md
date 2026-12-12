@@ -1039,7 +1039,7 @@ Rules:
   - [x] Room reducer, roster, colors, looks, leader + tests
   - [x] Monkey pick rotation (SPEC §6.3 examples) + tests
   - [x] Phases, timers as effects, map pick, round record + tests
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM5**
   - [x] Shell, router, dev mode
   - [x] Lobby, role reveal, keeper controller, results, waiting, room full, paused, called off
