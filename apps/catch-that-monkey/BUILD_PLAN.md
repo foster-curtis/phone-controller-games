@@ -1033,7 +1033,7 @@ Rules:
   - [x] Occlusion pull-in / fade + tests
   - [x] Steering module + tests
   - [x] Camera lab + e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C2 (camera and steering feel)
 - **CTM4**
   - [x] Room reducer, roster, colors, looks, leader + tests
