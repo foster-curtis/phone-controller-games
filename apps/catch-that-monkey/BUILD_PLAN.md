@@ -1220,6 +1220,8 @@ Format: `- [CTM#] decision: one line, with the reason.`
   here (`/opt/pw-browsers` has Chromium only, and sessions must not run `playwright install`), so
   those 17 tests failed to start; nothing CTM0 changed reaches them (lockfile adds only this app's deps).
 
+- [plan] Preview URL: `https://ctm-preview.fostercurtis.dev` (branch `catch-that-monkey`), §9 steps 1–5 done by the user (2026-12-12).
+
 ## 9. Final handoff (and early setup)
 
 Ordered steps only the user can do.
