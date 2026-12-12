@@ -35,7 +35,11 @@ export interface ZooMap {
   props: Prop[];
   lines: Line[];
   gateSlots: GateSlot[];
+  /** How many gates are closed each round, inclusive (`MapDef.closedGates`, §6.6). */
+  closedGates: readonly [min: number, max: number];
   vineSlots: VineSlot[];
+  /** How many vine slots each round fills, inclusive (`MapDef.vines`, §6.6). */
+  vines: readonly [min: number, max: number];
   enclosure: { area: Rect; door: Vec2; doorAxis: 'x' | 'z' };
   spawns: { monkey: Vec2; keepers: Vec2[] };
   /** Loop points for the bots (dev only; never drawn). */
@@ -60,7 +64,9 @@ export function toZooMap(def: MapDef): ZooMap {
       ...def.lines,
     ],
     gateSlots: def.gates,
+    closedGates: def.closedGates,
     vineSlots: def.vineSlots,
+    vines: def.vines,
     enclosure: {
       area: def.enclosure.area,
       door: def.enclosure.door,
@@ -140,6 +146,24 @@ export function slotRect(slot: GateSlot): Rect {
     : rect(slot.center.x - h, slot.center.z - w, slot.center.x + h, slot.center.z + w);
 }
 
+/**
+ * The enclosure door's footprint (§6.2, §12.3): solid for everyone while the door is locked, never
+ * climbable. The door gap is cut out of the enclosure wall; this fills it at the wall's thickness.
+ */
+export function doorRect(map: ZooMap): Rect {
+  const h = LINE_THICKNESS.wall / 2;
+  const w = DOOR_WIDTH / 2;
+  const d = map.enclosure.door;
+  return map.enclosure.doorAxis === 'x'
+    ? rect(d.x - w, d.z - h, d.x + w, d.z + h)
+    : rect(d.x - h, d.z - w, d.x + h, d.z + w);
+}
+
+/** The door's normal (across the doorway), like `gateNormal`. */
+export function doorNormal(map: ZooMap): Vec2 {
+  return map.enclosure.doorAxis === 'x' ? { x: 0, z: 1 } : { x: 1, z: 0 };
+}
+
 /** Everything that never moves: props and the solid pieces of every line. */
 export function staticColliders(map: ZooMap): Shape[] {
   const out: Shape[] = map.props.map((p) => p.shape);
@@ -151,12 +175,18 @@ export function staticColliders(map: ZooMap): Shape[] {
 }
 
 /**
- * Walking colliders for one round: the static ones, plus every slot that isn't an open gate
- * (closed gates, and slots filled with fence). `allSlotsClosed` treats every slot as blocked
- * (the validator's region split).
+ * Walking colliders for one round: the static ones, plus every gate that isn't open (closed gates)
+ * and the trunks of the round's vines (#56). `allSlotsClosed` treats every gate as blocked (the
+ * validator's region split); `doorShut` adds the enclosure door (locked, or the validator's split).
  */
-export function walkColliders(map: ZooMap, layout: Layout | null, allSlotsClosed = false): Shape[] {
+export function walkColliders(
+  map: ZooMap,
+  layout: Layout | null,
+  allSlotsClosed = false,
+  doorShut = false,
+): Shape[] {
   const out = staticColliders(map);
+  if (doorShut) out.push(doorRect(map));
   for (const slot of map.gateSlots) {
     if (allSlotsClosed || layout?.gates[slot.id] !== 'open') out.push(slotRect(slot));
   }

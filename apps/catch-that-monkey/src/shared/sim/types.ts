@@ -83,6 +83,11 @@ export interface KeeperState {
   diveDir: Vec2;
   /** DIVE as held last tick (press edges). */
   prevButton: boolean;
+  /**
+   * This dive's closest gap so far between the net's catch circle and the monkey's body during the
+   * catch window (meters, ≥ 0), or -1 until the window opens; feeds `miss.netDistance` (CTM1).
+   */
+  diveGap: number;
   dives: number;
   misses: number;
   distance: number;
@@ -103,6 +108,25 @@ export type DoorState = 'locked' | 'open';
 /** The scaffold renderer's combined phase: `caught`/`timeup` = frozen with that outcome. */
 export type Phase = 'chase' | 'caught' | 'timeup';
 
+/** The closest missed dive of the round (§6.11 "Sam missed by 0.4 m"). */
+export interface NearMiss {
+  keeper: number;
+  /** Net catch circle to the monkey's body, meters (the miss event's `netDistance`). */
+  distance: number;
+  tick: number;
+}
+
+/**
+ * Round stats the sim records itself (§6.11), beside the per-body counters in `MonkeyState`
+ * (distance, gates climbed, vines swung) and `KeeperState` (distance, dives, misses).
+ */
+export interface SimStats {
+  /** Chase ticks each keeper was the nearest keeper to the monkey ("closest for longest"). */
+  nearestTicks: number[];
+  /** The miss whose net came nearest the monkey, or null with no misses. */
+  nearMiss: NearMiss | null;
+}
+
 export interface SimState {
   tick: number;
   /** Combined phase the scaffold renderer reads; kept in step with `simPhase` and `outcome`. */
@@ -121,6 +145,8 @@ export interface SimState {
   netPos: Vec2 | null;
   monkey: MonkeyState;
   keepers: KeeperState[];
+  /** §6.11 stats beyond the per-body counters (CTM1). */
+  stats: SimStats;
 }
 
 /** What happened in a tick, for sound, stats and presentation (§6.11, §6.16). Append-only. */
@@ -145,6 +171,18 @@ export interface Sim {
   monkeyCatchable(): boolean;
   /** Debug (`?catch=1`): the nearest keeper nets the monkey on the spot. */
   forceCatch(): void;
+  /**
+   * The gate-open beat (§6.2 step 6, the round machine's `openDoor` effect): unlocks the door and
+   * starts the round clock (`headStart → chase`). Returns the `doorOpen` event; a no-op ([]) in
+   * any other phase.
+   */
+  openDoor(): readonly SimEvent[];
+  /**
+   * Puts a keeper `down` for `seconds` (no movement, no dive; then they run again): the missed
+   * dive's get-up, and the generic state a v2 banana peel reuses (§9). Cancels a dive in progress
+   * without counting a miss.
+   */
+  knockDown(keeper: number, seconds: number): void;
 }
 
 /**

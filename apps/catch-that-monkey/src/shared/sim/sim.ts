@@ -1,11 +1,13 @@
 // The chase sim (SPEC §6.4, §6.8, §6.9): kinematic circle bodies against static map geometry,
 // equal top speed, solid bodies with soft separation, committed gate climbs and vine swings, and
-// the keeper's net dive. Plain TS, fixed step, no DOM, renderer or net imports (SPEC §5). Inputs
-// are input state (stick + button bits, PLATFORM §2); presses are edges the sim detects itself.
-// This is the module the build keeps: the host and the monkey's prediction both run it (SPEC §4).
+// the keeper's net dive. Sim phases, the enclosure door, events and §6.11 stats (SPEC §6.2, §6.11,
+// §12.3, CTM1). Plain TS, fixed step, no DOM, renderer or net imports (SPEC §5). Inputs are input
+// state (stick + button bits, PLATFORM §2); presses are edges the sim detects itself. The host and
+// the monkey's prediction both run it (SPEC §4). Abilities come from roles.ts (§9 prep).
 import { BALANCE, TICK_S, ticks } from '../../content/balance';
+import { hasAbility, ROLES } from '../../content/roles';
 import { dirOf, dist, pushOut, yawOf, type Shape, type Vec2 } from './geom';
-import { gateNormal, walkColliders, type Layout, type ZooMap } from './map';
+import { doorRect, gateNormal, walkColliders, type Layout, type ZooMap } from './map';
 import type {
   ClimbTarget,
   KeeperMode,
@@ -46,11 +48,12 @@ export function createSim(
   const state: SimState = {
     tick: 0,
     phase: 'chase',
-    // The scaffold has no head start yet (CTM1): the door is open and the clock runs from tick 0.
-    simPhase: 'chase',
+    // Every round starts in its head start (§6.2 step 5): the door locked, the keepers inside, the
+    // monkey just outside the door, the round clock stopped until `openDoor()`.
+    simPhase: 'headStart',
     outcome: null,
-    door: 'open',
-    chaseStartTick: 0,
+    door: 'locked',
+    chaseStartTick: -1,
     roundTicks: ticks(opts.roundS ?? BALANCE.roundS),
     endTick: -1,
     caughtBy: -1,
@@ -78,10 +81,12 @@ export function createSim(
       modeEnd: 0,
       diveDir: { x: 0, z: 1 },
       prevButton: false,
+      diveGap: -1,
       dives: 0,
       misses: 0,
       distance: 0,
     })),
+    stats: { nearestTicks: Array.from({ length: n }, () => 0), nearMiss: null },
   };
   return simFrom(map, layout, state);
 }
@@ -93,11 +98,25 @@ export const restoreSim: RestoreSim = (map, layout, state) =>
 /** The sim over `state`, which it owns and mutates. Everything else is derived from map + layout. */
 function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
   const colliders: Shape[] = walkColliders(map, layout);
+  /** The locked door: solid for everyone, never climbable (§6.2, §12.3). */
+  const door = doorRect(map);
   const diveTicks = ticks(BALANCE.diveS);
   const catchTicks = ticks(BALANCE.climbCatchableS);
+  const catchReach = BALANCE.netRadius + BALANCE.monkeyRadius;
 
-  const closedGates = map.gateSlots.filter((s) => layout.gates[s.id] === 'closed');
-  const vines = map.vineSlots.filter((s) => layout.vines.includes(s.id));
+  // Abilities as data (roles.ts): what the monkey may climb, whether a keeper may dive.
+  const monkeyClimbs = hasAbility('monkey', 'climb');
+  const climbsGates = monkeyClimbs && ROLES.monkey.climb.includes('gate');
+  const climbsVines = monkeyClimbs && ROLES.monkey.climb.includes('vine');
+  const keepersDive = hasAbility('keeper', 'dive');
+
+  const closedGates = climbsGates
+    ? map.gateSlots.filter((s) => layout.gates[s.id] === 'closed')
+    : [];
+  const vines = climbsVines ? map.vineSlots.filter((s) => layout.vines.includes(s.id)) : [];
+
+  /** This step's events (transient: filled by `step`, never part of the state). */
+  let events: SimEvent[] = [];
 
   function findClimb(p: Vec2): ClimbTarget | null {
     let best: ClimbTarget | null = null;
@@ -165,6 +184,7 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
       for (const s of colliders) moved = pushOut(p, r, s) || moved;
+      if (state.door === 'locked') moved = pushOut(p, r, door) || moved;
       if (!moved) break;
     }
   }
@@ -251,6 +271,7 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
         else m.vinesSwung++;
         m.cmd = zero();
         resolveStatic(m.pos, BALANCE.monkeyRadius);
+        events.push({ type: 'climbLand', tick: state.tick, kind: mv.kind, id: mv.id });
       }
       m.reach = null;
       return;
@@ -269,6 +290,7 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
       m.facing = yawOf({ x: m.reach.to.x - m.pos.x, z: m.reach.to.z - m.pos.z });
       m.vel = zero();
       m.cmd = zero();
+      events.push({ type: 'climbStart', tick: state.tick, kind: m.reach.kind, id: m.reach.id });
       m.reach = null;
       return;
     }
@@ -301,16 +323,19 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
       k.vel = { x: d.x / TICK_S, z: d.z / TICK_S };
       k.distance += Math.hypot(d.x, d.z);
       if (state.tick >= k.modeEnd) {
-        // Swing over and no catch: a miss (§6.9).
+        // Swing over and no catch: a miss (§6.9); the get-up fills the recovery (#63).
         k.misses++;
-        k.mode = 'down';
-        k.modeStart = state.tick;
-        k.modeEnd = state.tick + ticks(BALANCE.missRecoveryS);
-        k.vel = zero();
+        const gap = k.diveGap >= 0 ? k.diveGap : netGap(k);
+        events.push({ type: 'miss', tick: state.tick, keeper: i, netDistance: gap });
+        const best = state.stats.nearMiss;
+        if (!best || gap < best.distance)
+          state.stats.nearMiss = { keeper: i, distance: gap, tick: state.tick };
+        putDown(k, ticks(BALANCE.missRecoveryS));
       }
       return;
     }
-    if (pressed) {
+    // No dives in the head start: the DIVE button is disabled (§6.13).
+    if (pressed && keepersDive && state.simPhase === 'chase') {
       // Dive along the stick at the press, else the facing direction (§6.9).
       const dir = Math.hypot(stick.x, stick.z) > 0 ? stick : dirOf(k.facing);
       const l = Math.hypot(dir.x, dir.z);
@@ -319,8 +344,10 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
       k.mode = 'dive';
       k.modeStart = state.tick;
       k.modeEnd = state.tick + diveTicks;
+      k.diveGap = -1;
       k.dives++;
       k.cmd = zero();
+      events.push({ type: 'diveStart', tick: state.tick, keeper: i, dir: { ...k.diveDir } });
       return;
     }
     steer(k.cmd, stick);
@@ -328,6 +355,19 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
     k.vel = { x: d.x / TICK_S, z: d.z / TICK_S };
     k.distance += Math.hypot(d.x, d.z);
     if (Math.hypot(stick.x, stick.z) > 0) k.facing = yawOf(stick);
+  }
+
+  /**
+   * The generic `down` state (§9 prep: the missed dive's get-up, a v2 banana peel): no movement,
+   * no dive, until `modeEnd`.
+   */
+  function putDown(k: KeeperState, duration: number): void {
+    k.mode = 'down';
+    k.modeStart = state.tick;
+    k.modeEnd = state.tick + duration;
+    k.vel = zero();
+    k.cmd = zero();
+    k.diveGap = -1;
   }
 
   /** Net center of a diving keeper. */
@@ -338,19 +378,41 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
     };
   }
 
+  /** Gap between the net's catch circle and the monkey's body (meters, 0 when they touch). */
+  function netGap(k: KeeperState): number {
+    return Math.max(0, dist(netCenter(k), state.monkey.pos) - catchReach);
+  }
+
   function checkCatches(): void {
-    if (!monkeyCatchable()) return;
+    const catchable = monkeyCatchable();
     for (let i = 0; i < state.keepers.length; i++) {
       const k = state.keepers[i]!;
       if (k.mode !== 'dive') continue;
       const f = (state.tick - k.modeStart) / diveTicks;
       if (f < BALANCE.catchWindow[0] || f > BALANCE.catchWindow[1]) continue;
-      const net = netCenter(k);
-      if (dist(net, state.monkey.pos) <= BALANCE.netRadius + BALANCE.monkeyRadius) {
+      // The near-miss stat: the closest the net came during the window (§6.11, BUILD_PLAN §8).
+      const gap = netGap(k);
+      if (k.diveGap < 0 || gap < k.diveGap) k.diveGap = gap;
+      if (catchable && dist(netCenter(k), state.monkey.pos) <= catchReach) {
         endWithCatch(i);
+        events.push({ type: 'catch', tick: state.tick, keeper: i, at: { ...state.netPos! } });
         return;
       }
     }
+  }
+
+  /** "Closest for longest" (§6.11): one tick to the keeper nearest the monkey (lower index on a tie). */
+  function tallyNearest(): void {
+    let best = -1;
+    let bestD = Infinity;
+    state.keepers.forEach((k, i) => {
+      const d = dist(k.pos, state.monkey.pos);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best >= 0) state.stats.nearestTicks[best] = (state.stats.nearestTicks[best] ?? 0) + 1;
   }
 
   function endWithCatch(i: number): void {
@@ -376,20 +438,36 @@ function simFrom(map: ZooMap, layout: Layout, state: SimState): Sim {
     monkeyCatchable,
     step(inputs) {
       state.tick++;
-      // CTM1 fills this tick's events (§12.3); the shape is frozen in ./types.
-      const events: SimEvent[] = [];
-      if (state.simPhase !== 'chase') return events;
+      events = [];
+      // Frozen: an ending happened; every input is ignored (§12.3).
+      if (state.simPhase === 'frozen') return events;
       stepMonkey(inputs.monkey);
       for (let i = 0; i < state.keepers.length; i++) stepKeeper(i, inputs.keepers[i] ?? IDLE);
       separate();
+      // Head start: everyone moves, nobody dives, the round clock and its stats wait for "GO!".
+      if (state.simPhase !== 'chase') return events;
+      tallyNearest();
       checkCatches();
       if (state.simPhase === 'chase' && state.tick >= state.chaseStartTick + state.roundTicks) {
         state.phase = 'timeup';
         state.simPhase = 'frozen';
         state.outcome = 'timeUp';
         state.endTick = state.tick;
+        events.push({ type: 'timeUp', tick: state.tick });
       }
       return events;
+    },
+    openDoor() {
+      if (state.simPhase !== 'headStart') return [];
+      state.door = 'open';
+      state.simPhase = 'chase';
+      state.chaseStartTick = state.tick;
+      return [{ type: 'doorOpen', tick: state.tick }];
+    },
+    knockDown(keeper, seconds) {
+      const k = state.keepers[keeper];
+      if (!k || state.simPhase === 'frozen') return;
+      putDown(k, ticks(seconds));
     },
     forceCatch() {
       if (state.simPhase !== 'chase') return;

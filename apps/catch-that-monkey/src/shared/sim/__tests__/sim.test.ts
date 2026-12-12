@@ -20,6 +20,8 @@ const ARENA: ZooMap = {
     { kind: 'fence', a: v(0, 10), b: v(20, 10) },
   ],
   gateSlots: [{ id: 'g', center: v(10, 10), axis: 'x' }],
+  closedGates: [0, 1],
+  vines: [1, 1],
   vineSlots: [{ id: 'vn', over: 'pond', a: v(16, 1.2), b: v(16, 6.8), trunkSide: 1 }],
   enclosure: {
     area: { type: 'rect', x0: 0, z0: 0, x1: 0, z1: 0 },
@@ -36,6 +38,13 @@ const layout = (gate: 'open' | 'closed'): Layout => ({
   vines: ['vn'],
   attempts: 1,
 });
+
+/** A sim already past its head start (the door open, the round clock running). */
+function chaseSim(l: Layout, keepers: number): Sim {
+  const sim = createSim(ARENA, l, keepers);
+  sim.openDoor();
+  return sim;
+}
 
 function place(
   sim: Sim,
@@ -68,7 +77,7 @@ const tap = (sim: Sim, who: 'monkey' | number, stick = { x: 0, z: 0 }) => {
 
 describe('movement (§6.4)', () => {
   it('gives the monkey and every keeper the same top speed', () => {
-    const sim = createSim(ARENA, layout('open'), 2);
+    const sim = chaseSim(layout('open'), 2);
     place(sim, v(2, 3), [v(2, 13), v(2, 17)]);
     run(sim, 30, east, [east, east]); // reach top speed
     const before = [sim.state.monkey.pos.x, ...sim.state.keepers.map((k) => k.pos.x)];
@@ -80,7 +89,7 @@ describe('movement (§6.4)', () => {
   });
 
   it('clamps a stick longer than 1 to the same top speed', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
+    const sim = chaseSim(layout('open'), 1);
     place(sim, v(2, 3), [v(2, 13)]);
     run(sim, 90, { x: 5, z: 0, button: false }, [east]);
     expect(Math.hypot(sim.state.monkey.vel.x, sim.state.monkey.vel.z)).toBeCloseTo(
@@ -93,7 +102,7 @@ describe('movement (§6.4)', () => {
 
 describe('solid bodies (§6.4)', () => {
   it('a keeper running into the monkey is blocked and does not shove it', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
+    const sim = chaseSim(layout('open'), 1);
     place(sim, v(10, 5), [v(4, 5)]);
     run(sim, 120, IDLE, [east]);
     const k = sim.state.keepers[0]!;
@@ -106,7 +115,7 @@ describe('solid bodies (§6.4)', () => {
   });
 
   it('keepers block each other and slide off when the hit is glancing', () => {
-    const sim = createSim(ARENA, layout('open'), 2);
+    const sim = chaseSim(layout('open'), 2);
     place(sim, v(18, 18), [v(4, 5), v(10, 5.3)]);
     run(sim, 120, IDLE, [east, IDLE]);
     const [a, b] = sim.state.keepers;
@@ -118,21 +127,21 @@ describe('solid bodies (§6.4)', () => {
 
 describe('gates and climbs (§6.6, §6.8)', () => {
   it('a closed gate blocks a keeper', () => {
-    const sim = createSim(ARENA, layout('closed'), 1);
+    const sim = chaseSim(layout('closed'), 1);
     place(sim, v(18, 2), [v(10, 13)]);
     run(sim, 120, IDLE, [{ x: 0, z: -1, button: false }]);
     expect(sim.state.keepers[0]!.pos.z).toBeGreaterThan(10);
   });
 
   it('an open gate lets a keeper through', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
+    const sim = chaseSim(layout('open'), 1);
     place(sim, v(18, 2), [v(10, 13)]);
     run(sim, 120, IDLE, [{ x: 0, z: -1, button: false }]);
     expect(sim.state.keepers[0]!.pos.z).toBeLessThan(10);
   });
 
   it('a climbing monkey goes over a closed gate', () => {
-    const sim = createSim(ARENA, layout('closed'), 1);
+    const sim = chaseSim(layout('closed'), 1);
     place(sim, v(10, 11.2), [v(2, 18)]);
     run(sim, 2);
     expect(sim.state.monkey.reach?.kind).toBe('gate');
@@ -143,18 +152,18 @@ describe('gates and climbs (§6.6, §6.8)', () => {
   });
 
   it('CLIMB is not lit beside an open gate or a plain fence', () => {
-    const open = createSim(ARENA, layout('open'), 1);
+    const open = chaseSim(layout('open'), 1);
     place(open, v(10, 11.2), [v(2, 18)]);
     run(open, 2);
     expect(open.state.monkey.reach).toBeNull();
-    const fence = createSim(ARENA, layout('closed'), 1);
+    const fence = chaseSim(layout('closed'), 1);
     place(fence, v(4, 11.2), [v(2, 18)]);
     run(fence, 2);
     expect(fence.state.monkey.reach).toBeNull();
   });
 
   it('climbs are committed: the stick does nothing until the landing', () => {
-    const sim = createSim(ARENA, layout('closed'), 1);
+    const sim = chaseSim(layout('closed'), 1);
     place(sim, v(10, 11.2), [v(2, 18)]);
     run(sim, 1);
     tap(sim, 'monkey');
@@ -164,7 +173,7 @@ describe('gates and climbs (§6.6, §6.8)', () => {
   });
 
   it('a climb is catchable only in its start and landing windows', () => {
-    const sim = createSim(ARENA, layout('closed'), 1);
+    const sim = chaseSim(layout('closed'), 1);
     place(sim, v(10, 11.2), [v(2, 18)]);
     run(sim, 1);
     tap(sim, 'monkey');
@@ -182,7 +191,7 @@ describe('gates and climbs (§6.6, §6.8)', () => {
   });
 
   it('swings across a vine, and keepers cannot use it', () => {
-    const sim = createSim(ARENA, layout('closed'), 1);
+    const sim = chaseSim(layout('closed'), 1);
     place(sim, v(16, 1.4), [v(13, 2)]);
     run(sim, 1);
     expect(sim.state.monkey.reach?.kind).toBe('vine');
@@ -196,7 +205,7 @@ describe('gates and climbs (§6.6, §6.8)', () => {
   });
 
   it('enforces the 2 s cooldown after a landing', () => {
-    const sim = createSim(ARENA, layout('closed'), 1);
+    const sim = chaseSim(layout('closed'), 1);
     place(sim, v(10, 11.2), [v(2, 18)]);
     run(sim, 1);
     tap(sim, 'monkey');
@@ -219,7 +228,7 @@ describe('the dive and the catch (§6.9)', () => {
   const diveTicks = ticks(BALANCE.diveS);
 
   it('catches a monkey inside the net during the catch window, never before it', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
+    const sim = chaseSim(layout('open'), 1);
     place(sim, v(10, 5), [v(10 - 1.6, 5)]);
     tap(sim, 0, { x: 1, z: 0 });
     const start = sim.state.keepers[0]!.modeStart;
@@ -236,14 +245,14 @@ describe('the dive and the catch (§6.9)', () => {
   });
 
   it('touching the monkey never catches it', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
+    const sim = chaseSim(layout('open'), 1);
     place(sim, v(10, 5), [v(6, 5)]);
     run(sim, 120, IDLE, [east]);
     expect(sim.state.phase).toBe('chase');
   });
 
   it('a mid-climb monkey cannot be netted', () => {
-    const sim = createSim(ARENA, layout('closed'), 1);
+    const sim = chaseSim(layout('closed'), 1);
     place(sim, v(10, 11.2), [v(12.2, 10.6)]);
     run(sim, 1);
     tap(sim, 'monkey');
@@ -254,7 +263,7 @@ describe('the dive and the catch (§6.9)', () => {
   });
 
   it('a miss puts the keeper down for ~1 s, then they run again', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
+    const sim = chaseSim(layout('open'), 1);
     place(sim, v(18, 18), [v(5, 5)]);
     tap(sim, 0, { x: 1, z: 0 });
     run(sim, diveTicks);
@@ -270,7 +279,7 @@ describe('the dive and the catch (§6.9)', () => {
   });
 
   it('dives along the facing direction when the stick is idle', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
+    const sim = chaseSim(layout('open'), 1);
     place(sim, v(18, 18), [v(5, 5)]);
     run(sim, 10, IDLE, [{ x: 0, z: 1, button: false }]);
     tap(sim, 0);
@@ -279,14 +288,18 @@ describe('the dive and the catch (§6.9)', () => {
 });
 
 describe('round end', () => {
-  it('times up after 90 s without a catch', () => {
-    const sim = createSim(ARENA, layout('open'), 1);
-    run(sim, ticks(BALANCE.roundS));
+  it('times up 90 s after the door opens, without a catch', () => {
+    const sim = chaseSim(layout('open'), 1);
+    run(sim, ticks(BALANCE.roundS) - 1);
+    expect(sim.state.simPhase).toBe('chase');
+    run(sim, 1);
     expect(sim.state.phase).toBe('timeup');
+    expect(sim.state.simPhase).toBe('frozen');
+    expect(sim.state.outcome).toBe('timeUp');
   });
 
   it('forceCatch nets the monkey with the nearest keeper', () => {
-    const sim = createSim(ARENA, layout('open'), 2);
+    const sim = chaseSim(layout('open'), 2);
     place(sim, v(10, 5), [v(4, 15), v(12, 6)]);
     sim.forceCatch();
     expect(sim.state.phase).toBe('caught');
