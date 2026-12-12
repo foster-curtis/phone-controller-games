@@ -151,6 +151,8 @@ let endedAt = -1;
 
 function newRound(): void {
   sim = createSim(TEST_ZOO, layout, keeperCount);
+  // No round machine here: the door opens at once (the bots' own wait stands in for the head start).
+  sim.openDoor();
   bots = params.bots
     ? createBots(sim, {
         script: 'play',

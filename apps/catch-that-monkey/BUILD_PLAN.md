@@ -1300,8 +1300,8 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM3] decision: `steer=fixed` also fixes the camera (yaw π, map north up), as the spike's
   `?cam=fixed`, because a fixed basis under a turning camera matches nothing on screen.
 - [CTM3] decision: the camera lab uses the scaffold `World` (it poses everything from sim
-  snapshots, as the TV will) rather than the boundary factories directly, and restarts a round 3 s
-  after it ends; outside Owns, `e2e/ctm0-pages.spec.ts` drops its camlab stub row (the stub is gone)
+  snapshots, as the TV will) rather than the boundary factories directly, opens the door at once
+  (no round machine) and restarts a round 3 s after it ends; outside Owns, `e2e/ctm0-pages.spec.ts` drops its camlab stub row (the stub is gone)
   and the occlusion tests live in `src/shared/render/__tests__/cameras.test.ts` (tests go in
   `__tests__/` next to the code).
 
