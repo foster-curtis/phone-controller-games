@@ -1,0 +1,174 @@
+/* The monkey's phone scene (SPEC §6.13 monkey screen, §6.7): the live view full-bleed, the round
+   timer along the top, the corner map top-right, the joystick zone left, CLIMB bottom-right.
+   Colors, fonts and sizes from brand.css variables only. */
+.monkey-scene {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--zoo-sky);
+  font-family: var(--font-sans);
+  color: var(--foreground);
+}
+
+.monkey-scene .m-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.monkey-scene .m-timer {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + var(--space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--scrim);
+  font-family: var(--font-mono);
+  font-size: clamp(16px, 5vh, 28px);
+  pointer-events: none;
+}
+
+.monkey-scene .m-timer.low {
+  color: var(--danger);
+}
+
+.monkey-scene .m-map {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + var(--space-2));
+  right: calc(env(safe-area-inset-right, 0px) + var(--space-2));
+  pointer-events: none;
+  line-height: 0;
+}
+
+.monkey-scene .m-map canvas {
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 2px var(--surface-edge);
+}
+
+.monkey-scene .m-stick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: 70%;
+}
+
+.monkey-scene .stick-base {
+  position: absolute;
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
+  border-radius: 50%;
+  background: var(--scrim);
+  border: 2px solid var(--border-control);
+  pointer-events: none;
+}
+
+.monkey-scene .stick-base.resting {
+  left: calc(env(safe-area-inset-left, 0px) + 110px);
+  top: calc(100% - 110px);
+  opacity: 0.5;
+}
+
+.monkey-scene .stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--brand-paper);
+  transform: translate(-50%, -50%);
+}
+
+.monkey-scene .m-climb {
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + var(--space-8));
+  bottom: var(--space-8);
+  width: 112px;
+  height: 112px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 20px;
+  overflow: hidden;
+  opacity: 0.7;
+  touch-action: none;
+}
+
+.monkey-scene .m-climb.lit {
+  background: var(--accent);
+  color: var(--accent-on);
+  opacity: 1;
+}
+
+.monkey-scene .m-climb.pressed {
+  transform: translateY(2px);
+}
+
+.monkey-scene .m-climb span {
+  position: relative;
+}
+
+.monkey-scene .m-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.monkey-scene .m-banner,
+.monkey-scene .m-lost {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  padding: var(--space-3) var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--scrim);
+  font-family: var(--font-display);
+  font-size: clamp(24px, 9vh, 48px);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.monkey-scene [hidden] {
+  display: none;
+}
+
+.monkey-scene .m-debug {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + var(--space-2));
+  top: calc(env(safe-area-inset-top, 0px) + 48px);
+  max-width: 46%;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--scrim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.35;
+  /* Touches pass through to the joystick zone below; only Copy takes them. */
+  pointer-events: none;
+}
+
+.monkey-scene .m-debug pre {
+  margin: 0 0 var(--space-1);
+  white-space: pre-wrap;
+}
+
+.monkey-scene .m-debug button {
+  pointer-events: auto;
+  font: inherit;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-control);
+  background: var(--surface-strong);
+  color: var(--foreground);
+}

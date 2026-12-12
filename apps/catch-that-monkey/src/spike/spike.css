@@ -1,0 +1,75 @@
+/* Prediction spike page (BUILD_PLAN CTM2): the laptop side's code, QR and numbers. Brand tokens only. */
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+.spike-host {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.spike-host h1 {
+  margin: 0;
+  line-height: 1.1;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+}
+
+.spike-code {
+  margin: var(--space-2) 0;
+  font-family: var(--font-mono);
+  font-size: 56px;
+  letter-spacing: 0.1em;
+}
+
+.spike-qr {
+  width: 220px;
+  height: 220px;
+  background: var(--brand-paper);
+  fill: var(--brand-ink);
+  border-radius: var(--radius);
+}
+
+.spike-link {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.spike-hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.spike-view {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.spike-numbers {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.spike-status {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+}
