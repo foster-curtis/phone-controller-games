@@ -1019,9 +1019,9 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
   - [x] User approved C0 (SPEC §12 + contracts)
 - **CTM1**
-  - [ ] Fixed-gate roll + validator (#55–#57) + tests
-  - [ ] Door, head start, frozen phase + tests
-  - [ ] Events and stats (incl. near-miss, nearest-keeper time) + tests
+  - [x] Fixed-gate roll + validator (#55–#57) + tests
+  - [x] Door, head start, frozen phase + tests
+  - [x] Events and stats (incl. near-miss, nearest-keeper time) + tests
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM2**
   - [ ] Codec, stream, interpolation, predictor + network-sim tests
@@ -1259,6 +1259,22 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM4] decision: minimal late joins (joiner mid-round is listed `waiting`, gets the waiting screen,
   joins the lobby after results) and the `leave` hook clears `connected` only; the `join.v` check is
   CTM10's, because CTM11 owns lifecycle.
+- [CTM1] decision: contracts, additive: `SimState.stats` (`nearestTicks`, `nearMiss`), `KeeperState.diveGap`,
+  `Sim.openDoor()` (returns `doorOpen`) and `Sim.knockDown()`; `ZooMap` gains `closedGates` and
+  `vines`; SPEC §12.3 and §12.7 updated. Stats sit beside `MonkeyState`, not in it, because the
+  viewer's `MonkeySnap` must stay assignable both ways.
+- [CTM1] decision: `openDoor()` returns the `doorOpen` event instead of the next `step()` emitting it,
+  because the state stays free of pending events and the round machine calls it at the beat.
+- [CTM1] decision: near-miss = the smallest gap between the net's catch circle and the monkey's body
+  over the dive's catch window (measured even mid-climb), because that is the window a catch needs.
+- [CTM1] decision: no dives in the head start (sim-side), because §6.13 disables the DIVE button then
+  and the host is the authority; climbs are allowed (the monkey runs free).
+- [CTM1] decision: distance counts all live movement, head start included; nearest-keeper ticks count
+  only in the chase, because §6.11 shows "distance run" for the round but "closest" is a chase stat.
+- [CTM1] decision: the validator shuts the door too and adds it as the one bridge-exempt edge (#57),
+  and builds its region grid per vine set (cached), because trunks change the walkable space (#56).
+- [CTM1] decision: `forceCatch()` (debug) emits no `catch` event, because it runs outside `step()`.
+- [CTM1] decision: `BALANCE.gatesPerRound` stays (frozen key name) but is no longer read.
 
 ## 9. Final handoff (and early setup)
 
