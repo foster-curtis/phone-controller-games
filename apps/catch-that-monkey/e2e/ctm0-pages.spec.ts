@@ -1,10 +1,7 @@
 // CTM0: the checkpoint page stubs (SPEC §12.11) load with the brand head and no errors.
 import { expect, test, watchErrors } from './helpers';
 
-for (const [page, ctm] of [
-  ['spike', 'CTM2'],
-  ['mapview', 'CTM8'],
-] as const) {
+for (const [page, ctm] of [['mapview', 'CTM8']] as const) {
   test(`/${page}.html is a stub until ${ctm}`, async ({ page: p }) => {
     const errors = watchErrors(p);
     await p.goto(`/${page}.html`);
