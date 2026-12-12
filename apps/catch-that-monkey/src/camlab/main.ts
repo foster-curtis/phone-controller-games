@@ -1,0 +1,264 @@
+// Camera lab `/camlab` (BUILD_PLAN CTM3, checkpoint C2; SPEC §6.12, §6.13, §12.1 known issues,
+// §12.11): a local sim on the test zoo with bot opponents and one follow camera, to try the steering
+// and occlusion modes by feel. `?view=tv` is one keeper's quadrant at the real split-screen aspect
+// (keyboard or gamepad); `?view=phone` is the monkey's full-screen view at phone aspect with the touch
+// joystick and CLIMB. `?steer=frozen|live|fixed`, `?occlusion=both|pull|fade|off`, `?keepers=2|3|4`,
+// `?bots=0`, `?seed=`. No relay, no round machine: a round restarts a few seconds after it ends.
+// `window.__camlab` exposes counters for e2e.
+import { createFixedStep } from '@pcg/game-kit';
+import * as THREE from 'three';
+import { BALANCE } from '../content/balance';
+import { createSteering } from '../shared/input/steering';
+import { BlockerIndex, FollowCam, Occlusion, PHONE_RIG, TV_RIG } from '../shared/render/cameras';
+import { World } from '../shared/render/world';
+import { createBots, type Bots } from '../shared/sim/bots';
+import { generateLayout } from '../shared/sim/layout';
+import { IDLE, createSim, snapshot, type Sim, type SimState } from '../shared/sim/sim';
+import { TEST_ZOO } from '../shared/sim/zoo';
+import '../styles/brand.css';
+import './camlab.css';
+import {
+  camlabSearch,
+  parseCamlabParams,
+  phoneViewSize,
+  tvViewSize,
+  type CamlabParams,
+} from './params';
+import { createKeyboardPadInput, createTouchInput, mergeInputs, type LabInput } from './input';
+
+/** Seconds a finished round stays on screen before the lab starts another. */
+const RESTART_S = 3;
+/** TV far plane (m), as the title scene and the spike's TV default. */
+const TV_FAR = 70;
+
+export interface CamlabHooks {
+  params: CamlabParams;
+  frames: number;
+  /** Last frame's renderer counters. */
+  calls: number;
+  triangles: number;
+  /** The player's character on the ground. */
+  player: { x: number; z: number };
+  /** Camera distance from the pivot now, and what the rig wants. */
+  camDistance: number;
+  rigDistance: number;
+  faded: number;
+  cameraYaw: number;
+  basis: number;
+  rounds: number;
+}
+
+declare global {
+  interface Window {
+    __camlab?: CamlabHooks;
+  }
+}
+
+const params = parseCamlabParams(location.search);
+const isTv = params.view === 'tv';
+const root = document.getElementById('camlab') ?? document.body;
+root.dataset['view'] = params.view;
+
+const stage = document.createElement('div');
+stage.className = 'camlab-stage';
+const frame = document.createElement('div');
+frame.className = 'camlab-frame';
+stage.append(frame);
+root.append(stage);
+
+const hud = document.createElement('div');
+hud.className = 'camlab-hud';
+root.append(hud);
+
+function modeLinks(label: string, key: keyof CamlabParams, options: readonly string[]): string {
+  const links = options
+    .map((o) => {
+      const on = String(params[key]) === o;
+      const href = camlabSearch(params, { [key]: key === 'keepers' ? Number(o) : o });
+      return on ? `<b>${o}</b>` : `<a href="${href}">${o}</a>`;
+    })
+    .join(' · ');
+  return `<div><span class="camlab-label">${label}</span> ${links}</div>`;
+}
+
+hud.innerHTML = [
+  `<div class="camlab-title">Camera lab</div>`,
+  modeLinks('view', 'view', ['tv', 'phone']),
+  modeLinks('steer', 'steer', ['frozen', 'live', 'fixed']),
+  modeLinks('occlusion', 'occlusion', ['both', 'pull', 'fade', 'off']),
+  isTv ? modeLinks('keepers', 'keepers', ['2', '3', '4']) : '',
+  `<div class="camlab-help">${
+    isTv
+      ? 'WASD / arrows or a gamepad stick to run, Space / A to dive'
+      : 'Joystick (or WASD) to run, CLIMB (or Space) by a closed gate or vine'
+  }</div>`,
+  `<div class="camlab-stats" data-stats></div>`,
+].join('');
+const statsEl = hud.querySelector<HTMLElement>('[data-stats]')!;
+// Tap the title to fold the HUD away (it starts folded on a phone, over the live view).
+const title = hud.querySelector<HTMLElement>('.camlab-title')!;
+title.addEventListener('click', () => hud.classList.toggle('collapsed'));
+if (!isTv && window.matchMedia('(pointer: coarse)').matches) hud.classList.add('collapsed');
+
+let renderer: THREE.WebGLRenderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  console.warn('Camera lab: no WebGL', e);
+  frame.textContent = 'This browser has no WebGL, so the camera lab cannot run.';
+  throw e;
+}
+const pixelRatio = isTv ? BALANCE.tvPixelRatio : BALANCE.phonePixelRatio;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatio));
+const shadows = isTv ? BALANCE.tvShadows : BALANCE.phoneShadows;
+renderer.shadowMap.enabled = shadows;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.domElement.className = 'camlab-gl';
+frame.append(renderer.domElement);
+
+// Input: the keyboard and a gamepad always; the touch joystick and CLIMB on the phone view.
+let input: LabInput = createKeyboardPadInput();
+if (!isTv) {
+  const zone = document.createElement('div');
+  zone.className = 'camlab-stick-zone';
+  const climb = document.createElement('button');
+  climb.className = 'camlab-climb';
+  climb.type = 'button';
+  climb.textContent = 'CLIMB';
+  frame.append(zone, climb);
+  input = mergeInputs(input, createTouchInput(zone, climb));
+}
+
+// The world: the test zoo, one layout per seed; the player is keeper 0 (TV) or the monkey (phone).
+const layout = generateLayout(TEST_ZOO, params.seed);
+const keeperCount = isTv ? params.keepers : 4;
+const far = isTv ? TV_FAR : BALANCE.phoneDrawDistanceM;
+const world = new World(TEST_ZOO, layout, keeperCount, { shadows, far });
+const fixedCam = params.steer === 'fixed';
+const rig = isTv ? TV_RIG : PHONE_RIG;
+const cam = new FollowCam(rig, fixedCam, far, 0);
+cam.occlusion = new Occlusion(new BlockerIndex(world.zoo.blockers), {
+  mode: params.occlusion,
+  minDist: rig.minDist,
+});
+const steering = createSteering(cam.yaw, { mode: params.steer });
+
+let sim: Sim;
+let bots: Bots | null;
+let prev: SimState;
+let rounds = 0;
+let endedAt = -1;
+
+function newRound(): void {
+  sim = createSim(TEST_ZOO, layout, keeperCount);
+  bots = params.bots
+    ? createBots(sim, {
+        script: 'play',
+        humanMonkey: !isTv,
+        humanKeepers: isTv ? [0] : [],
+      })
+    : null;
+  prev = snapshot(sim.state);
+  rounds++;
+  endedAt = -1;
+  const me = isTv ? sim.state.keepers[0]! : sim.state.monkey;
+  const target = new THREE.Vector3(me.pos.x, 0, me.pos.z);
+  cam.snapTo(target, fixedCam ? Math.PI : me.facing);
+  steering.reset(cam.yaw);
+}
+newRound();
+
+const resize = () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const fill = !isTv && window.matchMedia('(pointer: coarse)').matches;
+  const size = isTv ? tvViewSize(w, h, params.keepers) : phoneViewSize(w, h, fill);
+  frame.style.width = `${size.w}px`;
+  frame.style.height = `${size.h}px`;
+  renderer.setSize(size.w, size.h);
+  cam.setAspect(size.w / Math.max(1, size.h));
+};
+resize();
+window.addEventListener('resize', resize);
+// Shader warm-up (SPEC §12.8): the see-through blocker material compiles now, not at the first fade.
+renderer.compile(world.scene, cam.camera);
+
+const loop = createFixedStep({ stepMs: 1000 / BALANCE.tickHz });
+let steered: { x: number; z: number } = { x: 0, z: 0 };
+let button = false;
+const hooks: CamlabHooks = {
+  params,
+  frames: 0,
+  calls: 0,
+  triangles: 0,
+  player: { x: 0, z: 0 },
+  camDistance: 0,
+  rigDistance: 0,
+  faded: 0,
+  cameraYaw: 0,
+  basis: 0,
+  rounds: 0,
+};
+window.__camlab = hooks;
+
+function step(): void {
+  const human = { x: steered.x, z: steered.z, button };
+  const inputs = {
+    monkey: isTv ? IDLE : human,
+    keepers: sim.state.keepers.map((_, i) => (isTv && i === 0 ? human : IDLE)),
+  };
+  bots?.fill(inputs);
+  prev = snapshot(sim.state);
+  sim.step(inputs);
+}
+
+const start = performance.now();
+let last = start;
+const tmp = new THREE.Vector3();
+let statsAt = 0;
+
+function frameLoop(now: number): void {
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+  last = now;
+  const t = (now - start) / 1000;
+
+  // Steering reads the camera's yaw as the player sees it this frame.
+  steered = steering.update(input.stick(), cam.yaw, dt);
+  button = input.button();
+  const { alpha } = loop.advance(dt * 1000, step);
+
+  world.update(prev, sim.state, alpha, t);
+  const view = isTv ? world.keeperViews[0]! : world.monkeyView;
+  tmp.copy(view.pos);
+  cam.update(tmp, view.facing, view.speed, dt);
+  cam.occlusion?.prepareRender(cam.camera);
+  renderer.render(world.scene, cam.camera);
+
+  if (sim.state.phase !== 'chase') {
+    if (endedAt < 0) endedAt = t;
+    else if (t - endedAt > RESTART_S) newRound();
+  }
+
+  const occ = cam.occlusion!;
+  hooks.frames++;
+  hooks.calls = renderer.info.render.calls;
+  hooks.triangles = renderer.info.render.triangles;
+  hooks.player = { x: view.pos.x, z: view.pos.z };
+  hooks.camDistance = occ.distance;
+  hooks.rigDistance = occ.rigDistance;
+  hooks.faded = occ.faded.size;
+  hooks.cameraYaw = cam.yaw;
+  hooks.basis = steering.state.basis;
+  hooks.rounds = rounds;
+  if (now - statsAt > 250) {
+    statsAt = now;
+    const deg = (r: number) => Math.round((r * 180) / Math.PI);
+    statsEl.textContent =
+      `${hooks.calls} draw calls · ${(hooks.triangles / 1000).toFixed(1)}k tris · ` +
+      `cam ${occ.distance.toFixed(1)}/${occ.rigDistance.toFixed(1)} m · faded ${hooks.faded} · ` +
+      `yaw ${deg(cam.yaw)}° basis ${deg(steering.state.basis)}°` +
+      (steering.state.held ? ' (held)' : '');
+  }
+  requestAnimationFrame(frameLoop);
+}
+requestAnimationFrame(frameLoop);

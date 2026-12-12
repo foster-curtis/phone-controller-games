@@ -87,6 +87,7 @@ export function initialSteer(cameraYaw: number, cfg: SteerConfig = STEER_DEFAULT
 const ease = (from: number, to: number, rate: number, dt: number, maxRate = Infinity): number => {
   const t = Math.max(0, dt);
   const step = wrapAngle(to - from) * (1 - Math.exp(-rate * t));
+  if (!Number.isFinite(maxRate)) return from + step;
   const cap = maxRate * t;
   return from + Math.max(-cap, Math.min(cap, step));
 };

@@ -1,0 +1,149 @@
+/* Camera lab (BUILD_PLAN CTM3, SPEC §12.11): the view centred at its real size, a small HUD with the
+   mode links, and on the phone view the joystick and CLIMB. Colors, fonts and sizes from brand.css. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--brand-ink);
+  color: var(--brand-paper);
+  font-family: var(--font-sans);
+  touch-action: none;
+  user-select: none;
+}
+
+.camlab-stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.camlab-frame {
+  position: relative;
+  outline: 1px solid var(--border);
+}
+
+.camlab-gl {
+  display: block;
+}
+
+.camlab-hud {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 2;
+  max-width: calc(100% - 2 * var(--space-2));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--scrim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.camlab-hud a {
+  color: var(--accent);
+}
+
+.camlab-title {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+}
+
+.camlab-title::after {
+  content: ' ▾';
+}
+
+.camlab-hud.collapsed .camlab-title::after {
+  content: ' ▸';
+}
+
+.camlab-label {
+  display: inline-block;
+  min-width: 6em;
+  color: var(--muted);
+}
+
+.camlab-help,
+.camlab-stats {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* The phone view keeps the HUD small and up top, clear of the monkey and the controls. */
+[data-view='phone'] .camlab-hud {
+  top: var(--space-1);
+  left: 50%;
+  max-width: 60%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+[data-view='phone'] .camlab-help,
+[data-view='phone'] .camlab-stats {
+  font-size: 10px;
+}
+
+.camlab-title {
+  cursor: pointer;
+}
+
+.camlab-hud.collapsed > :not(.camlab-title) {
+  display: none;
+}
+
+.camlab-stick-zone {
+  position: absolute;
+  inset: 0 50% 0 0;
+  touch-action: none;
+}
+
+.stick-base {
+  position: absolute;
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
+  border-radius: 50%;
+  background: var(--scrim);
+  border: 2px solid var(--brand-paper);
+  pointer-events: none;
+}
+
+.stick-base.resting {
+  left: 18%;
+  top: 70%;
+  opacity: 0.5;
+}
+
+.stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: var(--brand-paper);
+}
+
+.camlab-climb {
+  position: absolute;
+  right: 6%;
+  bottom: 14%;
+  width: 96px;
+  height: 96px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-on);
+  font-family: var(--font-display);
+  font-size: 18px;
+  touch-action: none;
+}
+
+.camlab-climb.pressed {
+  filter: brightness(0.85);
+}

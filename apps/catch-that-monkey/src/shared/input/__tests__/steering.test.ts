@@ -105,6 +105,13 @@ describe('frozen steering', () => {
 });
 
 describe('every mode', () => {
+  it('a zero-length frame (dt 0) keeps the basis finite', () => {
+    const s = createSteering(0);
+    s.update({ x: 0, y: 0 }, 1, 0);
+    s.update({ x: 0, y: -1 }, 1, 0);
+    expect(Number.isFinite(s.state.basis)).toBe(true);
+  });
+
   for (const mode of ['frozen', 'live', 'fixed'] as const) {
     it(`${mode}: zero stick → zero vector`, () => {
       const s = createSteering(1.2, { mode });

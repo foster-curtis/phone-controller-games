@@ -3,7 +3,6 @@ import { expect, test, watchErrors } from './helpers';
 
 for (const [page, ctm] of [
   ['spike', 'CTM2'],
-  ['camlab', 'CTM3'],
   ['mapview', 'CTM8'],
 ] as const) {
   test(`/${page}.html is a stub until ${ctm}`, async ({ page: p }) => {
