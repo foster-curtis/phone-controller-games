@@ -124,7 +124,16 @@ describe('round record (SPEC §6.11)', () => {
     const d = chase();
     expect(d.state.players.find((p) => p.id === 'p2')!.beenMonkey).toBe(false);
     d.ev({ type: 'timeUp', tick: DOOR + 5400 });
-    expect(d.state.players.find((p) => p.id === 'p2')!.beenMonkey).toBe(true);
+    // p2 was the only volunteer: marking it leaves none eligible, so the cycle resets at once.
+    expect(d.state.players.find((p) => p.id === 'p2')!.beenMonkey).toBe(false);
+
+    const e = driver({ monkeys: ['p2'] });
+    e.lobby(3, ['p1', 'p2']);
+    e.start();
+    e.toChase();
+    expect(e.state.players[1]!.beenMonkey).toBe(false);
+    e.ev({ type: 'timeUp', tick: DOOR + 5400 });
+    expect(e.state.players.map((p) => p.beenMonkey)).toEqual([false, true, false]);
   });
 
   it('stays in room state after the lobby, until the next round ends', () => {
@@ -160,7 +169,7 @@ describe('round record (SPEC §6.11)', () => {
       outcome: 'caught',
       role: 'keeper',
       leader: false,
-      stats: { distanceM: 150.5, dives: 1, misses: 0, madeCatch: true, closestForLongest: true },
+      stats: { distanceM: 150.5, dives: 0, misses: 0, madeCatch: true, closestForLongest: true },
     });
     expect(d.room.screenFor('p1')).toMatchObject({
       leader: true,

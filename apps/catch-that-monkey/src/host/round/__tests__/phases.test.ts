@@ -225,9 +225,9 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     expect(phaseAfter(() => d.msg('p1', { t: 'continue' }))).toBe(true);
     d.ev({ type: 'timeUp', tick: 6000 });
     // time up: a second ending is ignored
-    expect(phaseAfter(() => d.ev({ type: 'catch', tick: 6001, keeper: 0, at: { x: 0, z: 0 } }))).toBe(
-      true,
-    );
+    expect(
+      phaseAfter(() => d.ev({ type: 'catch', tick: 6001, keeper: 0, at: { x: 0, z: 0 } })),
+    ).toBe(true);
     expect(phaseAfter(() => d.msg('p1', { t: 'continue' }))).toBe(true);
   });
 

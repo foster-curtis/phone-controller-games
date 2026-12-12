@@ -60,9 +60,9 @@ describe('colors (SPEC §6.0, §6.14)', () => {
   });
 
   it('lowestFreeColor skips colors held by anyone', () => {
-    expect(lowestFreeColor([player('a', { color: 'cobalt' }), player('b', { color: 'berry' })])).toBe(
-      'crimson',
-    );
+    expect(
+      lowestFreeColor([player('a', { color: 'cobalt' }), player('b', { color: 'berry' })]),
+    ).toBe('crimson');
   });
 
   it('a player takes a free color, never a taken one', () => {

@@ -1036,9 +1036,9 @@ Rules:
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C2 (camera and steering feel)
 - **CTM4**
-  - [ ] Room reducer, roster, colors, looks, leader + tests
-  - [ ] Monkey pick rotation (SPEC §6.3 examples) + tests
-  - [ ] Phases, timers as effects, map pick, round record + tests
+  - [x] Room reducer, roster, colors, looks, leader + tests
+  - [x] Monkey pick rotation (SPEC §6.3 examples) + tests
+  - [x] Phases, timers as effects, map pick, round record + tests
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM5**
   - [x] Shell, router, dev mode
@@ -1234,6 +1234,31 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM5] decision: `?dev=1` code (`dev.ts`, samples) loads through a dynamic `import()` from `main.ts`, because phones in a real room shouldn't pay for it; `?screen=<id>` starts on one sample.
 - [CTM5] decision: `join` now carries `v: CTM_PROTOCOL`, because the host answers a join without it with `outdated` (SPEC §12.4).
 - [CTM5] decision: Give feedback is an `<a target=_blank rel=noopener>` to `feedbackUrl('catch-that-monkey')` (the plain form until a pre-fill id exists), because an anchor can't be popup-blocked.
+
+- [CTM4] decision: additive round types: `Player.bot?` (debug bots), `ActiveRound.sources?` (input
+  source kind per body, kept current on peer changes; the wiring maps kinds to `InputSource`s) and
+  `TvView` `intro.monkeyName?`, because §9 prep needs input sources and the pick has no timer.
+- [CTM4] decision: the pick phase is instant (no §7 value, no `pick` timer) and the TV announces the
+  monkey over the intro view, because the frozen `TimerId`s go straight to `intro`.
+- [CTM4] decision: the monkey counts as "been the monkey" when its round ends (catch or time up), not
+  at the pick, because a called-off round must not count (SPEC §6.14).
+- [CTM4] decision: the §6.3 reset needs at least one volunteer; with nobody toggled on the pick
+  resets the cycle itself once every pool player has been, because otherwise an empty toggle set
+  would reset the history on every change.
+- [CTM4] decision: the round pool (Start count, Ready check, rotation) is connected, non-waiting
+  players; Ready and toggles carry over to the next lobby, because the room comes back "ready for
+  the next round" (SPEC §6.2 step 9).
+- [CTM4] decision: the first Start runs How to play once per room (game-kit sequencer
+  `firstStart`), as Say Cheese and Sunny Side do (SPEC §6.15).
+- [CTM4] decision: the room reads the sim through `RoomSim` (`rollLayout`, `totals()` for distance
+  and nearest-keeper time at the ending); stats otherwise come from `SimEvent`s, climbs and swings
+  counted on `climbLand` like the sim's counters, because no event carries distance.
+- [CTM4] decision: the sim is built on `startRound` with `simRunning: false`, stepped from the head
+  start, and dropped by `endRound` at results (the frozen sim ends itself); music `chase` at the
+  gate-open beat, `off` at the ending, `lobby` back in the lobby; other cues are CTM12/CTM14's.
+- [CTM4] decision: minimal late joins (joiner mid-round is listed `waiting`, gets the waiting screen,
+  joins the lobby after results) and the `leave` hook clears `connected` only; the `join.v` check is
+  CTM10's, because CTM11 owns lifecycle.
 
 ## 9. Final handoff (and early setup)
 

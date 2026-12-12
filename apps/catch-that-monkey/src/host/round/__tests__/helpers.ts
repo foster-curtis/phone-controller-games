@@ -69,9 +69,9 @@ export function player(id: string, over: Partial<Player> = {}): Player {
   };
 }
 
-export function driver(opts: Partial<RoomOptions> & { monkeys?: string[] } = {}) {
+export function driver(opts: Partial<Omit<RoomOptions, 'rng'>> & { monkeys?: string[] } = {}) {
   let clock = 0;
-  const rng = opts.rng ?? scriptRng(opts.monkeys);
+  const rng = scriptRng(opts.monkeys);
   const sim = opts.sim ?? fakeSim();
   const room = createRoom({ now: () => clock, ...opts, rng, sim });
   const d = {
