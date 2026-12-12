@@ -1024,9 +1024,9 @@ Rules:
   - [x] Events and stats (incl. near-miss, nearest-keeper time) + tests
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTM2**
-  - [ ] Codec, stream, interpolation, predictor + network-sim tests
-  - [ ] Monkey phone scene (lazy chunk, CLIMB, corner map, context loss, warm-up, debug overlay)
-  - [ ] Spike pages + spike e2e
+  - [x] Codec, stream, interpolation, predictor + network-sim tests
+  - [x] Monkey phone scene (lazy chunk, CLIMB, corner map, context loss, warm-up, debug overlay)
+  - [x] Spike pages + spike e2e
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C1 (prediction on a real phone); numbers in SPEC §12.1
 - **CTM3**
@@ -1304,6 +1304,40 @@ Format: `- [CTM#] decision: one line, with the reason.`
   (no round machine) and restarts a round 3 s after it ends; outside Owns, `e2e/ctm0-pages.spec.ts` drops its camlab stub row (the stub is gone)
   and the occlusion tests live in `src/shared/render/__tests__/cameras.test.ts` (tests go in
   `__tests__/` next to the code).
+- [CTM2] decision: the host applies the newest monkey input it has each tick and acks its `seq`;
+  the phone replays every logged input after `ack` (no host-side input queue), because the
+  simulated run (60 ± 30 ms each way, 5% loss, 30 Hz input sends) already stays near 0.17 m p95
+  and it keeps the host simple; revisit only if C1 shows rubber-banding.
+- [CTM2] decision: predicted keepers stand at their latest snapshot positions in `run` mode (no
+  dives, so no predicted catch), because the host decides every catch (SPEC §2).
+- [CTM2] decision: the interpolation buffer maps arrival stamps onto the host's tick timeline with
+  an eased offset instead of blending by raw arrival times, because jittery arrivals otherwise
+  shake the keepers' playback speed; it never extrapolates (holds the newest).
+- [CTM2] decision: the resync gap is the viewer's own `RESYNC_GAP_MS` (500 ms, from this entry's
+  risks), not a BALANCE key, because it is a viewer rule, not gameplay tuning, and balance.ts is
+  not CTM2's file.
+- [CTM2] decision: `createSnapshotStream` takes an optional `busy()`; the spike passes none, because
+  net-client exposes no socket buffer size (adding one is a packages change).
+- [CTM2] decision: the predicted monkey is drawn at its latest tick (no sub-tick blend), because
+  the fixed step runs at 60 Hz like most phone displays; revisit at C1 if 90/120 Hz phones judder.
+- [CTM2] decision: input `seq` is a page-wide counter (a new round's scene never restarts it) and
+  the spike host forgets its last input on every `join`, because a reloaded phone counts from 1.
+- [CTM2] decision: `?lag=<ms>` adds that much round trip, half each way; `?fps=` defaults to 0
+  (the display's own rate) and `?dpr`, `?shadows`, `?far` to the BALANCE phone values.
+- [CTM2] decision: the phone's World draws keeper hats in its own index colors (world.ts is not
+  CTM2's) while the corner map uses the setup's colors; they agree on the spike, and CTM10 needs an
+  additive World option to pass the round's colors and looks.
+- [CTM2] decision: after an ending the phone shows the host's snapshot as is with a "Caught!" /
+  "Time's up!" banner over the follow cam, because the phone's catch shot is CTM12's.
+- [CTM2] decision: play.html does not import the monkey chunk yet (CTM10 routes it; the controller
+  shell is CTM5's), so check:bundle sees no lazy three.js chunk from play.html until then;
+  `loadMonkeyScene()` in `src/controller/monkey/index.ts` is the hook, and /spike uses it.
+- [CTM2] decision: the viewer's network-sim tests import the game's sim and
+  `src/controller/monkey/predict.ts` (tests only), because the acceptance run needs the real sim;
+  the viewer's shipped files stay game-free.
+- [CTM2] decision: `e2e/ctm0-pages.spec.ts` still expects the spike stub ("Coming in CTM2"); the
+  file is outside CTM2's Owns, so its `/spike.html` case fails until its `['spike', 'CTM2']` row is
+  removed (orchestrator, one line). Every other CTM e2e spec is green.
 
 ## 9. Final handoff (and early setup)
 
