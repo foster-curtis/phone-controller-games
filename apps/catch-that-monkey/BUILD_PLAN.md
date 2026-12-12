@@ -1048,7 +1048,7 @@ Rules:
   - [x] Title + lobby views
   - [x] HUD components (tags, meters #58, timer, countdowns, panel, banners) + tests
   - [x] Bare results + gallery
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM7**
   - [ ] Keeper team brain + monkey brain + skill + tests
   - [ ] Harness + report
