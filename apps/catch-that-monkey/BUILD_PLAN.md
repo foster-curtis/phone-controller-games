@@ -1010,13 +1010,14 @@ Rules:
 ## 6. Progress checklist
 
 - [x] Pre-flight green (S1)
+- [x] Pre-flight green (S2)
 - **CTM0**
   - [x] SPEC §12.2–§12.12 written; §6.9 numbering fixed
   - [x] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
   - [x] Deps (`zzfx`, `tone`, harness runner), page stubs, debug hook loader
   - [x] Full gate green
   - [x] Merged to `catch-that-monkey` and pushed
-  - [ ] User approved C0 (SPEC §12 + contracts)
+  - [x] User approved C0 (SPEC §12 + contracts)
 - **CTM1**
   - [ ] Fixed-gate roll + validator (#55–#57) + tests
   - [ ] Door, head start, frozen phase + tests
