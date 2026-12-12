@@ -215,3 +215,444 @@ body,
   border: 1px solid var(--border);
   font: 12px/1.4 var(--font-mono);
 }
+
+/* ---- phone screens (SPEC §6.13) ---- */
+
+.muted {
+  color: var(--muted);
+}
+.screen p {
+  margin: 0;
+}
+.headline {
+  margin: 0;
+}
+.btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: var(--space-3) var(--space-6) calc(var(--space-3) + var(--bevel-edge));
+  border: 0;
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 18px;
+}
+.btn:disabled,
+.btn.disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.block-surface.btn {
+  padding-bottom: calc(var(--space-3) + var(--bevel-edge-small));
+}
+
+/* Player-color banner on keeper and lobby screens: color, name, connection dot. */
+.banner-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--pc);
+  color: var(--pc-on);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 var(--bevel-lip-small) 0 var(--foreground),
+    inset 0 calc(-1 * var(--bevel-edge-small)) 0 var(--surface-edge);
+}
+.banner-bar .name-phone {
+  font-size: 20px;
+}
+.conn-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--success);
+}
+[data-conn='down'] .conn-dot {
+  background: var(--presence-off);
+}
+
+/* The corner full-screen button sits top-left: keep the lobby banner clear of it. */
+.lobby .banner-bar {
+  margin-left: var(--space-12);
+}
+
+/* Wide landscape screens */
+.screen.lobby,
+.screen.keeper,
+.screen.results {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: max(var(--space-3), env(safe-area-inset-top))
+    max(var(--space-6), env(safe-area-inset-right)) max(var(--space-3), env(safe-area-inset-bottom))
+    max(var(--space-6), env(safe-area-inset-left));
+}
+.screen.status,
+.screen.role,
+.screen.rules {
+  align-content: center;
+  justify-items: center;
+}
+
+/* Lobby */
+.screen.lobby {
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  overflow-y: auto;
+  touch-action: pan-y;
+  text-align: left;
+}
+.lobby-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-6);
+  min-height: 0;
+}
+.lobby-col {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+.swatches,
+.looks {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  border: 3px solid var(--border-control);
+  background: var(--pc);
+  cursor: pointer;
+}
+.swatch[aria-pressed='true'] {
+  border-color: var(--select);
+}
+.swatch:disabled {
+  opacity: 0.25;
+}
+.look-option {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: var(--space-1);
+  background: var(--surface);
+  color: var(--foreground);
+  border: 2px solid var(--border-control);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.look-option[aria-pressed='true'] {
+  border-color: var(--select);
+  background: var(--surface-strong);
+}
+.look-random {
+  padding: var(--space-2) var(--space-3);
+}
+/* The look art framed in the player color (multiply tints the art; the art pass swaps the files). */
+.keeper-look {
+  display: grid;
+  place-items: center;
+  background: var(--pc);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.keeper-look img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.look-option .keeper-look {
+  width: 40px;
+  height: 52px;
+}
+.role-art.keeper-look {
+  width: clamp(80px, 30vh, 140px);
+  height: clamp(100px, 38vh, 175px);
+}
+.monkey-toggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--bevel-edge));
+  min-height: 84px;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-size: 22px;
+}
+.monkey-toggle .monkey-face {
+  grid-row: 1 / 3;
+  width: 56px;
+  height: 56px;
+}
+.monkey-toggle[aria-pressed='true'] {
+  outline: 3px solid var(--select);
+  outline-offset: 2px;
+}
+.toggle-state {
+  font-family: var(--font-sans);
+  text-transform: none;
+}
+.lobby-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: center;
+}
+.lobby-actions .pcg-fullscreen-btn {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font: 600 16px/1.2 var(--font-sans);
+}
+
+/* Role reveal */
+.role-art.monkey-face {
+  width: clamp(80px, 34vh, 150px);
+  height: auto;
+}
+.role .headline[data-color] {
+  padding: var(--space-2) var(--space-6);
+  background: var(--pc);
+  color: var(--pc-on);
+  border-radius: var(--radius);
+}
+.role .headline[data-side='monkey'] {
+  color: var(--leaf-text);
+}
+.load-bar {
+  width: min(70vw, 320px);
+  height: 14px;
+  background: var(--surface-strong);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+.load-fill {
+  width: 40%;
+  height: 100%;
+  background: var(--leaf);
+  border-radius: var(--radius-pill);
+  animation: load-slide 1.1s ease-in-out infinite alternate;
+}
+.load-bar.done .load-fill {
+  width: 100%;
+  animation: none;
+}
+@keyframes load-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-fill {
+    animation: none;
+  }
+}
+
+/* Keeper controller: floating stick on the left half, big amber DIVE on the right */
+.screen.keeper {
+  position: relative;
+  display: block;
+  padding: 0;
+}
+.keeper .banner-bar {
+  position: absolute;
+  top: max(var(--space-2), env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+.stick-zone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  touch-action: none;
+}
+.stick-base {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--border-control);
+  background: var(--surface);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.stick-base.resting {
+  left: 34%;
+  top: 62%;
+}
+.stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--border-control);
+  background: var(--surface-strong);
+  box-sizing: border-box;
+}
+.dive {
+  position: absolute;
+  right: max(var(--space-6), env(safe-area-inset-right));
+  bottom: max(var(--space-6), env(safe-area-inset-bottom));
+  width: min(34vw, 190px);
+  height: min(34vw, 190px);
+  max-height: 70vh;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  font-size: clamp(28px, 9vh, 44px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dive.pressed {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* Results */
+.screen.results {
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-2);
+  align-content: center;
+}
+.results-body {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  align-content: center;
+}
+.stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--space-1) var(--space-6);
+  margin: 0;
+  text-align: left;
+}
+.stats dt {
+  color: var(--muted);
+}
+.stats dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+.stats[data-side='monkey'] dd {
+  color: var(--leaf-text);
+}
+.badges {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.badge {
+  padding: var(--space-1) var(--space-3);
+  font: 600 14px/20px var(--font-sans);
+}
+.results .headline[data-side='monkey'] {
+  color: var(--leaf-text);
+}
+.results .headline[data-side='keepers'] {
+  color: var(--accent-text);
+}
+
+/* Simple status screens */
+.status .meter {
+  font-size: 48px;
+}
+.catcher {
+  padding: var(--space-2) var(--space-6);
+  background: var(--pc);
+  color: var(--pc-on);
+  border-radius: var(--radius);
+}
+
+/* Monkey slot (CTM10 mounts the live scene into it) */
+.screen.monkey-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: 0;
+  place-items: center;
+}
+
+/* Dev harness (?dev=1): stage, tuple readout, switcher */
+.dev-stage {
+  position: absolute;
+  inset: 0;
+}
+.dev-readout {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-1);
+  z-index: 20;
+  font: 12px/1.2 var(--font-mono);
+  color: var(--muted);
+  pointer-events: none;
+}
+.dev-toggle {
+  position: absolute;
+  right: var(--space-2);
+  top: var(--space-2);
+  z-index: 30;
+  padding: var(--space-1) var(--space-3);
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  font: 12px/1.2 var(--font-mono);
+}
+.dev-panel {
+  position: absolute;
+  inset: var(--space-2);
+  z-index: 25;
+  overflow: auto;
+  /* Clear of the corner full-screen button (top-left) and the dev toggle (top-right). */
+  padding: var(--space-12) var(--space-12) var(--space-3);
+  background: var(--scrim);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  touch-action: pan-y;
+}
+.dev-panel[hidden] {
+  display: none;
+}
+.dev-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.dev-row button {
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-strong);
+  color: var(--foreground);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  font: 12px/1.2 var(--font-mono);
+}

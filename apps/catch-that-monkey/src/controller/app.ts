@@ -1,10 +1,12 @@
 // Phone app (SPEC §3, §6.13; PLATFORM §3): the controller-kit app shell (Wake Lock, manual full-screen
 // button, reconnecting / host-away / kicked / room-closed overlays, landscape with the rotate overlay,
-// `?debug=1` diagnostics) plus two setup-shell screens: join (room code + name) and "Connected, watch
-// the TV". The client is injected: main.ts passes the relay client, dev mode and tests a fake.
-// Never imports host code (lint).
+// `?debug=1` diagnostics), the phone-local join screen (room code + name) and "Connected, watch the
+// TV", and the screen router: every host `screen` message is shown by its `kind` (`screens/`).
+// Screens that share a group update in place (keeper ↔ head start keeps a held thumb). The client is
+// injected: main.ts passes the relay client, dev mode and tests a fake. Never imports host code (lint).
 import {
   createAppShell,
+  createScreenRouter,
   defaultStorage,
   readStored,
   writeStored,
@@ -12,8 +14,24 @@ import {
 } from '@pcg/controller-kit';
 import markUrl from '../../brand/mark-simple.svg?url';
 import { title } from '../../game.meta';
-import { cleanName, GAME_ID, isHostMsg, NAME_MAX, type PhoneMsg } from '../shared/messages';
+import {
+  CTM_PROTOCOL,
+  cleanName,
+  GAME_ID,
+  isHostMsg,
+  NAME_MAX,
+  type PhoneMsg,
+  type PhoneScreen,
+} from '../shared/messages';
 import { GAME_VERSION } from '../shared/version';
+import { createKeeperView } from './screens/keeper';
+import { createLobbyView } from './screens/lobby';
+import { createMonkeyView } from './screens/monkey';
+import { createResultsView } from './screens/results';
+import { createRoleView } from './screens/role';
+import { createRulesView } from './screens/rules';
+import { createStatusView, isStatusScreen } from './screens/status';
+import type { ScreenCtx, View } from './ui';
 
 const OVERLAYS = ['reconnecting', 'hostAway', 'rotate', 'kicked', 'closed'] as const;
 type AppOverlay = 'kicked' | 'closed';
@@ -40,11 +58,60 @@ export interface AppOptions {
   storage?: Parameters<typeof readStored>[1];
   session?: Parameters<typeof readStored>[1];
   platform?: Parameters<typeof createAppShell>[0]['platform'];
+  /** Sees every message the app sends (dev mode's tuple readout). */
+  onSent?: (msg: PhoneMsg) => void;
+  /** Page reload for the outdated screen (tests inject a spy). */
+  reload?: () => void;
 }
 
+/** What is showing: 'join', 'connected' (joined, no host screen yet) or a `PhoneScreen` kind. */
 export interface App {
-  screen(): 'join' | 'connected';
+  screen(): string;
+  overlays(): string[];
+  setOverlay(name: string, on: boolean): void;
   destroy(): void;
+}
+
+/** Screens in one group share a view, updated in place (a held thumb survives). */
+type Group = 'lobby' | 'rules' | 'role' | 'keeper' | 'monkey' | 'results' | 'status';
+
+function groupOf(s: PhoneScreen): Group {
+  switch (s.kind) {
+    case 'lobby':
+    case 'rules':
+    case 'role':
+    case 'results':
+    case 'monkey':
+      return s.kind;
+    case 'keeper':
+      return 'keeper';
+    case 'headStart':
+      return s.role === 'monkey' ? 'monkey' : 'keeper'; // the monkey already runs
+    default:
+      return 'status';
+  }
+}
+
+function createView(s: PhoneScreen, ctx: ScreenCtx): View<PhoneScreen> {
+  switch (s.kind) {
+    case 'lobby':
+      return createLobbyView(s, ctx);
+    case 'rules':
+      return createRulesView(s, ctx);
+    case 'role':
+      return createRoleView(s);
+    case 'results':
+      return createResultsView(s, ctx);
+    case 'monkey':
+      return createMonkeyView(s, ctx);
+    case 'keeper':
+      return createKeeperView(s, ctx);
+    case 'headStart':
+      return s.role === 'monkey' ? createMonkeyView(s, ctx) : createKeeperView(s, ctx);
+    default:
+      if (isStatusScreen(s)) return createStatusView(s, ctx);
+      throw new Error(`unknown screen ${(s as { kind: string }).kind}`);
+  }
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -82,11 +149,32 @@ export function createApp(opts: AppOptions): App {
     platform: { fullscreenCorner: 'top-left', ...opts.platform },
   });
 
-  let current: 'join' | 'connected' = 'join';
+  let current = 'join';
   /** The name sent to the host; re-sent after every reconnect. */
   let joinedAs: string | null = null;
+  /** True once the host has sent a screen: a later `joined` (after a reconnect) must not cover it. */
+  let hosted = false;
 
-  const send = (msg: PhoneMsg) => client.send(msg);
+  const send = (msg: PhoneMsg) => {
+    client.send(msg);
+    opts.onSent?.(msg);
+  };
+  const ctx: ScreenCtx = {
+    send,
+    reload: opts.reload ?? (() => location.reload()),
+    client,
+  };
+  const router = createScreenRouter<PhoneScreen, Group>({
+    host: shell.screenHost,
+    groupOf,
+    create: (s) => createView(s, ctx),
+  });
+
+  function showScreen(s: PhoneScreen): void {
+    hosted = true;
+    current = s.kind;
+    router.show(s);
+  }
 
   function showJoin(error = ''): void {
     current = 'join';
@@ -133,9 +221,9 @@ export function createApp(opts: AppOptions): App {
       joinedAs = n;
       button.disabled = true;
       button.textContent = 'Joining…';
-      if (client.status === 'open') send({ t: 'join', name: n });
+      if (client.status === 'open') send({ t: 'join', name: n, v: CTM_PROTOCOL });
     });
-    shell.screenHost.replaceChildren(form);
+    router.showLocal('join', form);
     if (opts.code && readStored(AUTOJOIN_KEY, session) === opts.code && name.value) {
       writeStored(AUTOJOIN_KEY, '', session);
       form.requestSubmit();
@@ -152,15 +240,19 @@ export function createApp(opts: AppOptions): App {
       el('h1', { class: 'banner raised' }, 'Connected'),
       el('p', { class: 'body' }, 'Watch the TV.'),
     );
-    shell.screenHost.replaceChildren(box);
+    router.showLocal('connected', box);
   }
 
   const offs = [
     client.onMessage((d) => {
-      if (isHostMsg(d) && d.t === 'joined') showConnected(d.name);
+      if (!isHostMsg(d)) return;
+      if (d.t === 'joined') {
+        if (!hosted) showConnected(d.name);
+      } else if (d.t === 'screen') showScreen(d.screen);
     }),
     client.onStatus((s) => {
-      if (s === 'open' && joinedAs) send({ t: 'join', name: joinedAs });
+      shell.screenHost.dataset.conn = s === 'open' ? 'open' : 'down';
+      if (s === 'open' && joinedAs) send({ t: 'join', name: joinedAs, v: CTM_PROTOCOL });
     }),
     client.onKicked(() => shell.setOverlay('kicked', true)),
     client.onError((e) => {
@@ -168,12 +260,16 @@ export function createApp(opts: AppOptions): App {
     }),
   ];
 
+  shell.screenHost.dataset.conn = client.status === 'open' ? 'open' : 'down';
   showJoin();
 
   return {
     screen: () => current,
+    overlays: () => shell.overlays(),
+    setOverlay: (name, on) => shell.setOverlay(name as AppOverlay, on),
     destroy() {
       for (const off of offs) off();
+      router.destroy();
       shell.destroy();
     },
   };

@@ -1041,8 +1041,8 @@ Rules:
   - [ ] Phases, timers as effects, map pick, round record + tests
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM5**
-  - [ ] Shell, router, dev mode
-  - [ ] Lobby, role reveal, keeper controller, results, waiting, room full, paused, called off
+  - [x] Shell, router, dev mode
+  - [x] Lobby, role reveal, keeper controller, results, waiting, room full, paused, called off
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM6**
   - [x] Title + lobby views
@@ -1226,6 +1226,14 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM6] decision: jsdom tests use the `// @vitest-environment jsdom` pragma, because `vitest.config.ts` (not CTM6's) only runs `src/controller/**` in jsdom.
 
 - [plan] Preview URL: `https://ctm-preview.fostercurtis.dev` (branch `catch-that-monkey`), §9 steps 1–5 done by the user (2026-12-12).
+- [CTM5] decision: the monkey slot is two stubs in `src/controller/screens/monkey.ts` (`preloadMonkey`, `mountMonkey` with a dev-only placeholder panel), with no `import()` yet, because CTM2's `src/controller/monkey/**` isn't visible here; CTM10 fills both.
+- [CTM5] decision: a `headStart` screen with `role: 'monkey'` routes to the monkey view (its scene keeps running), and keeper `headStart` shares one view with `keeper`, because a held thumb must survive the head start ending.
+- [CTM5] decision: keeper look previews are the 2D art in a player-color frame with `mix-blend-mode: multiply`, because the placeholders have no tintable layer; the art pass may swap this for real color layers.
+- [CTM5] decision: the `frozen` screen reads "Hold on…" (SPEC gives no text), because it only covers the moment before the "Caught!" / "Time's up!" banner.
+- [CTM5] decision: the keeper sender uses `fixedRate` mode (30 Hz touched, 5 Hz idle), because a still thumb must not go stale under the host's 250 ms rule.
+- [CTM5] decision: `?dev=1` code (`dev.ts`, samples) loads through a dynamic `import()` from `main.ts`, because phones in a real room shouldn't pay for it; `?screen=<id>` starts on one sample.
+- [CTM5] decision: `join` now carries `v: CTM_PROTOCOL`, because the host answers a join without it with `outdated` (SPEC §12.4).
+- [CTM5] decision: Give feedback is an `<a target=_blank rel=noopener>` to `feedbackUrl('catch-that-monkey')` (the plain form until a pre-fill id exists), because an anchor can't be popup-blocked.
 
 ## 9. Final handoff (and early setup)
 
