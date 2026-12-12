@@ -59,6 +59,8 @@ export function makeSetup(seed = 7): { setup: RoundSetup; host: Sim } {
   const map = toZooMap(TEST_ZOO_MAP);
   const layout = generateLayout(map, seed);
   const host = createSim(map, layout, 4);
+  // Straight into the chase (the round machine's gate-open beat, §6.2): the door opens at once.
+  host.openDoor();
   const setup: RoundSetup = {
     roundId: 1,
     mapId: TEST_ZOO_MAP.id,

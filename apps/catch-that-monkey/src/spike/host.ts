@@ -1,11 +1,12 @@
 // Prediction spike, TV/laptop side (SPEC §2, §12.5; BUILD_PLAN CTM2): opens a room, runs the sim on
 // the test zoo with the spike's bot keepers, takes the first phone as the monkey, sends it the round
-// setup and streams snapshots to it alone at BALANCE.snapshotHz. Shows the code, a QR to the phone
+// setup and streams snapshots to it alone at BALANCE.snapshotHz. Each round opens with the head start
+// (keepers locked in, BALANCE.headStartS), then the door opens. Shows the code, a QR to the phone
 // page and the debug numbers, plus the overview map (with the monkey: this is a dev page). A new
 // round starts a few seconds after each ending. `window.__pcg`: code, sim state, stream stats (e2e).
 import { createFixedStep, installDebug, qrMatrix, relayUrl } from '@pcg/game-kit';
 import { createHostClient } from '@pcg/net-client';
-import { BALANCE } from '../content/balance';
+import { BALANCE, ticks } from '../content/balance';
 import { TEST_ZOO_MAP } from '../content/maps';
 import {
   GAME_ID,
@@ -31,6 +32,8 @@ const TICK_MS = 1000 / BALANCE.tickHz;
 /** Hold an ending this long, then start a new round. */
 const NEXT_ROUND_MS = 4000;
 const MAP = toZooMap(TEST_ZOO_MAP);
+/** The head start (§6.2 step 5): the keepers stay locked in, then the door opens (no intro here). */
+const HEAD_START_TICKS = ticks(BALANCE.headStartS);
 
 function qrSvg(text: string): SVGSVGElement {
   const { size, modules } = qrMatrix(text);
@@ -175,7 +178,15 @@ export function startHost(): void {
     }
     bots.fill(input);
     sim.step(input);
-    stream.offer(now, () => snapshotOf(sim.state, { roundId, ack, tickMs: TICK_MS }));
+    if (sim.state.simPhase === 'headStart' && sim.state.tick >= HEAD_START_TICKS) sim.openDoor();
+    stream.offer(now, () =>
+      snapshotOf(sim.state, {
+        roundId,
+        ack,
+        tickMs: TICK_MS,
+        headStartLeftMs: Math.max(0, (HEAD_START_TICKS - sim.state.tick) * TICK_MS),
+      }),
+    );
   }
   let nextNumbers = 0;
   function frame(now: number): void {

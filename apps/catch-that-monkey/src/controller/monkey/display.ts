@@ -37,6 +37,7 @@ function keeperState(k: KeeperSnap, vel: { x: number; z: number }, shift: number
     modeEnd: k.modeStart + shift + DOWN_TICKS,
     diveDir: { x: Math.sin(k.facing), z: Math.cos(k.facing) },
     prevButton: false,
+    diveGap: -1,
     dives: 0,
     misses: 0,
     distance: 0,
@@ -93,6 +94,7 @@ export function displayState(d: DisplayInput): SimState {
     netPos: n.netPos ? { ...n.netPos } : null,
     monkey: ended ? { ...n.monkey } : d.monkey,
     keepers,
+    stats: { nearestTicks: keepers.map(() => 0), nearMiss: null },
   };
 }
 

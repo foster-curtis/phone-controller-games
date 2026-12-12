@@ -47,6 +47,7 @@ export function simStateFromSnapshot(s: Snapshot, roundTicks: number): SimState 
     modeEnd: k.modeStart + DOWN_TICKS,
     diveDir: { x: Math.sin(k.facing), z: Math.cos(k.facing) },
     prevButton: false,
+    diveGap: -1,
     dives: 0,
     misses: 0,
     distance: 0,
@@ -58,8 +59,8 @@ export function simStateFromSnapshot(s: Snapshot, roundTicks: number): SimState 
     simPhase: s.phase,
     outcome: s.outcome,
     door: s.door,
-    chaseStartTick:
-      s.phase === 'headStart' ? s.tick + clockTicks : s.tick + clockTicks - roundTicks,
+    // The head start has no round clock yet (-1, as the sim's own); the door opens on the host.
+    chaseStartTick: s.phase === 'headStart' ? -1 : s.tick + clockTicks - roundTicks,
     roundTicks,
     endTick: s.endTick,
     caughtBy: s.caughtBy,
@@ -73,6 +74,8 @@ export function simStateFromSnapshot(s: Snapshot, roundTicks: number): SimState 
       reach: m.reach ? { ...m.reach, to: { ...m.reach.to } } : null,
     },
     keepers,
+    // Stats are the host's (§6.11); the prediction keeps none.
+    stats: { nearestTicks: keepers.map(() => 0), nearMiss: null },
   };
 }
 
