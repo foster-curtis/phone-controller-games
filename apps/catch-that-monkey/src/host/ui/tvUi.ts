@@ -50,12 +50,6 @@ interface Mounted {
   update(view: TvView, ctx: UiContext): void;
 }
 
-function banner(text: string, extra = ''): HTMLElement {
-  const el = h('h1', `banner tv-banner raised ${extra}`.trim(), text);
-  el.dataset.role = 'banner';
-  return el;
-}
-
 function overlayFor(view: TvView): QuadrantOverlay {
   if (view.kind === 'headStart') return { kind: 'countdown', seconds: secondsLeft(view.endsInMs) };
   if (view.kind === 'gateOpen') return { kind: 'go' };

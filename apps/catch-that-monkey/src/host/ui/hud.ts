@@ -150,7 +150,7 @@ export function createHud(): Hud {
   const panel = createPanel();
   const corner = h('div', 'tv-corner-code code');
   corner.dataset.role = 'corner-code';
-  let quads: ReturnType<typeof createQuadrant>[] = [];
+  const quads: ReturnType<typeof createQuadrant>[] = [];
   el.append(timer.el, panel.el, corner);
   return {
     el,
