@@ -1022,7 +1022,7 @@ Rules:
   - [x] Fixed-gate roll + validator (#55–#57) + tests
   - [x] Door, head start, frozen phase + tests
   - [x] Events and stats (incl. near-miss, nearest-keeper time) + tests
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM2**
   - [ ] Codec, stream, interpolation, predictor + network-sim tests
   - [ ] Monkey phone scene (lazy chunk, CLIMB, corner map, context loss, warm-up, debug overlay)
