@@ -1,5 +1,11 @@
 /* TV layout (SPEC §6.12; brand/README.md): the three.js title scene fills the window, the lobby sits
-   over it as DOM. Colors, fonts and sizes come from brand.css only. */
+   over it as DOM. Colors, fonts and sizes come from brand.css only. Later sections (CTM6): lobby rows,
+   the in-round HUD overlays (SPEC §6.9, §6.12), the results screen (§6.11) and the offline gallery.
+   Quadrants carry no borders: a keeper's color lives in the name tag alone (§6.0). */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   height: 100%;
@@ -114,4 +120,391 @@ body {
 .pcg-fullscreen-btn:focus-visible {
   outline: 2px solid var(--select);
   outline-offset: 2px;
+}
+
+/* ---- player colors: one class sets the pair every tag, swatch and caught banner reads ---- */
+.pc-cobalt {
+  --pc: var(--player-cobalt);
+  --pc-on: var(--player-cobalt-on);
+}
+.pc-crimson {
+  --pc: var(--player-crimson);
+  --pc-on: var(--player-crimson-on);
+}
+.pc-berry {
+  --pc: var(--player-berry);
+  --pc-on: var(--player-berry-on);
+}
+.pc-sky {
+  --pc: var(--player-sky);
+  --pc-on: var(--player-sky-on);
+}
+.pc-rose {
+  --pc: var(--player-rose);
+  --pc-on: var(--player-rose-on);
+}
+
+/* ---- lobby rows (SPEC §6.14, §6.3) ---- */
+.lobby-list {
+  gap: var(--space-3);
+}
+
+.tv-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--bevel-edge-small));
+  text-align: left;
+}
+
+.tv-row[data-offline] {
+  opacity: 0.5;
+}
+
+.tv-swatch {
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--pc);
+  box-shadow:
+    inset 0 var(--bevel-lip-small) 0 var(--brand-paper),
+    inset 0 calc(-1 * var(--bevel-edge-small)) 0 var(--surface-edge);
+}
+
+.tv-look {
+  width: var(--space-12);
+  height: var(--space-12);
+  border-radius: var(--radius);
+  background: var(--pc);
+  object-fit: contain;
+}
+
+.tv-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tv-chip {
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + var(--bevel-edge-small));
+}
+
+.tv-chip-off {
+  color: var(--muted);
+  padding: var(--space-2) var(--space-3);
+}
+
+.tv-been {
+  width: var(--space-8);
+  height: var(--space-8);
+}
+
+.lobby-hint {
+  margin: var(--space-4) 0 0;
+  color: var(--muted);
+}
+
+.lobby-hint[data-can-start='true'] {
+  color: var(--accent-text);
+}
+
+/* ---- the TV UI layer (everything but the lobby) ---- */
+.tv-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.tv-ui .lobby {
+  pointer-events: auto;
+}
+
+.tv-view {
+  position: absolute;
+  inset: 0;
+}
+
+.tv-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.tv-banner {
+  margin: 0;
+  padding: var(--space-4) var(--space-8);
+  background: var(--scrim);
+  border-radius: var(--radius-panel);
+  font-size: clamp(40px, 9vh, 96px);
+}
+
+.tv-banner-monkey {
+  color: var(--leaf-text);
+}
+
+/* "Caught!" in the catching keeper's color; a hard dark drop keeps it readable on any shot. */
+.tv-caught {
+  color: var(--pc);
+  text-shadow: 0 0.06em 0 var(--brand-ink);
+}
+
+.tv-sub {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--scrim);
+  border-radius: var(--radius-pill);
+}
+
+/* ---- HUD overlays (SPEC §6.9, §6.12) ---- */
+.tv-hud {
+  position: absolute;
+  inset: 0;
+}
+
+.tv-quad {
+  position: absolute;
+  box-sizing: border-box;
+  /* No border, no outline: "No colored quadrant borders" (§6.0). */
+  border: 0;
+  outline: 0;
+}
+
+.tv-tag {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  max-width: 60%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-4) calc(var(--space-2) + var(--bevel-edge-small));
+  border-radius: var(--radius);
+  background: var(--pc);
+  color: var(--pc-on);
+  font: 400 clamp(18px, 3vh, 32px) / 1 var(--font-display);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow:
+    inset 0 var(--bevel-lip-small) 0 var(--brand-paper),
+    inset 0 calc(-1 * var(--bevel-edge-small)) 0 var(--surface-edge);
+}
+
+.tv-meter {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: var(--space-tv-safe);
+  padding: var(--space-2) var(--space-4) calc(var(--space-2) + var(--bevel-edge-small));
+  text-align: center;
+  font-size: clamp(22px, 4vh, 44px);
+}
+
+.tv-meter .meter {
+  display: inline-block;
+  font-size: inherit;
+}
+
+.tv-timer {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  font-size: clamp(22px, 4vh, 44px);
+}
+
+.tv-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.tv-overlay-label,
+.tv-overlay-big {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  color: var(--foreground);
+  text-shadow: 0 0.06em 0 var(--brand-ink);
+}
+
+.tv-overlay-big {
+  font-size: clamp(64px, 16vh, 160px);
+}
+
+.tv-reconnect {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+  font-size: clamp(28px, 6vh, 64px);
+}
+
+.tv-panel {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.tv-clock {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  height: 52%;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow:
+    inset 0 var(--bevel-lip) 0 var(--surface-lip),
+    inset 0 calc(-1 * var(--bevel-edge)) 0 var(--surface-edge);
+  font-size: clamp(32px, 8vh, 88px);
+}
+
+.tv-panel-logo {
+  height: 24%;
+  width: auto;
+}
+
+.tv-panel-code {
+  color: var(--accent-text);
+}
+
+.tv-corner-code {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  padding: var(--space-1) var(--space-3);
+  background: var(--scrim);
+  border-radius: var(--radius);
+  color: var(--accent-text);
+}
+
+/* ---- results (SPEC §6.11): keepers left, monkey right ---- */
+.tv-results {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  padding: var(--space-tv-safe);
+  background: var(--map-backdrop);
+  pointer-events: auto;
+}
+
+.tv-headline {
+  margin: 0;
+  text-align: center;
+  color: var(--accent-text);
+  font-size: clamp(48px, 11vh, 112px);
+}
+
+.tv-headline-monkey {
+  color: var(--leaf-text);
+}
+
+.tv-sides {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: var(--space-8);
+}
+
+.tv-side {
+  padding: var(--space-6);
+}
+
+.tv-side .h2 {
+  margin: 0 0 var(--space-4);
+}
+
+.tv-monkey-heading {
+  color: var(--leaf-text);
+}
+
+.tv-side-list,
+.tv-stat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.tv-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tv-result-row .tv-tag {
+  position: static;
+}
+
+.tv-result-row[data-catcher] {
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tv-badge {
+  padding: var(--space-1) var(--space-3) calc(var(--space-1) + var(--bevel-edge-small));
+  font: 400 18px / 1 var(--font-display);
+  text-transform: uppercase;
+}
+
+.tv-stat {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.tv-monkey-face {
+  width: var(--space-tv-safe);
+  height: var(--space-tv-safe);
+}
+
+/* ---- offline gallery (/?gallery=1): stand-in views behind the quadrants, no borders ---- */
+[data-gallery] {
+  background: var(--background);
+}
+
+[data-gallery]:is(
+    [data-view='headStart'],
+    [data-view='gateOpen'],
+    [data-view='chase'],
+    [data-view='paused'],
+    [data-view='resume']
+  ) {
+  background: var(--zoo-grass);
+}
+
+[data-gallery] .tv-quad:nth-child(odd) {
+  background: var(--zoo-grass-dark);
+}
+
+[data-gallery] .tv-panel {
+  background: var(--surface-strong);
+}
+
+.tv-gallery-label {
+  position: fixed;
+  left: var(--space-3);
+  bottom: var(--space-1);
+  z-index: 3;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  background: var(--scrim);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
 }

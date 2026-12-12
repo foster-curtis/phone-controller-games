@@ -1,0 +1,58 @@
+// Offline TV UI gallery (`/?gallery=1`; BUILD_PLAN CTM6, checkpoint C1): cycles every TV view with
+// fixtures for 2, 3 and 4 keepers, no relay and no WebGL. Auto-advances every few seconds; the
+// arrow keys step, space pauses, and `?gallery=1&view=<n>` pins one entry (e2e and screenshots).
+import { h } from './ui/dom';
+import { galleryEntries } from './ui/fixtures';
+import { createTvUi } from './ui/tvUi';
+
+const STEP_MS = 4000;
+
+export interface GalleryHandle {
+  show(index: number): void;
+  count: number;
+  stop(): void;
+}
+
+export function startGallery(parent: HTMLElement, search = location.search): GalleryHandle {
+  const entries = galleryEntries();
+  const params = new URLSearchParams(search);
+  const ui = createTvUi(parent, location.origin);
+  const bar = h('p', 'tv-gallery-label caption');
+  bar.dataset.role = 'gallery-label';
+  parent.append(bar);
+  parent.dataset.gallery = 'true';
+
+  let index = 0;
+  let paused = false;
+  const show = (i: number) => {
+    index = ((i % entries.length) + entries.length) % entries.length;
+    const e = entries[index]!;
+    ui.show(e.view, e.ctx);
+    bar.textContent = `${index + 1}/${entries.length}  ${e.label}`;
+    // Stand-in for the 3D viewports (CTM9): a plain wash behind each rectangle in the gallery only.
+    parent.dataset.view = e.view.kind;
+  };
+
+  const pinned = params.get('view');
+  show(pinned === null ? 0 : Number(pinned) || 0);
+  const timer =
+    pinned === null
+      ? window.setInterval(() => {
+          if (!paused) show(index + 1);
+        }, STEP_MS)
+      : 0;
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === 'ArrowRight') show(index + 1);
+    else if (ev.key === 'ArrowLeft') show(index - 1);
+    else if (ev.key === ' ') paused = !paused;
+  };
+  window.addEventListener('keydown', onKey);
+  return {
+    show,
+    count: entries.length,
+    stop() {
+      window.clearInterval(timer);
+      window.removeEventListener('keydown', onKey);
+    },
+  };
+}

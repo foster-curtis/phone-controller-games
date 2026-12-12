@@ -1,34 +1,32 @@
-// TV title / lobby (SPEC §6.12, §6.14; brand/README.md "TV title screen"): the wordmark lockup, the
-// tagline, the room code card and join QR, and the joined players' names. DOM over the three.js
-// title scene. Setup shell: no player colors, keeper looks, monkey toggle, Ready or Start yet.
+// TV title / lobby (SPEC §6.12, §6.13, §6.14, §6.3; brand/README.md "TV title screen"): the wordmark
+// lockup, the tagline, the room code card and join QR, and one row per joined player with color,
+// name, keeper look, Ready, the monkey toggle and the "been the monkey" mark. The title view is the
+// same screen before anyone has joined. DOM over the three.js title scene.
 import { joinUrl, qrMatrix } from '@pcg/game-kit';
 import wordmarkUrl from '../../brand/wordmark.svg?url';
 import { title } from '../../game.meta';
+import { ASSETS_2D } from '../assets/2d';
+import type { TvLobbyRow } from './round/types';
+import { h } from './ui/dom';
 
 /** SPEC §6.0 (decision #61). */
 export const TAGLINE = 'Net him if you can!';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
+/** What the title and lobby show: the room code and the joined rows (none = the title view). */
 export interface LobbyView {
   code: string | null;
-  names: string[];
+  players: TvLobbyRow[];
+  canStart: boolean;
+  minPlayers: number;
 }
 
 export interface Lobby {
   readonly root: HTMLElement;
   update(view: LobbyView): void;
-}
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  cls: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  el.className = cls;
-  if (text !== undefined) el.textContent = text;
-  return el;
+  /** `title` before anyone joined, `lobby` after (the `data-tv` marker). */
+  setKind(kind: 'title' | 'lobby'): void;
 }
 
 /** The join link as inline SVG: black on white with a 2-module quiet zone. */
@@ -57,9 +55,64 @@ export function qrSvg(text: string): SVGSVGElement {
   return svg;
 }
 
+/** The start hint under the rows (§6.14: Start needs 3+ players). */
+export function startHint(view: Pick<LobbyView, 'players' | 'canStart' | 'minPlayers'>): string {
+  if (view.canStart) return 'Leader: press START on your phone!';
+  const missing = Math.max(1, view.minPlayers - view.players.length);
+  return missing === 1 ? 'Need 1 more player to start' : `Need ${missing} more players to start`;
+}
+
+function row(p: TvLobbyRow): HTMLElement {
+  const li = h('li', `tv-row block-surface pc-${p.color}`);
+  li.dataset.role = 'row';
+  li.dataset.color = p.color;
+  if (!p.connected) li.dataset.offline = 'true';
+
+  const swatch = h('span', 'tv-swatch');
+  swatch.dataset.role = 'color';
+  const look = h('img', 'tv-look');
+  look.src = p.look === 'woman' ? ASSETS_2D.keeperWoman : ASSETS_2D.keeperMan;
+  look.alt = p.look === 'woman' ? 'Keeper (woman)' : 'Keeper (man)';
+  look.dataset.role = 'look';
+  look.dataset.look = p.look;
+  // `data-role=player` holds the name alone (the smoke spec reads it).
+  const name = h('span', 'name-tv', p.name);
+  name.dataset.role = 'player';
+
+  const chips = h('span', 'tv-chips');
+  if (p.leader) chips.append(h('span', 'caption tv-leader', 'Leader'));
+  const ready = h(
+    'span',
+    p.ready ? 'tv-chip tv-ready block button' : 'tv-chip tv-chip-off caption',
+    p.ready ? 'Ready' : 'Not ready',
+  );
+  ready.dataset.role = 'ready';
+  ready.dataset.ready = String(p.ready);
+  const toggle = h(
+    'span',
+    p.monkeyToggle ? 'tv-chip tv-monkey-on block-leaf button' : 'tv-chip tv-chip-off caption',
+    p.monkeyToggle ? 'Monkey!' : 'Keeper',
+  );
+  toggle.dataset.role = 'monkey-toggle';
+  toggle.dataset.on = String(p.monkeyToggle);
+  chips.append(ready, toggle);
+  if (p.beenMonkey) {
+    // §6.3: a small monkey face for "has been the monkey this cycle".
+    const mark = h('img', 'tv-been');
+    mark.src = ASSETS_2D.monkeyFace;
+    mark.alt = 'Has been the monkey';
+    mark.title = 'Has been the monkey';
+    mark.dataset.role = 'been-monkey';
+    chips.append(mark);
+  }
+  li.append(swatch, look, name, chips);
+  return li;
+}
+
 export function createLobby(parent: HTMLElement, origin: string): Lobby {
   const root = h('section', 'lobby');
   root.dataset.screen = 'lobby';
+  root.dataset.tv = 'title';
 
   const brand = h('div', 'lobby-brand');
   // The wordmark's text is outlined in the SVG; the <h1> carries the title for screen readers.
@@ -80,7 +133,9 @@ export function createLobby(parent: HTMLElement, origin: string): Lobby {
   const list = h('ul', 'lobby-list');
   list.dataset.role = 'players';
   const empty = h('p', 'caption lobby-empty', 'Waiting for players…');
-  players.append(h('h2', 'h2', 'Players'), list, empty);
+  const hint = h('p', 'label lobby-hint');
+  hint.dataset.role = 'start-hint';
+  players.append(h('h2', 'h2', 'Players'), list, empty, hint);
 
   root.append(brand, join, players);
   parent.append(root);
@@ -88,20 +143,20 @@ export function createLobby(parent: HTMLElement, origin: string): Lobby {
   let shownCode: string | null = null;
   return {
     root,
+    setKind(kind) {
+      root.dataset.tv = kind;
+    },
     update(view) {
       if (view.code !== shownCode) {
         shownCode = view.code;
         code.textContent = view.code ?? '····';
         qr.replaceChildren(...(view.code ? [qrSvg(joinUrl(origin, view.code))] : []));
       }
-      list.replaceChildren(
-        ...view.names.map((n) => {
-          const li = h('li', 'name-tv block-surface', n);
-          li.dataset.role = 'player';
-          return li;
-        }),
-      );
-      empty.hidden = view.names.length > 0;
+      list.replaceChildren(...view.players.map(row));
+      empty.hidden = view.players.length > 0;
+      hint.textContent = startHint(view);
+      hint.dataset.canStart = String(view.canStart);
+      hint.hidden = view.players.length === 0;
     },
   };
 }
