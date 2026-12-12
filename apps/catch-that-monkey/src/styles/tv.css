@@ -480,12 +480,12 @@ body {
 }
 
 [data-gallery]:is(
-    [data-view='headStart'],
-    [data-view='gateOpen'],
-    [data-view='chase'],
-    [data-view='paused'],
-    [data-view='resume']
-  ) {
+  [data-view='headStart'],
+  [data-view='gateOpen'],
+  [data-view='chase'],
+  [data-view='paused'],
+  [data-view='resume']
+) {
   background: var(--zoo-grass);
 }
 

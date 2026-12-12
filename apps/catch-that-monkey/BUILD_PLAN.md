@@ -1045,9 +1045,9 @@ Rules:
   - [ ] Lobby, role reveal, keeper controller, results, waiting, room full, paused, called off
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM6**
-  - [ ] Title + lobby views
-  - [ ] HUD components (tags, meters #58, timer, countdowns, panel, banners) + tests
-  - [ ] Bare results + gallery
+  - [x] Title + lobby views
+  - [x] HUD components (tags, meters #58, timer, countdowns, panel, banners) + tests
+  - [x] Bare results + gallery
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM7**
   - [ ] Keeper team brain + monkey brain + skill + tests
@@ -1219,6 +1219,11 @@ Format: `- [CTM#] decision: one line, with the reason.`
   Chromium for every app (CTM 5/5), but the other games' Firefox/WebKit compat projects can't launch
   here (`/opt/pw-browsers` has Chromium only, and sessions must not run `playwright install`), so
   those 17 tests failed to start; nothing CTM0 changed reaches them (lockfile adds only this app's deps).
+- [CTM6] decision: the UI takes a `UiContext` (`code`, `hud: HudModel`, `colors`) beside each `TvView`, because `TvView` carries no quadrant rectangles, meters or player colors for results and `src/host/round/types.ts` is CTM4's; CTM9 fills `hud`, CTM10 passes `colors`.
+- [CTM6] decision: the meter shows whole meters floored ("14 m" at 14.9), because rounding would show "15 m" in the red glow.
+- [CTM6] decision: `main.ts` builds the lobby view from the scaffold roster (placeholder color by join order, look man, nobody ready) until CTM10 wires the round machine, because wiring is out of scope and `smoke.spec.ts` must stay green (`data-role=player` holds the bare name).
+- [CTM6] decision: the gallery lazy-loads from `main.ts` on `?gallery=1`, draws no WebGL (stand-in grass washes behind quadrants), and `&view=<n>` pins one entry, because it must run offline and e2e needs a stable screenshot.
+- [CTM6] decision: jsdom tests use the `// @vitest-environment jsdom` pragma, because `vitest.config.ts` (not CTM6's) only runs `src/controller/**` in jsdom.
 
 - [plan] Preview URL: `https://ctm-preview.fostercurtis.dev` (branch `catch-that-monkey`), §9 steps 1–5 done by the user (2026-12-12).
 
