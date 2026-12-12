@@ -352,18 +352,20 @@ body {
 .tv-panel {
   position: absolute;
   box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
   padding: var(--space-4);
 }
 
 .tv-clock {
   display: grid;
   place-items: center;
+  flex: none;
   aspect-ratio: 1;
-  height: 52%;
+  height: 50%;
   border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow:
@@ -373,7 +375,8 @@ body {
 }
 
 .tv-panel-logo {
-  height: 24%;
+  flex: none;
+  height: 20%;
   width: auto;
 }
 
@@ -476,6 +479,8 @@ body {
 
 /* ---- offline gallery (/?gallery=1): stand-in views behind the quadrants, no borders ---- */
 [data-gallery] {
+  position: fixed;
+  inset: 0;
   background: var(--background);
 }
 
@@ -489,7 +494,7 @@ body {
   background: var(--zoo-grass);
 }
 
-[data-gallery] .tv-quad:nth-child(odd) {
+[data-gallery] .tv-quad:nth-child(even) {
   background: var(--zoo-grass-dark);
 }
 
