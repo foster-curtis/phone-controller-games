@@ -6,7 +6,7 @@
 import type { RoundLayout } from '../../content/maps/types';
 import type { KeeperLook, PhoneMsg, PhoneScreen, Role } from '../../shared/messages';
 import type { CueName, MusicState } from '../../shared/sfx';
-import type { SimEvent } from '../../shared/sim/types';
+import type { InputSourceKind, SimEvent } from '../../shared/sim/types';
 import type { PlayerColorId } from '../../shared/theme';
 import type { RoundSetup } from '../../shared/viewer/types';
 
@@ -47,6 +47,8 @@ export interface Player {
   waiting: boolean;
   /** Join order, for the lobby and stable tie-breaks. */
   joinIndex: number;
+  /** A debug bot (`?bots=`, §12.11): no phone, always ready, never leader. Added by CTM4. */
+  bot?: boolean;
 }
 
 /** The round being played: its active players, apart from the listed ones (§9 prep). */
@@ -59,6 +61,12 @@ export interface ActiveRound {
   monkey: string;
   /** Player ids of the keepers, in sim keeper index order. */
   keepers: string[];
+  /**
+   * Who drives each body (§9 "2-player support"): `human` (a connected phone), `bot`, or `idle` (a
+   * disconnected keeper stands still). The round machine always sets it and keeps it current; the
+   * wiring maps each kind to an `InputSource`. Added by CTM4.
+   */
+  sources?: { monkey: InputSourceKind; keepers: InputSourceKind[] };
 }
 
 /** The whole room the reducer owns. */
@@ -178,7 +186,8 @@ export type TvView =
   | { kind: 'lobby'; players: TvLobbyRow[]; canStart: boolean; minPlayers: number }
   | { kind: 'howToPlay'; card: number; cards: number }
   | { kind: 'pick'; monkeyName: string }
-  | { kind: 'intro' }
+  /** `monkeyName`: the pick is announced over the intro (CTM4: the pick phase is instant). */
+  | { kind: 'intro'; monkeyName?: string }
   | { kind: 'headStart'; endsInMs: number }
   | { kind: 'gateOpen' }
   | { kind: 'chase' }
