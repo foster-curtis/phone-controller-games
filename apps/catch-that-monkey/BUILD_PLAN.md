@@ -1043,7 +1043,7 @@ Rules:
 - **CTM5**
   - [x] Shell, router, dev mode
   - [x] Lobby, role reveal, keeper controller, results, waiting, room full, paused, called off
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM6**
   - [x] Title + lobby views
   - [x] HUD components (tags, meters #58, timer, countdowns, panel, banners) + tests
