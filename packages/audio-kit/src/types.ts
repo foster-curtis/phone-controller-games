@@ -190,6 +190,11 @@ export interface LintOptions {
   maxLengthS?: number;
   /** Bound for sequences, in seconds. Default 4. */
   maxSequenceS?: number;
+  /**
+   * The bank file's cue tuning (AU1, additive): a layered / sequence mix warns when its peak ×
+   * its cue `volume` goes over `maxPeak`. Without it, the raw mix peak is checked.
+   */
+  tuning?: Readonly<Record<string, CueTuning>>;
 }
 
 export interface LintResult {
