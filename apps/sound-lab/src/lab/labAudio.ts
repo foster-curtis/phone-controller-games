@@ -93,7 +93,7 @@ export function createLabAudio(bank: SoundBankFile): LabAudio {
       if (lintFor === b) return lintOut;
       lintFor = b;
       lintOut = guard('lint', new Map<string, LintResult>(), () => {
-        return new Map(lintBank(b.sounds).map((r) => [r.id, r]));
+        return new Map(lintBank(b.sounds, { tuning: b.tuning }).map((r) => [r.id, r]));
       });
       return lintOut;
     },
