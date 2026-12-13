@@ -235,6 +235,10 @@ export interface Song {
   readonly bpm: number;
   /** Default 4. */
   readonly beatsPerBar?: number;
+  /** Transport swing, 0..1 (a shuffle is about 0.5). Default 0. Added at AU2. */
+  readonly swing?: number;
+  /** The note value `swing` applies to. Default `8n`. Added at AU2. */
+  readonly swingSubdivision?: '8n' | '16n';
   /** Intensity levels, 0-based: `intensities` = 3 means 0, 1, 2. */
   readonly intensities: number;
   /** The quiet lobby level, in dB relative to full. E.g. -12. */
