@@ -42,6 +42,17 @@ const domGlobals = [
   ...['localStorage', 'sessionStorage', 'Storage', 'navigator', 'fetch', 'WebSocket'],
 ].map((name) => ({ name, message: 'No DOM here: plain TS that runs headless (SPEC §15.1).' }));
 
+// TV audio (SPEC §6.10 of Sunny Side, PLATFORM decision #14): never in the pure game logic, never on phones.
+const noAudio = {
+  regex: '^(@pcg/audio-kit|tone|zzfx)(/|$)',
+  message: 'Audio is TV-only and stays out of game logic: the host audio director plays it.',
+};
+// The sound lab is local-only: nothing ships or imports it (PLATFORM decision #14).
+const noLab = {
+  regex: '(^|/)sound-lab(/|$)|^@pcg/sound-lab(/|$)',
+  message: 'apps/sound-lab is a local dev tool: nothing imports it.',
+};
+
 // Package names of everything under apps/ (games and the relay), read from their package.json so a
 // new game is covered without editing this file.
 const appsDir = join(import.meta.dirname, 'apps');
@@ -50,6 +61,11 @@ const appPackages = readdirSync(appsDir)
   .filter((file) => existsSync(file))
   .map((file) => JSON.parse(readFileSync(file, 'utf8')).name)
   .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+// Folder names under apps/ (for the sound lab's one exception).
+const appDirs = readdirSync(appsDir).filter((dir) =>
+  existsSync(join(appsDir, dir, 'package.json')),
+);
 
 export default defineConfig(
   {
@@ -84,11 +100,18 @@ export default defineConfig(
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
+  // Every app: never the sound lab. (Later blocks for the same files list noLab again: a later block
+  // replaces an earlier one's options for the same rule.)
+  {
+    files: ['apps/**'],
+    ignores: ['apps/sound-lab/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [noLab] }] },
+  },
   // Boundary rules (frozen at F0), applied to every game that follows the apps/<game> layout.
   {
     files: ['apps/*/src/host/sim/**', 'apps/*/src/host/match/**'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [phaser, netClient] }],
+      'no-restricted-imports': ['error', { patterns: [phaser, netClient, noAudio, noLab] }],
     },
   },
   // Fort Frenzy layout (SPEC §15.1): the deterministic sim and the extraction-ready systems/party.
@@ -103,7 +126,10 @@ export default defineConfig(
       'apps/catch-that-monkey/src/shared/sim/**',
     ],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [phaser, noNet, presentation] }],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [phaser, noNet, presentation, noAudio, noLab] },
+      ],
       'no-restricted-globals': ['error', ...domGlobals],
     },
   },
@@ -147,6 +173,8 @@ export default defineConfig(
             presentation,
             content,
             simFolder,
+            noAudio,
+            noLab,
             {
               regex: `^(\\.\\./){2,}|^(${appPackages.join('|')})(/|$)`,
               message:
@@ -169,6 +197,8 @@ export default defineConfig(
             presentation,
             content,
             simFolder,
+            noAudio,
+            noLab,
             {
               regex: `^\\.\\./|^(${appPackages.join('|')})(/|$)`,
               message: 'party/ imports only packages and its own files (SPEC §15.1).',
@@ -186,6 +216,8 @@ export default defineConfig(
         {
           patterns: [
             phaser,
+            noAudio,
+            noLab,
             {
               regex: '(^|/)host(/|$)',
               message: 'The controller must not import host code (phones never load it).',
@@ -223,6 +255,44 @@ export default defineConfig(
             {
               regex: `(^|/)apps/(?![^/]+/game\\.meta\\.ts$)|^(${appPackages.join('|')})(/|$)`,
               message: 'The catalog imports only apps/<game>/game.meta.ts from apps/.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The sound lab's one exception (PLATFORM decision #14): it may read other apps' banks and
+    // their music (`apps/<app>/src/audio/**`), and nothing else from them.
+    files: ['apps/sound-lab/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            phaser,
+            {
+              regex: `(^|/)apps/(?!(${appDirs.join('|')})/src/audio/)|^(\\.\\./)+(${appDirs.filter((d) => d !== 'sound-lab').join('|')})/(?!src/audio/)|^(${appPackages.join('|')})(/|$)`,
+              message: 'The sound lab imports only apps/<app>/src/audio/** from other apps.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Extraction-ready host settings menu (Sunny Side SPEC §6.10.5): nothing from the game.
+    files: ['apps/*/src/host/settings/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            phaser,
+            noLab,
+            {
+              regex: `^\\.\\./|^(${appPackages.join('|')})(/|$)`,
+              message: 'settings/ imports only packages and its own files (extraction-ready).',
             },
           ],
         },
