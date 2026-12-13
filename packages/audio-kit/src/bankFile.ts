@@ -25,7 +25,8 @@
 // (`[a-z][a-z0-9_]*`). Sound order is kept as loaded; new ids append. Anything outside the
 // markers (header comment, imports, other exports) is the game's and Save leaves it untouched.
 // Each `sounds` line can carry a trailing `// …` comment; Save keeps those, so notes beside the
-// arrays survive.
+// arrays survive. Contract+ (AU3): a sequence step line may carry one too; Save keeps it, keyed by
+// the step's `at` and `sound`.
 import type { SoundBankFile } from './types';
 
 export const BANK_BEGIN = '// @pcg-audio-bank:begin';
