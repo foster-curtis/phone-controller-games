@@ -4,6 +4,7 @@
 import { h } from './ui/dom';
 import { galleryEntries } from './ui/fixtures';
 import { createTvUi } from './ui/tvUi';
+import { startView3dGallery } from './view3d/gallery3d';
 
 const STEP_MS = 4000;
 
@@ -14,6 +15,11 @@ export interface GalleryHandle {
 }
 
 export function startGallery(parent: HTMLElement, search = location.search): GalleryHandle {
+  // `view3d=1` (CTM9): the real split-screen renderer instead of the fixtures.
+  if (new URLSearchParams(search).get('view3d') === '1') {
+    const v3 = startView3dGallery(parent, search);
+    return { show: () => undefined, count: 1, stop: v3.stop };
+  }
   const entries = galleryEntries();
   const params = new URLSearchParams(search);
   const ui = createTvUi(parent, location.origin);

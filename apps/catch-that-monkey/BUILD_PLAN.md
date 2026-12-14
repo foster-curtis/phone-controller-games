@@ -1060,9 +1060,9 @@ Rules:
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C3 (layouts + landmark lists)
 - **CTM9**
-  - [ ] Layouts 2/3/4 + panel + overlay rects + tests
-  - [ ] Overview placement (no monkey, no vines) + tests
-  - [ ] Warm-up, context loss, gallery e2e
+  - [x] Layouts 2/3/4 + panel + overlay rects + tests
+  - [x] Overview placement (no monkey, no vines) + tests
+  - [x] Warm-up, context loss, gallery e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM10**
   - [ ] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
@@ -1454,3 +1454,9 @@ phone-controller-games monorepo. You run in an ephemeral cloud sandbox: anything
 
 {Optional: "Checkpoint approved: C1. Preview URL: https://…" / "C2 notes: …" / "Art branch pushed" / "Audio delivered"}
 ```
+- [CTM9] decision: `createTvRenderer(canvas, {world, map, layout, keepers, ...})` also takes the `map` and `layout` the world was built from, because `World` doesn't keep them and the overview needs them; `keepers` is a list of `{color}` (2 to 4).
+- [CTM9] decision: the renderer publishes `HudRects` (rects per keeper, panel, timer, overview; `onLayout`, `hudRects()`), and `toHudModel(rects, vms, timerMs, code)` joins them with the host's view models into CTM6's `HudModel`, because CTM6 has no `ui/index.ts` and the types live in `ui/types.ts`.
+- [CTM9] decision: the TV overview (`view3d/overview.ts`) is the only place a TV `OverviewMap` is built, `showMonkey: false`, and its `draw` takes keeper dots only (it passes `null` for the monkey), so no TV path can show the monkey; the shared map never draws vines.
+- [CTM9] decision: the sun's shadow map is rendered once per frame (`shadowMap.autoUpdate = false`, `needsUpdate` each frame) instead of once per viewport, because it is the same for every view.
+- [CTM9] decision: full-screen shot mode is `setShot(shot, zoom)` taking a `Shot` from `pickShot` (CTM12 picks it and runs the choreography); in it the HUD rects are empty and the overview hides.
+- [CTM9] decision: `?gallery=1&view3d=1[&keepers=2|3|4][&seed=n]` (`view3d/gallery3d.ts`) runs the test zoo with spike bots (`createBots` 'play') and restarts a round 3 s after it ends; `window.__view3d` carries counters for e2e. Edit outside Owns: `src/host/gallery.ts` got a 4-line branch (`view3d=1` hands off to `startView3dGallery`) and its import.

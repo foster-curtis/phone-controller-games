@@ -1,0 +1,73 @@
+// CTM9: the split-screen TV renderer (SPEC §6.12, §12.8; BUILD_PLAN CTM9): `/?gallery=1&view3d=1` at
+// 2, 3 and 4 keepers draws, the HUD overlay count matches the keeper count (the panel only at 3), the
+// overview sits where the views meet, and a simulated `webglcontextlost` + restore keeps drawing.
+// Headless WebGL is SwiftShader: no frame-rate assertions.
+import type { Page } from '@playwright/test';
+import { TV_VIEWPORT, expect, test, watchErrors } from './helpers';
+
+interface Hooks {
+  keepers: number;
+  frames: number;
+  calls: number;
+  contextLosses: number;
+  contextRestores: number;
+  lost: boolean;
+}
+type HookWindow = { __view3d?: Hooks };
+
+const hooks = (page: Page) =>
+  page.evaluate(() => {
+    const h = (window as HookWindow).__view3d;
+    return h ? { ...h } : null;
+  });
+
+for (const keepers of [2, 3, 4]) {
+  test(`gallery view3d draws ${keepers} keepers`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize(TV_VIEWPORT);
+    await page.goto(`/?gallery=1&view3d=1&keepers=${keepers}`);
+    await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(10);
+    const h = (await hooks(page))!;
+    expect(h.keepers).toBe(keepers);
+    expect(h.calls).toBeGreaterThan(0);
+
+    await expect(page.locator('canvas.tv-gl')).toHaveCount(1);
+    await expect(page.locator('[data-role=quadrant]')).toHaveCount(keepers);
+    await expect(page.locator('[data-role=panel]:visible')).toHaveCount(keepers === 3 ? 1 : 0);
+    await expect(page.locator('[data-role=timer]:visible')).toHaveCount(keepers === 3 ? 0 : 1);
+
+    // The overview map sits where the views meet, 15–20% of TV height.
+    const box = (await page.locator('[data-role=tv-overview] canvas').boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - TV_VIEWPORT.width / 2)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - TV_VIEWPORT.height / 2)).toBeLessThan(2);
+    expect(box.height / TV_VIEWPORT.height).toBeGreaterThanOrEqual(0.15);
+    expect(box.height / TV_VIEWPORT.height).toBeLessThanOrEqual(0.2);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a simulated context loss and restore keeps drawing', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize(TV_VIEWPORT);
+  await page.goto('/?gallery=1&view3d=1&keepers=4');
+  await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(10);
+
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas.tv-gl')!;
+    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    (window as unknown as { __lose: unknown }).__lose = gl?.getExtension('WEBGL_lose_context');
+    (window as unknown as { __lose: { loseContext(): void } }).__lose.loseContext();
+  });
+  await expect.poll(async () => (await hooks(page))?.contextLosses ?? 0).toBe(1);
+  await expect(page.locator('[data-role=tv-lost]')).toBeVisible();
+  expect((await hooks(page))!.lost).toBe(true);
+
+  await page.evaluate(() =>
+    (window as unknown as { __lose: { restoreContext(): void } }).__lose.restoreContext(),
+  );
+  await expect.poll(async () => (await hooks(page))?.contextRestores ?? 0).toBe(1);
+  await expect(page.locator('[data-role=tv-lost]')).toBeHidden();
+  const before = (await hooks(page))!.frames;
+  await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(before + 10);
+  expect(errors).toEqual([]);
+});
