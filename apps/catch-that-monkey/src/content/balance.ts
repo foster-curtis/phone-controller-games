@@ -73,6 +73,10 @@ export const BALANCE = {
   /** Distance meter: brighter glow and shake under this (decision #58). Meters. */
   meterShakeM: 7,
 
+  // ---- Maps (§6.5, CTM8) ----
+  /** Map check: no walkable point is farther than this (path, m) from a loop around a structure. */
+  maxRunToLoopM: 12,
+
   // ---- Endings and results (§6.9–§6.11) ----
   /** Catch cam, including the catcher getting up and gloating. */
   catchCamS: 3,

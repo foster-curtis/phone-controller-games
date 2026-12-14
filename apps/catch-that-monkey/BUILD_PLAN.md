@@ -1055,8 +1055,8 @@ Rules:
   - [ ] Harness + report
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM8**
-  - [ ] zoo2, zoo3, zoo4 + validator tests
-  - [ ] Map viewer + e2e; landmark lists in SPEC §12.7
+  - [x] zoo2, zoo3, zoo4 + validator tests
+  - [x] Map viewer + e2e; landmark lists in SPEC §12.7
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C3 (layouts + landmark lists)
 - **CTM9**
@@ -1355,6 +1355,14 @@ Format: `- [CTM#] decision: one line, with the reason.`
   `DEFAULT_OCCLUSION_MODE` are what CTM9/CTM10 read and `/camlab` uses with no params; `frozen`,
   `fixed`, `pull`, `fade`, `off` stay debug params (SPEC §12.6, §12.8, §12.12 #20). SPEC §10 item 1
   now points at §12.1's C1 record.
+- [CTM8] decision: new balance key `maxRunToLoopM` = 12 (additive, as the CTM8 entry allows), because the "no point far from a loop" check needs a tunable limit.
+- [CTM8] decision: the test zoo leaves the registry and becomes `DEBUG_MAPS` (`mapById('test')` and its id still resolve), because the registry now serves one real zoo per keeper count and the round machine must never pick the test zoo.
+- [CTM8] decision: landmarks reuse the existing `PropKind`s (the 3D zoo only draws those, and `types.ts` stays untouched); extra names such as Penguin Pool, Lily Pond, Reptile House and Big Rock are stand-ins re-kinded by the art pass after C3, because adding kinds would need renderer changes behind the art boundary.
+- [CTM8] decision: a structure's "loop" is a ring of keeper-walkable cells within 4 m of its edge on the all-gates-open grid (found as a blocked region that cannot reach the map edge); "small loops" per map count blocked islands that don't touch the edge; the viewer shows the tightest band per landmark for the open map and for the current roll, because a plain graph cycle exists in any open floor.
+- [CTM8] decision: zoo gate and vine counts are zoo2 5 gates / 2 closed / 2 vines, zoo3 7 / 2–3 / 2–3, zoo4 8 / 3–4 / 3–4, with pens that have 3–4 gates and divider spurs with 1–2, because a pen with only 2 gates fails the no-dead-end rule on most rolls (worst re-roll count in 2000 seeds: 7, 11, 15).
+- [CTM8] decision: `/mapview` always installs `window.__pcg` (it is a dev page, not a room), because the e2e reads the roll through it without `?debug=1`.
+- [CTM8] decision: walk mode leaves the enclosure door open and lets Space/Climb hop a closed gate or swing a vine end within `climbReach`, because it is a feel-the-distances tool, not the round; a seed step restarts the walk.
+- [CTM8] decision: map tests live in `src/content/maps/__tests__/` and `e2e/ctm0-pages.spec.ts` is deleted (its only case was the mapview stub), because `src/content/__tests__/` is outside CTM8's Owns.
 
 ## 9. Final handoff (and early setup)
 

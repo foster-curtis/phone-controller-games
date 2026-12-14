@@ -2,9 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <title>Catch That Monkey! · Map viewer</title>
-    <!-- Dev page stub (BUILD_PLAN CTM0, SPEC §12.11): a build input so it deploys to previews for its checkpoint. Brand head as in index.html. -->
+    <!-- Checkpoint page (BUILD_PLAN CTM8, SPEC §12.11): a build input so it deploys to previews for C3. Brand head as in index.html. -->
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
     <link rel="apple-touch-icon" href="/apple-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -15,16 +18,9 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Titan+One&family=Geist:wght@400;600&family=JetBrains+Mono:wght@600&display=swap"
     />
-    <link rel="stylesheet" href="/src/styles/brand.css" />
   </head>
   <body data-entry="mapview">
-    <main style="display: grid; place-items: center; min-height: 100vh; text-align: center">
-      <div>
-        <h1 style="font-family: var(--font-display); text-transform: uppercase">Map viewer</h1>
-        <p data-stub="mapview" style="font-family: var(--font-sans)">
-          Coming in CTM8: the three zoos and their landmark lists (checkpoint C3).
-        </p>
-      </div>
-    </main>
+    <div id="mapview"></div>
+    <script type="module" src="/src/mapview/main.ts"></script>
   </body>
 </html>

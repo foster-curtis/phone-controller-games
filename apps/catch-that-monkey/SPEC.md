@@ -620,7 +620,25 @@ Format in `src/content/maps/types.ts` (frozen at CTM0). A `MapDef` is fixed, han
 
 `RoundLayout` is a round's random part: every gate's state, the filled vine slot ids, the seed and the rolls it took. Runtime modules read the compiled `ZooMap` (`toZooMap(def)`: boundary hedges spelled out, landmarks merged into the props, the `closedGates` and `vines` ranges carried over), which stays the sim's and renderer's map type.
 
-**Registry** (`src/content/maps/index.ts`, append-only): `MAPS` keyed by keeper count with a list per count (§9 "more maps"), `mapsFor(n)`, `mapById(id)`. Until CTM8 the test zoo (`test-zoo-4`) serves 2, 3 and 4 keepers. Landmark lists per map are recorded here once C3 approves them (CTM8).
+**Registry** (`src/content/maps/index.ts`, append-only): `MAPS` keyed by keeper count with a list per count (§9 "more maps"), `mapsFor(n)`, `mapById(id)`. Each count has one zoo: `zoo2` (2 keepers), `zoo3` (3), `zoo4` (4). The spike's test zoo (`test-zoo-4`) is no longer in the registry: it is a debug map in `DEBUG_MAPS`, reached by `mapById('test')` (`?map=test`), never picked by the round machine.
+
+**The three zoos** (CTM8, drafts until C3 approves them; `src/content/maps/zoo{2,3,4}.ts`, helpers in `kit.ts`). North is z = 0. Every zoo is an open plaza dotted with structures, with a fenced aviary yard (and in `zoo3`/`zoo4` a fenced penguin yard) whose gates sit in its fences, a divider spur with a gate, and trees as tight loops.
+
+| Map | Size | Gates | Closed / round | Vine slots (obstacles) | Vines / round | Landmarks |
+|---|---|---|---|---|---|---|
+| `zoo2` | 44 × 34 m | 5 | 2 | 4 (pond, aviary yard, divider) | 2 | 7 |
+| `zoo3` | 54 × 40 m | 7 | 2–3 | 5 (pond, penguin yard, aviary yard, fountain) | 2–3 | 8 |
+| `zoo4` | 66 × 50 m | 8 | 3–4 | 6 (pond, lily pond, penguin yard, aviary yard, fountain) | 3–4 | 10 |
+
+**Landmark lists** (names are the callouts; `kind` is the stand-in the 3D spike draws until the art pass, which may re-kind them; shapes are all distinct). Draft for C3:
+
+- `zoo2`: Gift Shop (NW, wide box), Snack Stand (NE, small box), Fountain (center, ring), Aviary (SW yard, dome), Duck Pond (SE, big round pond), Big Rock (west, rock), Flower Beds (east of the enclosure, planter).
+- `zoo3`: Gift Shop (NW), Snack Stand (NE), Fountain (south of the door), Aviary (SW yard), Duck Pond (SE), Penguin Pool (E yard), Big Rock (north-west, by the shop), Flower Beds (west).
+- `zoo4`: Gift Shop (NW), Snack Stand (NE), Fountain (south of the door), Aviary (SW yard), Duck Pond (SE), Penguin Pool (E yard), Lily Pond (west of the enclosure), Reptile House (west, long box), Big Rock (south-east of the fountain), Flower Beds (south).
+
+**Map checks** (unit tests, `src/content/maps/__tests__/layout.test.ts`, helpers in `src/content/maps/analysis.ts`): every map × 500 seeds passes the validator within 20 rolls; gate positions never change and counts stay in range; every structure 2 m or wider (landmarks, props, the enclosure) has a walkable loop around it within 4 m of its edge (all gates open); no walkable point is farther than `BALANCE.maxRunToLoopM` (12 m, by path) from such a loop; map area grows with keeper count. "Small loops" are blocked islands (8-connected on the keeper walk grid) that do not touch the map edge. Walk grid: a keeper's body, enclosure door shut.
+
+**Map viewer** (`/mapview`, `src/mapview/`): top-down canvas (walkable space, blocked shapes, gates by state, vine slots and the round's vines with trunks, landmarks with names, enclosure and door, spawns), a seed stepper with the roll's gates, vines, validator verdict and re-roll count, a per-structure loop table, a walk mode (WASD, or drag on a touch screen; Space or the Climb button hops a closed gate or swings a vine end), and `?3d=1` for the 3D zoo from the art boundary. `window.__pcg` exposes `seed`, `gateStates()`, `gatePositions()`, `vines()`, `validation()`, `next()`, `prev()`, `setSeed()` for e2e.
 
 **Validator rules** (run after each seeded roll; re-roll on failure, deterministic per seed):
 
@@ -702,3 +720,4 @@ The roll (CTM1) sets every fixed gate: a seeded count of closed gates within `cl
 | 18 | 2026-12-11 | Harness runner | `tsx` (already pinned in the repo) | No Vite features needed; one runner for the repo |
 | 19 | 2026-12-14 | Monkey phone quality defaults | Keep what C1 tested: DPR cap 1.5, blob shadows, far 60 m, display-rate fps (new key `phoneFpsCap` 0); all four in `balance.ts` | 60 FPS, frame p95 16.8 ms, not warm, feels instant on the one phone tested (§12.1); no older-phone data, so the lower settings stay as knobs for CTM16 |
 | 20 | 2026-12-14 | Steering and occlusion modes (C2) | Steering `live` (`DEFAULT_STEER_MODE`) and occlusion `both` (`DEFAULT_OCCLUSION_MODE`) on the TV and the monkey's phone; `frozen`, `fixed`, `pull`, `fade`, `off` stay as `/camlab` debug params (§12.6, §12.8) | The user's C2 notes: works best on both screens, the camera never hides the character, no motion sickness or fast swings |
+| 21 | 2026-12-14 | Map checks (CTM8) | New balance key `maxRunToLoopM` (12 m); a loop around a structure is a ring of walkable cells within 4 m of its edge, found on the keeper walk grid with every gate open | Makes "many small loops, no dead ends" (§6.5) a unit test; the 12 m start is tuned at C3 |
