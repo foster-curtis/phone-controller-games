@@ -1053,7 +1053,7 @@ Rules:
 - **CTM7**
   - [x] Keeper team brain + monkey brain + skill + tests
   - [x] Harness + report
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM8**
   - [x] zoo2, zoo3, zoo4 + validator tests
   - [x] Map viewer + e2e; landmark lists in SPEC §12.7
