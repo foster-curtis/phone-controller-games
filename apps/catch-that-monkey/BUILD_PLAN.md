@@ -1011,6 +1011,7 @@ Rules:
 
 - [x] Pre-flight green (S1)
 - [x] Pre-flight green (S2)
+- [x] Pre-flight green (S3)
 - **CTM0**
   - [x] SPEC §12.2–§12.12 written; §6.9 numbering fixed
   - [x] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
@@ -1034,7 +1035,7 @@ Rules:
   - [x] Steering module + tests
   - [x] Camera lab + e2e
   - [x] Merged to `catch-that-monkey` and pushed
-  - [ ] User approved C2 (camera and steering feel)
+  - [x] User approved C2 (camera and steering feel)
 - **CTM4**
   - [x] Room reducer, roster, colors, looks, leader + tests
   - [x] Monkey pick rotation (SPEC §6.3 examples) + tests
