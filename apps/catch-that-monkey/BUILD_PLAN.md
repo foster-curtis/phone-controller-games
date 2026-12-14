@@ -1063,7 +1063,7 @@ Rules:
   - [x] Layouts 2/3/4 + panel + overlay rects + tests
   - [x] Overview placement (no monkey, no vines) + tests
   - [x] Warm-up, context loss, gallery e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM10**
   - [ ] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
   - [ ] Phone wiring (keeper sender, monkey chunk, seq inputs)
