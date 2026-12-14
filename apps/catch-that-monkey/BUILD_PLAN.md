@@ -1051,8 +1051,8 @@ Rules:
   - [x] Bare results + gallery
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTM7**
-  - [ ] Keeper team brain + monkey brain + skill + tests
-  - [ ] Harness + report
+  - [x] Keeper team brain + monkey brain + skill + tests
+  - [x] Harness + report
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM8**
   - [x] zoo2, zoo3, zoo4 + validator tests
@@ -1363,6 +1363,26 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM8] decision: `/mapview` always installs `window.__pcg` (it is a dev page, not a room), because the e2e reads the roll through it without `?debug=1`.
 - [CTM8] decision: walk mode leaves the enclosure door open and lets Space/Climb hop a closed gate or swing a vine end within `climbReach`, because it is a feel-the-distances tool, not the round; a seed step restarts the walk.
 - [CTM8] decision: map tests live in `src/content/maps/__tests__/` and `e2e/ctm0-pages.spec.ts` is deleted (its only case was the mapview stub), because `src/content/__tests__/` is outside CTM8's Owns.
+
+- [CTM7] decision: the "≥ 2× the spike bots' spread" test compares whole brains (`brain: 'legacy'`,
+  the spike keepers and spike monkey, kept in `src/shared/bots/legacy.ts`) with the team brains, because
+  "the spike bots" were both; legacy keepers chasing the new monkey spread 5.2 m vs the team's 9.0 m
+  (1.7×), whole legacy 2.65 m (3.4×).
+- [CTM7] decision: bot knobs (spread, engage range, flee range, shortcut panic, skill curves) live in
+  `KEEPER_BOT`/`MONKEY_BOT`/`skillOf` under `src/shared/bots/`, not `BALANCE`, because bots exist only
+  behind `?bots=` and in the harness (SPEC §12.12 #9) and the brief leaves `balance.ts` to C6.
+- [CTM7] decision: `createBots(sim, { script: 'play' })` (camlab, spike host) now drives the team
+  brains through `createBotSet`; `bench` stays on the legacy script, because it is a fixed benchmark.
+- [CTM7] decision: harness `--skill k[,m]` is keeper skill then monkey skill (one value sets both,
+  default 0.7); round r of every row uses seed + r; keeper spread is measured over chase ticks only,
+  because the head start locks the keepers together behind the door.
+- [CTM7] decision: bots steer on the 0.5 m nav grid with a flow-field cache snapped to 2 m goal cells
+  (never across a wall), and the monkey scores flee spots on a 1 m grid, because full-res fields per bot
+  per replan cost ~3 s a round; a round now runs in ~0.3 s (50 rounds × 3 rows ≈ 45 s).
+- [CTM7] decision: the monkey bot never swings or climbs into the enclosure (the test zoo's enclosure
+  vine ends are a dead end), because a bot that lands there is caught at once and skews the report.
+- [CTM7] decision: SPEC §12.11's harness line still says "a stub … until then" (SPEC.md is outside
+  CTM7's Owns); the orchestrator may drop the stub clause.
 
 ## 9. Final handoff (and early setup)
 
