@@ -1057,7 +1057,7 @@ Rules:
 - **CTM8**
   - [x] zoo2, zoo3, zoo4 + validator tests
   - [x] Map viewer + e2e; landmark lists in SPEC §12.7
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C3 (layouts + landmark lists)
 - **CTM9**
   - [x] Layouts 2/3/4 + panel + overlay rects + tests
