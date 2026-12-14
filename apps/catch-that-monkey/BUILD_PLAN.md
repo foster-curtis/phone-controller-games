@@ -1383,6 +1383,10 @@ Format: `- [CTM#] decision: one line, with the reason.`
   vine ends are a dead end), because a bot that lands there is caught at once and skews the report.
 - [CTM7] decision: SPEC §12.11's harness line still says "a stub … until then" (SPEC.md is outside
   CTM7's Owns); the orchestrator may drop the stub clause.
+- [CTM7] decision: `reports/balance-2026-12-14.*` was regenerated after rebasing onto CTM8, so it covers
+  zoo2/zoo3/zoo4 (catch 96–98%, median survival 10–14 s); the unit tests keep TEST_ZOO, because the
+  brief pins the spread and gate/vine checks there. The CTM8 phases-test blocker (§7) still fails the
+  gate; nothing else does.
 
 ## 9. Final handoff (and early setup)
 
