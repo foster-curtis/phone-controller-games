@@ -1028,7 +1028,7 @@ Rules:
   - [x] Monkey phone scene (lazy chunk, CLIMB, corner map, context loss, warm-up, debug overlay)
   - [x] Spike pages + spike e2e
   - [x] Merged to `catch-that-monkey` and pushed
-  - [ ] User approved C1 (prediction on a real phone); numbers in SPEC §12.1
+  - [x] User approved C1 (prediction on a real phone); numbers in SPEC §12.1
 - **CTM3**
   - [x] Occlusion pull-in / fade + tests
   - [x] Steering module + tests
