@@ -1338,6 +1338,16 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM2] decision: `e2e/ctm0-pages.spec.ts` still expects the spike stub ("Coming in CTM2"); the
   file is outside CTM2's Owns, so its `/spike.html` case fails until its `['spike', 'CTM2']` row is
   removed (orchestrator, one line). Every other CTM e2e spec is green.
+- [CTM2-fix-2] decision: C1 (one phone, Adreno 650, Edge 158: 60 FPS, frame p95 16.8 ms,
+  prediction p95 0.09 m, not warm) keeps the tested settings as the monkey phone's defaults (DPR
+  cap 1.5, blob shadows, far 60 m, display-rate fps); the frame cap moves from a literal in
+  `quality.ts` to the new additive key `BALANCE.phoneFpsCap` (0), so all four live in `balance.ts`
+  (SPEC §12.12 #19). No older phone was tested, so the lower settings stay as `?dpr=&shadows=&far=&fps=`
+  knobs for CTM16.
+- [CTM2-fix-2] decision: the lock-the-phone result (keepers kept chasing and netted the frozen
+  monkey; the spike restarted the round) is recorded in SPEC §12.1 as expected spike behaviour that
+  confirms CTM11's monkey stall pause (SPEC §12.12 #8); no pause logic in the spike. SPEC §10 item 1
+  still reads "to be recorded" (outside this fix's Owns; the orchestrator may close it).
 
 ## 9. Final handoff (and early setup)
 

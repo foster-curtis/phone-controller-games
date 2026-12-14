@@ -489,11 +489,20 @@ Spike branch `spike/catch-that-monkey-3d` (never merged); code and full notes in
 
 - **Built:** a plain-TS sim (fixed 60 Hz step, equal-speed circle bodies, solid bodies, committed climbs and swings, the dive and catch windows, bots), one fixed test zoo with the layout validator, `tv.html` (2/3/4-keeper split screen, panel quadrant, overview map, distance meters, catch cam) and `phone.html` (lazy scene chunk, joystick, CLIMB, corner map), all art as procedural primitives, two CC0 glTF props to prove the loader, and a `?bench=1` 30 s scripted chase.
 - **TV result (Foster's laptop, Intel Arc 140V, 4 views, 1216×490 css at DPR 1.5, AA and shadows on):** 117.6 FPS average, frame time 8.3 ms median, 8.5 ms p95, 8.8 ms p99; 4 of 3,528 frames over 33 ms (worst 225 ms, likely first-use shader compiles; see the warm-up rule in §5); 99 draw calls and 39.8k triangles per frame.
-- **Phone result:** not yet recorded (§10).
+- **Phone result:** see "Phone results (C1, 2026-12-14)" below.
 - **Sizes (gzip):** `tv.html` JS ~180 KB; monkey phone initial JS ~2 KB, lazy scene chunk ~179 KB (three.js is ~150 KB of it). Keeper phones never load it.
 - **Decision:** 3D with three.js, art built in code (decisions #53, #54).
 - **Worth carrying into the app:** the sim (`src/sim/`, with its tests), the map data and layout validator (updated for fixed gate positions, #55), the split-screen renderer, follow cameras, catch-cam angle picker, overview map, the bench and HUD as debug tools, and the procedural art as the starting point for the art pass.
 - **Known issues to fix in the build:** follow cameras can be blocked by trees or buildings for a moment (no fade-out or pull-in yet); camera-relative steering drifts when the camera turns behind the character (compare with `?cam=fixed`); keeper bots bunch up; the escape intro and door rattle aren't built.
+
+**Phone results (C1, 2026-12-14).** The CTM2 prediction spike (`/spike?code=…&debug=1`) through the deployed relay, on one phone:
+
+- **Device:** Galaxy Note 20 Ultra-class (reported as "Galaxy Note 20 XL"), GPU ANGLE (Qualcomm, Adreno (TM) 650, OpenGL ES 3.2), Android 10, Microsoft Edge 158 (`Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 EdgA/158.0.0.0`).
+- **Numbers (debug overlay):** RTT 65 ms; snapshots 20.0 Hz, 144 B; prediction error 0.01 m, p95 0.09 m; FPS 60, frame p95 16.8 ms; predict on, resyncs 0, unacked 11; dpr 1.50 (cap 1.5), shadows blob, far 60 m, fps display; 31 draw calls, 20.8k triangles.
+- **Verdict:** the monkey feels instant ("moves just fine"); no snap or rubber-band reported; everything worked; the phone was not warm after a few minutes (~3); the scene came back after unlock.
+- **Quality defaults:** the tested settings stay the phone defaults (`phonePixelRatio` 1.5, `phoneShadows` false = blob shadows, `phoneDrawDistanceM` 60, `phoneFpsCap` 0 = display rate; #19).
+- **Coverage:** only one phone was tested, a high-end one. There is no older-phone data, so the conservative fallbacks stay as knobs (`?dpr=1`, `?shadows`, `?far=45`, `?fps=30`) for CTM16's tiers and auto step-down.
+- **Lock observed:** with the phone locked, the monkey stopped (no input) but the TV kept simulating: the keepers ran on and netted it, and the spike's automatic restart a few seconds after a catch meant the round had already restarted on unlock. Expected for the spike (no round machine, no pause). It confirms the need for the monkey stall pause (#8: relay `peer left` or no monkey input for `monkeyStallMs`, CTM11); nothing is added to the spike.
 
 ### 12.2 Module map and file layout
 
@@ -681,3 +690,4 @@ The roll (CTM1) sets every fixed gate: a seeded count of closed gates within `cl
 | 16 | 2026-12-11 | Test zoo gates | All ten spike slots become fixed gates; the scaffold roll still places 5–7 per round until CTM1 | Keeps every spike test and behavior unchanged (BUILD_PLAN CTM0) |
 | 17 | 2026-12-11 | Join without `v` | Accepted by the guard and treated as protocol 0 (→ `outdated` once CTM10 enforces it) | The scaffold controller sends none until CTM5 |
 | 18 | 2026-12-11 | Harness runner | `tsx` (already pinned in the repo) | No Vite features needed; one runner for the repo |
+| 19 | 2026-12-14 | Monkey phone quality defaults | Keep what C1 tested: DPR cap 1.5, blob shadows, far 60 m, display-rate fps (new key `phoneFpsCap` 0); all four in `balance.ts` | 60 FPS, frame p95 16.8 ms, not warm, feels instant on the one phone tested (§12.1); no older-phone data, so the lower settings stay as knobs for CTM16 |

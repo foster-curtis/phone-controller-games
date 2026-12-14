@@ -1,6 +1,6 @@
 // The monkey phone's quality knobs (SPEC §3, §12.8; BUILD_PLAN CTM2 risks): pixel-ratio cap,
 // shadows, draw distance and a frame cap, from `?dpr=&shadows=&far=&fps=` over the BALANCE
-// defaults. C1 picks the defaults on real phones; CTM16 adds tiers and auto step-down.
+// defaults (tested at C1, SPEC §12.1); CTM16 adds tiers and auto step-down.
 import { BALANCE } from '../../content/balance';
 
 export interface Quality {
@@ -18,7 +18,7 @@ export const DEFAULT_QUALITY: Quality = {
   dpr: BALANCE.phonePixelRatio,
   shadows: BALANCE.phoneShadows,
   far: BALANCE.phoneDrawDistanceM,
-  fps: 0,
+  fps: BALANCE.phoneFpsCap,
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

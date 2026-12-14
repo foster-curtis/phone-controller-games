@@ -100,7 +100,7 @@ export const BALANCE = {
   /** Small prediction errors shrink by this fraction per second (exponential ease). */
   predictCorrectRate: 10,
 
-  // ---- Quality defaults (§3, §12.8; CTM16 adds tiers) ----
+  // ---- Quality defaults (§3, §12.8; CTM16 adds tiers). Phone values: tested at C1 (§12.1) ----
   /** Device pixel ratio cap on the TV and on the monkey's phone. */
   tvPixelRatio: 1.5,
   phonePixelRatio: 1.5,
@@ -109,6 +109,8 @@ export const BALANCE = {
   phoneShadows: false,
   /** The monkey phone camera's far plane (meters). */
   phoneDrawDistanceM: 60,
+  /** The monkey phone's frame cap (fps); 0 renders at the display's own rate. */
+  phoneFpsCap: 0,
 } as const;
 
 export const TICK_S = 1 / BALANCE.tickHz;

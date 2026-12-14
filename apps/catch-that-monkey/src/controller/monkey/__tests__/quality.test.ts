@@ -9,8 +9,12 @@ describe('quality knobs', () => {
       dpr: BALANCE.phonePixelRatio,
       shadows: BALANCE.phoneShadows,
       far: BALANCE.phoneDrawDistanceM,
-      fps: 0,
+      fps: BALANCE.phoneFpsCap,
     });
+  });
+
+  it('keeps the C1-tested phone defaults (SPEC §12.1)', () => {
+    expect(DEFAULT_QUALITY).toEqual({ dpr: 1.5, shadows: false, far: 60, fps: 0 });
   });
 
   it('reads and clamps each knob', () => {
