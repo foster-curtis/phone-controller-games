@@ -1115,7 +1115,7 @@ Rules:
 
 ## 7. Blockers
 
-_None._
+- [CTM8] 2026-12-14: `pnpm check:catch-that-monkey` fails in `src/host/round/__tests__/phases.test.ts` line 72 (CTM4's file, outside CTM8's Owns; my edit was refused): the 3-player round now picks `zoo2`, not `test-zoo-4`, because the registry serves the real zoos (the CTM8 deliverable). Needed from the orchestrator or a CTM4 fix: change `mapId: TEST_ZOO_MAP.id` to `mapId: 'zoo2'` there (or pass `maps: () => [TEST_ZOO_MAP]` to `driver`). It is the only failing test (404 of 405 pass); typecheck, lint, format, build, check:bundle, check:routes, check:changeset and the full CTM e2e (18 tests) pass.
 
 Format: `- [CTM#] YYYY-MM-DD: what's blocked, what was tried, what's needed from whom.`
 
