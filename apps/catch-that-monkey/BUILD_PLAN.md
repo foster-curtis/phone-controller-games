@@ -1348,6 +1348,12 @@ Format: `- [CTM#] decision: one line, with the reason.`
   monkey; the spike restarted the round) is recorded in SPEC §12.1 as expected spike behaviour that
   confirms CTM11's monkey stall pause (SPEC §12.12 #8); no pause logic in the spike. SPEC §10 item 1
   still reads "to be recorded" (outside this fix's Owns; the orchestrator may close it).
+- [CTM3-fix-1] decision: C2 (user, 2026-12-14) picks steering `live` and occlusion `both` for the TV
+  and the phone ("the camera never hides the character", no motion sickness or fast swings); new
+  additive exports `DEFAULT_STEER_MODE` (`STEER_DEFAULTS.mode` now `live`) and
+  `DEFAULT_OCCLUSION_MODE` are what CTM9/CTM10 read and `/camlab` uses with no params; `frozen`,
+  `fixed`, `pull`, `fade`, `off` stay debug params (SPEC §12.6, §12.8, §12.12 #20). SPEC §10 item 1
+  now points at §12.1's C1 record.
 
 ## 9. Final handoff (and early setup)
 

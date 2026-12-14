@@ -13,6 +13,12 @@ describe('parseCamlabParams', () => {
     expect(parseCamlabParams('')).toEqual(CAMLAB_DEFAULTS);
   });
 
+  it('no query params: the modes chosen at C2 (steer live, occlusion both)', () => {
+    const p = parseCamlabParams('');
+    expect(p.steer).toBe('live');
+    expect(p.occlusion).toBe('both');
+  });
+
   it('reads every mode', () => {
     expect(
       parseCamlabParams('?view=phone&steer=live&occlusion=fade&keepers=2&bots=0&seed=7'),

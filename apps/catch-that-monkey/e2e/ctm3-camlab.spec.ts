@@ -60,6 +60,15 @@ test('/camlab?view=tv: the keyboard moves the keeper', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('/camlab with no params uses the C2 modes (steer live, occlusion both)', async ({ page }) => {
+  await page.setViewportSize(TV_VIEWPORT);
+  await page.goto('/camlab.html');
+  await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(2);
+  const current = page.locator('.camlab-hud b');
+  await expect(current.filter({ hasText: /^live$/ })).toHaveCount(1);
+  await expect(current.filter({ hasText: /^both$/ })).toHaveCount(1);
+});
+
 for (const [steer, occlusion] of [
   ['live', 'pull'],
   ['fixed', 'fade'],

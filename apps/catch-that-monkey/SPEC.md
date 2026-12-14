@@ -402,7 +402,7 @@ Build v1 so these can be added without rewrites.
 
 ## 10. Open questions
 
-1. **Phone performance:** the spike's phone bench numbers on a mid-range phone are still to be recorded in §12.1.
+1. **Phone performance:** recorded in §12.1, "Phone results (C1, 2026-12-14)" (one high-end phone; older phones untested, so CTM16 keeps the lower-quality knobs).
 2. **Final name check** before any public release (USPTO, Steam, itch.io). Light web check (2026-12-05) found no exact match.
 3. **Art details:** the art pass on the monkey and keeper designs and the landmark list per map (`pcg-game-art`). The palette and the hat as the player-color garment are settled (§6.0).
 4. **Map layouts:** the three zoos' actual layouts, gate positions and vine slots, drawn during the build.
@@ -597,8 +597,13 @@ Types in `src/shared/viewer/types.ts` (frozen at CTM0, no game imports; a test k
 ### 12.6 Input frames
 
 - **The tuple** is `[x, y, buttons, seq]` (`InputTuple`): x and y integers in ±`STICK_SCALE` (100, the controller-kit joystick's output scale), y growing downward like the screen; `buttons` bits `BTN_DIVE` (1) and `BTN_CLIMB` (2); `seq` the monkey's input counter (keepers send 0). Sent by controller-kit's `createInputSender` at its default rates; the button is an edge and goes out at once.
-- **Keeper sticks are screen-relative.** "Up" means away from that keeper's camera. The host converts each keeper's stick to world space with that keeper's current camera yaw (`stickToWorld`), so the frame matches the quadrant the player is watching (CTM3's steering module keeps it stable while the camera turns).
-- **The monkey's stick is converted on its phone** to world space (x east, y south = the sim's +z), because the monkey's camera lives on the phone; the host applies it as is.
+- **Keeper sticks are screen-relative.** "Up" means away from that keeper's camera. The host converts each keeper's stick to world space with that keeper's current camera yaw (one `Steering` per keeper from `src/shared/input/steering.ts`), so the frame matches the quadrant the player is watching.
+- **The monkey's stick is converted on its phone** to world space (x east, y south = the sim's +z) the same way, with the phone's follow-camera yaw, before it is sent, because the monkey's camera lives on the phone; the host applies it as is.
+- **Steering (settled at C2, 2026-12-14):** `steering.ts` is pure TS (no DOM, three.js or game imports), so the host and the monkey's phone run the same code: a screen stick plus a camera yaw → a world direction. Three modes:
+  - **`live`** (the game's mode, `DEFAULT_STEER_MODE`): the stick is read against the camera's yaw every frame. Chosen at C2 as working best on both the TV and the phone; the CTM3 follow cameras (slow, capped yaw turn, no swing while running at the camera) keep the basis from turning fast under a held stick.
+  - **`frozen`** (debug): the basis holds while the stick is held, eases to the camera yaw on release, and re-bases at a capped rate after a swing over 150° while held.
+  - **`fixed`** (debug): one world yaw (map north up), with a camera that doesn't turn.
+  - `frozen` and `fixed` stay as `/camlab?steer=` params. Steering only rotates the stick: its length is never changed, and a zero (or NaN) stick is a zero vector (decision #3).
 - **Equal top speed is the sim's job:** the sim clamps every stick to length 1 (`clampStick`), so no client can run faster by sending a longer vector (decision #3).
 - Stale input: a keeper whose input stops is treated as idle after the platform's 250 ms rule; the monkey's silence is the stall rule (`BALANCE.monkeyStallMs`, §12.3, BUILD_PLAN §8).
 
@@ -630,6 +635,11 @@ The roll (CTM1) sets every fixed gate: a seeded count of closed gates within `cl
 
 - **TV:** one `WebGLRenderer`, split screen by viewport and scissor (§6.12): two halves, three quadrants plus the panel quadrant, or four quadrants; one follow camera per keeper; the overview map as a 2D overlay where the views meet; DOM overlays for name tags, meters, timer and banners. The catch cam and the dance drop to one full-screen view.
 - **Monkey's phone:** the same scene code in a lazy chunk, one follow camera, blob shadows, `BALANCE.phonePixelRatio` and `phoneDrawDistanceM`.
+- **Follow cameras and occlusion (settled at C2, 2026-12-14; `src/shared/render/cameras.ts`):** `TV_RIG` and `PHONE_RIG` turn slowly with a yaw speed cap and back up instead of swinging when the character runs at the camera, so the view never whips round. Each frame each follow camera casts rays from its character's chest (two probes, one low, one high) back to where the rig wants the camera, against the zoo's blockers through a static 2 m ground-grid index (`BlockerIndex`), so testing the one merged zoo mesh stays cheap. Modes:
+  - **`both`** (the game's mode, `DEFAULT_OCCLUSION_MODE`): pull the camera in front of the first hit, never closer than the rig's `minDist` (TV 2.6 m, phone 1.7 m); where that isn't enough, fade a see-through disc around the character, in front of it only (the ground and everything behind stay). Smoothed both ways: in fast, out slow. Chosen at C2 for the TV and the phone: the camera never hid the character, with no motion sickness or fast swings.
+  - **`pull`**, **`fade`**, **`off`** (debug): pull-in only, fade only, none; `/camlab?occlusion=` params.
+  - Fading dithers the blocker on its own material instance (cloned, not the mesh), so it adds no draw calls. The zoo is one merged mesh today, so fading whole landmarks waits for the art pass (CTM17), when landmarks become their own meshes.
+  - Measured in `/camlab` (CTM3): TV quadrant ~166 draw calls, monkey phone 18.
 - **The art boundary** (`src/shared/render/boundary.ts`, frozen at CTM0): game code builds and poses art only through `createMonkeyModel()`, `createKeeperModel(color, look)` (→ `CharacterModel { root, pose(clip, params, t) → lift, hands(out), dispose() }`), `createZooModel(map, layout)` (→ `ZooModel { root, blockers, vines, setDoor('open' | 'closed' | 'slam' | 'opening', t), door, ready, dispose() }`), `createCatchNetModel()` and `OVERVIEW_STYLE` (`OverviewStyle`: colors and line widths). Clips: monkey `idle | run | gateClimb | vineSwing | caught | dance | keySwipe`; keeper `idle | run | dive | getUp | gloat | cheer | slump | rattle | huh`. CTM0 implements them as adapters over the spike's rigs; `keySwipe`, `rattle`, `huh` and the door's `slam` / `opening` are placeholders (nearest pose; the door stays open) until the art pass. The art agent keeps every name and signature.
 - **2D assets** (`src/assets/2d/index.ts`, frozen names): `title`, `howto1`–`howto6`, `keeperMan`, `keeperWoman`, `monkeyFace`, `resultsBg`, as URLs; placeholder SVGs until the art pass. Keeper look previews on keeper phones are these 2D images (keeper phones never load three.js).
 - **Shader warm-up** (§5): compile every material during the escape intro (`renderer.compile` on the round's scene) on the TV and the monkey's phone, before the round clock starts.
@@ -691,3 +701,4 @@ The roll (CTM1) sets every fixed gate: a seeded count of closed gates within `cl
 | 17 | 2026-12-11 | Join without `v` | Accepted by the guard and treated as protocol 0 (→ `outdated` once CTM10 enforces it) | The scaffold controller sends none until CTM5 |
 | 18 | 2026-12-11 | Harness runner | `tsx` (already pinned in the repo) | No Vite features needed; one runner for the repo |
 | 19 | 2026-12-14 | Monkey phone quality defaults | Keep what C1 tested: DPR cap 1.5, blob shadows, far 60 m, display-rate fps (new key `phoneFpsCap` 0); all four in `balance.ts` | 60 FPS, frame p95 16.8 ms, not warm, feels instant on the one phone tested (§12.1); no older-phone data, so the lower settings stay as knobs for CTM16 |
+| 20 | 2026-12-14 | Steering and occlusion modes (C2) | Steering `live` (`DEFAULT_STEER_MODE`) and occlusion `both` (`DEFAULT_OCCLUSION_MODE`) on the TV and the monkey's phone; `frozen`, `fixed`, `pull`, `fade`, `off` stay as `/camlab` debug params (§12.6, §12.8) | The user's C2 notes: works best on both screens, the camera never hides the character, no motion sickness or fast swings |

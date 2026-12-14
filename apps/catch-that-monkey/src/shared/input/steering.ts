@@ -1,14 +1,16 @@
 // Camera-relative steering (SPEC §12.6, §12.1 known issues): a screen stick plus the camera's yaw
 // becomes a world-space direction. Frozen at CTM3 (BUILD_PLAN §3): additive changes only.
-// `frozen` (the default) holds the basis while the stick is held, so a held direction never drifts
-// when the follow camera swings behind the character, and re-bases smoothly on release or after a
-// large swing. `live` turns with the camera every frame (the spike's drift, kept for comparison);
-// `fixed` uses one world yaw (map north up, with a camera that doesn't turn). Steering only rotates
+// `live` (the default, chosen at C2: SPEC §12.6, decision log §12.12) reads the stick against the
+// camera's yaw every frame. `frozen` holds the basis while the stick is held and re-bases smoothly on
+// release or after a large swing; `fixed` uses one world yaw (map north up, with a camera that doesn't
+// turn). Both stay as debug modes (`/camlab?steer=`). Steering only rotates
 // the stick: its length is untouched (equal top speed stays the sim's job, decision #3). Pure TS: no
 // DOM, three.js or game imports, so the host (keepers) and the monkey's phone both run it.
 
 export type SteerMode = 'frozen' | 'live' | 'fixed';
 export const STEER_MODES: readonly SteerMode[] = ['frozen', 'live', 'fixed'];
+/** The game's steering mode (C2, 2026-12-14): what the keepers' host wiring and the monkey's phone use. */
+export const DEFAULT_STEER_MODE: SteerMode = 'live';
 
 /** A screen stick: x right, y **down** (the joystick's and the wire tuple's convention), length ≤ 1. */
 export interface ScreenStick {
@@ -40,11 +42,11 @@ export interface SteerConfig {
   settleRad: number;
 }
 
-// Tuning (CTM3; feel is chosen at C2). The follow cameras don't swing more than ~120° while the
+// Tuning (CTM3; `live` chosen at C2, the rest drives the `frozen` debug mode). The follow cameras don't swing more than ~120° while the
 // character runs (cameras.ts `backpedalRad`), so a held stick never reaches `swingRad` by itself;
 // only an outside swing (a climb, a swing, a snap) re-bases while held.
 export const STEER_DEFAULTS: SteerConfig = {
-  mode: 'frozen',
+  mode: DEFAULT_STEER_MODE,
   fixedYaw: Math.PI,
   holdMin: 0.12,
   releaseRate: 8,

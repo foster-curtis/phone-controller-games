@@ -156,6 +156,8 @@ export function stickToWorld(
 
 export type OcclusionMode = 'pull' | 'fade' | 'both' | 'off';
 export const OCCLUSION_MODES: readonly OcclusionMode[] = ['both', 'pull', 'fade', 'off'];
+/** The game's occlusion mode (C2, 2026-12-14; SPEC §12.8): `pull`, `fade` and `off` are debug only. */
+export const DEFAULT_OCCLUSION_MODE: OcclusionMode = 'both';
 
 export interface OcclusionConfig {
   mode: OcclusionMode;
@@ -176,7 +178,7 @@ export interface OcclusionConfig {
 }
 
 export const OCCLUSION_DEFAULTS: Omit<OcclusionConfig, 'minDist'> = {
-  mode: 'both',
+  mode: DEFAULT_OCCLUSION_MODE,
   margin: 0.35,
   pullInRate: 16,
   pullOutRate: 2.5,

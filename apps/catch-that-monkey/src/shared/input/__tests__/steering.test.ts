@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   basisToWorld,
   createSteering,
+  DEFAULT_STEER_MODE,
   STEER_DEFAULTS,
   wrapAngle,
   type ScreenStick,
@@ -11,6 +12,7 @@ import {
 } from '../steering';
 
 const DT = 1 / 60;
+const FROZEN = { mode: 'frozen' } as const;
 const deg = (r: number) => (r * 180) / Math.PI;
 const rad = (d: number) => (d * Math.PI) / 180;
 const heading = (w: WorldStick) => Math.atan2(w.x, w.z);
@@ -23,6 +25,14 @@ const sticks: ScreenStick[] = [
   { x: -0.6, y: 0.8 },
   { x: 0.5, y: -0.5 },
 ];
+
+describe('defaults', () => {
+  it('steer live by default (C2, SPEC §12.6)', () => {
+    expect(DEFAULT_STEER_MODE).toBe('live');
+    expect(STEER_DEFAULTS.mode).toBe('live');
+    expect(createSteering(0).config.mode).toBe('live');
+  });
+});
 
 describe('basisToWorld', () => {
   it('reads "up" along the camera forward and "right" to its right', () => {
@@ -42,7 +52,7 @@ describe('basisToWorld', () => {
 describe('frozen steering', () => {
   for (const stick of sticks) {
     it(`keeps a held stick (${stick.x}, ${stick.y}) within 2° while the camera sweeps 90°`, () => {
-      const s = createSteering(0);
+      const s = createSteering(0, FROZEN);
       const first = s.update(stick, 0, DT);
       // Sweep the camera yaw 0 → 90° over 1.5 s with the stick held.
       for (let i = 1; i <= 90; i++) {
@@ -53,7 +63,7 @@ describe('frozen steering', () => {
   }
 
   it('keeps the direction through a sweep the other way too', () => {
-    const s = createSteering(rad(30));
+    const s = createSteering(rad(30), FROZEN);
     const first = s.update({ x: 0.3, y: -0.9 }, rad(30), DT);
     for (let i = 0; i <= 120; i++) {
       const w = s.update({ x: 0.3, y: -0.9 }, rad(30 - i * 0.75), DT);
@@ -62,7 +72,7 @@ describe('frozen steering', () => {
   });
 
   it('rebases to the new camera yaw after a release, then re-press', () => {
-    const s = createSteering(0);
+    const s = createSteering(0, FROZEN);
     s.update({ x: 0, y: -1 }, 0, DT);
     for (let i = 1; i <= 90; i++) s.update({ x: 0, y: -1 }, rad(i), DT);
     // Release for half a second with the camera now at 90°.
@@ -74,7 +84,7 @@ describe('frozen steering', () => {
   });
 
   it('eases the basis on release instead of jumping', () => {
-    const s = createSteering(0);
+    const s = createSteering(0, FROZEN);
     s.update({ x: 0, y: -1 }, rad(90), DT);
     s.update({ x: 0, y: 0 }, rad(90), DT);
     const b = deg(s.state.basis);
@@ -83,7 +93,7 @@ describe('frozen steering', () => {
   });
 
   it('re-bases smoothly while held after a very large swing', () => {
-    const s = createSteering(0);
+    const s = createSteering(0, FROZEN);
     s.update({ x: 0, y: -1 }, 0, DT);
     // A snap of 170° (an outside swing): past swingRad, so the held basis starts to follow.
     s.update({ x: 0, y: -1 }, rad(170), DT);
@@ -106,7 +116,7 @@ describe('frozen steering', () => {
 
 describe('every mode', () => {
   it('a zero-length frame (dt 0) keeps the basis finite', () => {
-    const s = createSteering(0);
+    const s = createSteering(0, FROZEN);
     s.update({ x: 0, y: 0 }, 1, 0);
     s.update({ x: 0, y: -1 }, 1, 0);
     expect(Number.isFinite(s.state.basis)).toBe(true);

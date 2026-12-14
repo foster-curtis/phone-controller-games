@@ -1,7 +1,11 @@
 // Camera lab URL params (BUILD_PLAN CTM3, SPEC §12.11 `/camlab`, checkpoint C2): which view, which
 // steering and occlusion mode, how many keepers (the TV quadrant's aspect), bots, seed. Pure.
-import { OCCLUSION_MODES, type OcclusionMode } from '../shared/render/cameras';
-import { STEER_MODES, type SteerMode } from '../shared/input/steering';
+import {
+  DEFAULT_OCCLUSION_MODE,
+  OCCLUSION_MODES,
+  type OcclusionMode,
+} from '../shared/render/cameras';
+import { DEFAULT_STEER_MODE, STEER_MODES, type SteerMode } from '../shared/input/steering';
 
 export type CamlabView = 'tv' | 'phone';
 
@@ -19,8 +23,9 @@ export interface CamlabParams {
 
 export const CAMLAB_DEFAULTS: CamlabParams = {
   view: 'tv',
-  steer: 'frozen',
-  occlusion: 'both',
+  // The game's modes (C2): no query params shows what players get.
+  steer: DEFAULT_STEER_MODE,
+  occlusion: DEFAULT_OCCLUSION_MODE,
   keepers: 4,
   bots: true,
   seed: 1,
