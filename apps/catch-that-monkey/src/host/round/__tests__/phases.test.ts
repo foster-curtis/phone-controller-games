@@ -69,7 +69,7 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     expect(round?.monkey).toBe('p2');
     expect(round?.setup).toMatchObject({
       roundId: 1,
-      mapId: TEST_ZOO_MAP.id,
+      mapId: 'zoo2',
       roundTicks: ticks(BALANCE.roundS),
       keepers: [
         { name: 'p1', color: 'cobalt' },
