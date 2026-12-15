@@ -120,6 +120,20 @@ export const theme = {
     aviary: { hex: '#3cc7c0', num: 0x3cc7c0 },
     roof: { hex: '#d9774a', num: 0xd9774a },
     awningStripe: { hex: '#ffffff', num: 0xffffff },
+    // Biomes and map features (SPEC §6.5), for the 3D scene and the overview map.
+    jungleGround: { hex: '#d8ecc4', num: 0xd8ecc4 },
+    jungleAccent: { hex: '#24661f', num: 0x24661f },
+    arcticGround: { hex: '#ebf6fd', num: 0xebf6fd },
+    arcticAccent: { hex: '#0a90a4', num: 0x0a90a4 },
+    desertGround: { hex: '#f7d6c4', num: 0xf7d6c4 },
+    desertAccent: { hex: '#d4660f', num: 0xd4660f },
+    savannahGround: { hex: '#f9e9a0', num: 0xf9e9a0 },
+    savannahAccent: { hex: '#f2ce1e', num: 0xf2ce1e },
+    ramp: { hex: '#dcb78a', num: 0xdcb78a },
+    ledge: { hex: '#857a6c', num: 0x857a6c },
+    slide: { hex: '#a072f4', num: 0xa072f4 },
+    pool: { hex: '#74e6de', num: 0x74e6de },
+    plaza: { hex: '#dedad4', num: 0xdedad4 },
   },
   /** `--monkey-*` */
   monkey: {
