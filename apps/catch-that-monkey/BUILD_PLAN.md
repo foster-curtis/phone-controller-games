@@ -1,6 +1,6 @@
 # BUILD_PLAN: Catch That Monkey!
 
-Orchestration plan for building `apps/catch-that-monkey/SPEC.md` (rev 5) v1. The orchestrator reads
+Orchestration plan for building `apps/catch-that-monkey/SPEC.md` (rev 7) v1. The orchestrator reads
 **only this file**. Subagents read their milestone entry, §2, §4, §8 and the spec sections and files
 the entry names (from CTM0 on, that includes SPEC §12 Technical design). Commands are POSIX sh, run
 from the repo root. `SPEC §` = `apps/catch-that-monkey/SPEC.md`; `PLATFORM §` = `PLATFORM.md`;
@@ -10,8 +10,18 @@ from the repo root. `SPEC §` = `apps/catch-that-monkey/SPEC.md`; `PLATFORM §` 
 steering, bots), then a playable vertical slice, then growth to the full SPEC §8 scope. The §3 cut
 order exists for when the user asks for cuts; the orchestrator never cuts on its own.
 
-**Status: planned (2026-12-11).** Nothing built yet. The scaffold (PR #47) is on `main` and on
-`catch-that-monkey`.
+**Status (2026-12-15): rev 7 map rework planned.** CTM0–CTM9 are built and merged on the rev 5 maps.
+SPEC rev 7 (commit 34e2e60) replaced the zoo: one octagon layout in three sizes (2/3/4 rings), four
+biomes, dedicated paths, raised path rings with ramps and ledges, one-way slides; no gates, vines,
+climbing, monkey action button, enclosure or door; rounds start on the central plaza with the keepers'
+hats pulled over their eyes. The old zoo2/zoo3/zoo4 were rejected, so C3 was never approved. The
+**rework milestones CTMR0–CTMR8** (§3) run before CTM10 and end at a **new C3** (block-out maps in all
+three sizes, a fresh bot balance report, camera and phone re-checks) before any art is made. CTMR0
+needs the user's one-time freeze exception (§3 Freeze points, §8).
+
+**Rev 7 reading rule:** until CTMR8 closes it, SPEC §12.2–§12.12 are partly out of date (the note at
+the top of SPEC §12). Where §12 disagrees with SPEC §5–§9 or §11 #67–#80, those win. Every rework
+milestone reads them directly.
 
 **Inputs already in the repo (read-only for every milestone unless its entry says otherwise):**
 
@@ -28,7 +38,7 @@ order exists for when the user asks for cuts; the orchestrator never cuts on its
   CTM18). Never edited by any other milestone.
 
 **Out of scope:** everything in SPEC §9 (scored matches, bench, penguin, walkie-talkie ping, banana
-peel, vine icons, 2-player, 6+ players, more maps, richer intro). Every "v1 prep" hook in §9 is built;
+peel, 2-player, 6+ players, more maps, richer intro). Every "v1 prep" hook in §9 is built;
 owners are in §8 (`[plan] §9 prep owners`).
 
 **Shared code:** `@pcg/net-client`, `@pcg/controller-kit`, `@pcg/game-kit`, `@pcg/catalog` are used as
@@ -45,16 +55,21 @@ Each session is a fresh cloud session started with the §10 kickoff prompt.
 | --- | --- | --- |
 | S1 | Pre-flight → **CTM0** (main checkout) | **C0**: SPEC §12 + contracts review |
 | S2 | C0 fixes → **CTM1 ∥ CTM2 ∥ CTM3 ∥ CTM4 ∥ CTM5 ∥ CTM6** (worktrees) | **C1**: prediction spike on your phone via the deployed relay; **C2**: camera and steering feel (same visit) |
-| S3 | C1/C2 fixes → **CTM7 ∥ CTM8 ∥ CTM9** (worktrees) | **C3**: the three map layouts in the map viewer + landmark lists (then the art agent starts, §9 step 6) |
-| S4 | C3 fixes → **CTM10** (main checkout) | **C4**: vertical slice, 3 people in a room (iOS + Android) |
-| S5 | C4 fixes → **CTM11 ∥ CTM12 ∥ CTM13 ∥ CTM14 ∥ CTM15** (worktrees) | **C5**: How to play copy + results screen; **C6**: balance report + proposed §7 values |
-| S6 | C5/C6 fixes (incl. approved §7 values) → **CTM16** (main checkout) | **C7**: full rounds, 5 players, all three maps, monkey disconnect + reconnect |
-| S7 | C7 fixes → **CTM17 ∥ CTM18** (worktrees; each only if its delivery exists) | **C8**: audio mix on the TV speakers; **C9**: art integration on a TV |
-| S8 | C8/C9 fixes → Full gate → print §9 Final handoff | Final handoff printed |
+| S3 | C1/C2 fixes → **CTM7 ∥ CTM8 ∥ CTM9** (worktrees) | ~~C3~~ (rev 5 maps rejected; superseded by SPEC rev 7) |
+| S4 | Rev 7 plan update (this file) | **R**: user approves the plan, the one-time freeze exception and the rev 7 open questions (§8) |
+| S5 | **CTMR0** (main checkout) | none (the wave needs CTMR0 merged) |
+| S6 | **CTMR1 ∥ CTMR2 ∥ CTMR4 ∥ CTMR5** (worktrees) | none |
+| S7 | **CTMR3 ∥ CTMR6 ∥ CTMR7** (worktrees) → **CTMR8** (main checkout) | **C3** (new): block-out maps in all three sizes + block names, bot balance report, camera and phone re-checks (then the art agent starts, §9 step 6) |
+| S8 | C3 fixes → **CTM10** (main checkout) | **C4**: vertical slice, 3 people in a room (iOS + Android) |
+| S9 | C4 fixes → **CTM11 ∥ CTM12 ∥ CTM13 ∥ CTM14 ∥ CTM15** (worktrees) | **C5**: How to play copy + results screen; **C6**: balance report + proposed §7 values |
+| S10 | C5/C6 fixes (incl. approved §7 values) → **CTM16** (main checkout) | **C7**: full rounds, 5 players, all three sizes, monkey disconnect + reconnect |
+| S11 | C7 fixes → **CTM17 ∥ CTM18** (worktrees; each only if its delivery exists) | **C8**: audio mix on the TV speakers; **C9**: art integration on a TV |
+| S12 | C8/C9 fixes → Full gate → print §9 Final handoff | Final handoff printed |
 
-If a delivery is missing at S7, the other milestone runs, the missing one is logged as a Blocker and
-its checkpoint waits for a later session. S2 is the widest wave (six worktrees); if a session runs out
-of context, it ends after the merges with no checkpoint and the next session resumes the wave.
+Sessions are a guide, not a rule: a session that still has context after its checkpoint-free end
+(S5, S6) continues into the next row. If a delivery is missing at S11, the other milestone runs, the
+missing one is logged as a Blocker and its checkpoint waits for a later session. If a session runs out
+of context mid-wave, it ends after the merges with no checkpoint and the next session resumes the wave.
 
 ## 1. Pre-flight checklist
 
@@ -75,7 +90,7 @@ of context, it ends after the merges with no checkpoint and the next session res
 | Worktrees ignored | `git check-ignore -q .claude/worktrees/x && grep -q '.claude/worktrees' .prettierignore && grep -q "'.claude/worktrees/\*\*'" eslint.config.js` | parallel waves |
 | Unattended permissions | the session runs in auto mode, or `.claude/settings.json` allows `Bash(git:*)`, `Bash(pnpm:*)`, `Bash(node:*)`, `Bash(npx:*)`, `Edit`, `Write` (no such file exists on `main` today, so use auto mode) | all |
 | Preview deploy exists (from C1 on) | §9 steps 1–5 done: the `catch-that-monkey` branch preview URL loads `/` and `/play` on a phone without a Vercel login wall | C1–C9 |
-| Bots + harness exist (C6 fixes, CTM15 on) | `pnpm --filter @pcg/catch-that-monkey harness -- --help` exits 0 | CTM15, C6 fixes |
+| Bots + harness exist (CTMR6, C6 fixes, CTM15 on) | `pnpm --filter @pcg/catch-that-monkey harness -- --help` exits 0 | CTM15, C6 fixes |
 | Art delivery (CTM17 only) | `git ls-remote --exit-code --heads origin art/catch-that-monkey-v1` exits 0 | CTM17 |
 | Audio delivery (CTM18 only) | `test -f apps/catch-that-monkey/audio/cues.json && test -f apps/catch-that-monkey/audio/LICENSES.json` on `catch-that-monkey` | CTM18 |
 
@@ -105,7 +120,8 @@ of context, it ends after the merges with no checkpoint and the next session res
   additive-only, and a parallel milestone puts new helpers in `e2e/helpers-ctm<N>.ts`. e2e uses the
   host debug hooks (`window.__pcg`, `?debug=1`), `?timeScale=`, `?seed=`, `?map=` and `?bots=` (CTM0
   names them, §8) to run rounds fast and deterministically. Specs import `test` from `./helpers`.
-- **Append-only registries** (any milestone may append, never reorder or remove; on conflict keep
+- **Append-only registries** (any milestone may append, never reorder or remove, except CTMR0 under
+  the rev 7 exception, §3 Freeze points; on conflict keep
   both): the `SimEvent` union (`src/shared/sim/types.ts`), `CueName` (`src/shared/sfx.ts`), the debug
   hook groups (`src/host/debugHooks/*.ts`, one file per group, found with `import.meta.glob`, from
   CTM0), the map registry (`src/content/maps/index.ts`), the 2D asset manifest
@@ -126,7 +142,8 @@ of context, it ends after the merges with no checkpoint and the next session res
     and heat are user checkpoints on the Vercel preview.
 - **Never touched by any milestone:** `packages/**`, `apps/relay/**`, every other app, the brand kit
   files (`src/styles/brand.css`, `public/**`, `brand/**`), `audio/**` (user delivery). Files behind the
-  art boundary (§3 Freeze points) only in CTM0 (adapters) and CTM17. Root files only in CTM0.
+  art boundary (§3 Freeze points) only in CTM0 and CTMR0 (contract + adapters), CTMR4 (adapter bodies
+  onto the block-out) and CTM17. Root files only in CTM0.
 - **Versioning:** every milestone that changes shipped code commits a note:
   `pnpm changeset --minor @pcg/catch-that-monkey -m "<one line>"` for new features, `--patch` for fixes
   and tuning. Tests, e2e, Markdown, dev pages and scripts-only changes need none. `game.meta.ts`
@@ -139,16 +156,29 @@ of context, it ends after the merges with no checkpoint and the next session res
 ```
 CTM0 [C0] ─┬─ CTM1 sim v2 ──────────────────┬─ CTM7 bots + harness ─┐
            ├─ CTM2 viewer + prediction [C1] ─┤                       │
-           ├─ CTM3 cameras + steering [C2] ──┼─ CTM8 three maps [C3]─┼─ CTM10 slice [C4] ─┬─ CTM11 lifecycle ───┐
-           ├─ CTM4 round machine ────────────┤                       │                    ├─ CTM12 intro+endings│
-           ├─ CTM5 phone screens ────────────┼─ CTM9 split screen ───┘                    ├─ CTM13 results+HtP  ├[C5][C6]─ CTM16 hardening [C7] ─┬─ CTM17 art [C9] ─┐
-           └─ CTM6 TV DOM UI ────────────────┘                                            ├─ CTM14 audio module │                                 └─ CTM18 audio [C8]┴─ Full gate
-                                                                                          └─ CTM15 balance ─────┘
+           ├─ CTM3 cameras + steering [C2] ──┼─ CTM8 three maps ─────┼─ (rev 5 maps rejected; SPEC rev 7)
+           ├─ CTM4 round machine ────────────┤                       │
+           ├─ CTM5 phone screens ────────────┼─ CTM9 split screen ───┘
+           └─ CTM6 TV DOM UI ────────────────┘
+
+Rev 7 rework:
+[R] ─ CTMR0 contracts v2 + removal ─┬─ CTMR1 map generator + checks ─┬─ CTMR3 viewer + monkey phone v2 ─┐
+                                    ├─ CTMR2 sim v3 ─────────────────┼─ CTMR6 bots + harness + report ──┼─ CTMR8 docs ─ [C3]
+                                    ├─ CTMR4 block-out + cameras + TV┼─ CTMR7 mapview v2 ───────────────┘
+                                    └─ CTMR5 round + screens + HUD ──┘
+
+[C3] ─ CTM10 slice [C4] ─┬─ CTM11 lifecycle ───┐
+                         ├─ CTM12 intro+endings│
+                         ├─ CTM13 results+HtP  ├[C5][C6]─ CTM16 hardening [C7] ─┬─ CTM17 art [C9] ─┐
+                         ├─ CTM14 audio module │                                 └─ CTM18 audio [C8]┴─ Full gate
+                         └─ CTM15 balance ─────┘
 ```
 
-Edges: CTM7 needs CTM1 (fixed gates, head start, events); CTM8 needs CTM1 (validator); CTM9 needs
-CTM3 (cameras) and CTM6 (overlay components); CTM10 needs CTM1–CTM9 merged and C1–C3 approved; CTM15
-needs CTM7 and CTM8; CTM17 needs the art branch (after C3); CTM18 needs the audio delivery and CTM14.
+Edges: CTMR0 needs the user's approval [R] (plan, freeze exception, open questions). CTMR1, CTMR2, CTMR4,
+CTMR5 need CTMR0 merged. CTMR3 needs CTMR1 and CTMR2 (prediction runs the real sim on the real maps);
+CTMR6 needs CTMR1 and CTMR2; CTMR7 needs CTMR1 and CTMR4. CTMR8 needs CTMR1–CTMR7. CTM10 needs CTMR8
+merged and C3 approved (fixes merged). CTM15 needs CTMR6; CTM17 needs the art branch (after C3);
+CTM18 needs the audio delivery and CTM14.
 
 | # | Milestone | Model | Parallel with | User checkpoint | Cut priority |
 | --- | --- | --- | --- | --- | --- |
@@ -160,20 +190,30 @@ needs CTM7 and CTM8; CTM17 needs the art branch (after C3); CTM18 needs the audi
 | CTM5 | Phone controller shell and screens (keeper + lobby + every non-scene screen) | sonnet | CTM1–CTM4, CTM6 | C1 glance: `/play?dev=1` | core |
 | CTM6 | TV DOM UI: title, lobby, HUD overlays, bare results, gallery | sonnet | CTM1–CTM5 | C1 glance: `/?gallery=1` | core |
 | CTM7 | Bots that pincer, run loops, climb and swing; headless harness | opus | CTM8, CTM9 | no (C6 reads its report) | core (bots), cut-if-late (report polish) |
-| CTM8 | The three maps as data, validator pass, map viewer | sonnet | CTM7, CTM9 | **C3**: layouts + landmark lists | core |
+| CTM8 | The three maps as data, validator pass, map viewer | sonnet | CTM7, CTM9 | ~~C3~~ superseded by rev 7 | core (superseded by CTMR1, CTMR7) |
 | CTM9 | Split-screen TV renderer (2/3/4 keepers, panel quadrant, overview placement, context loss) | sonnet | CTM7, CTM8 | C3 glance: `/?gallery=1&view3d=1` | core |
+| CTMR0 | Rev 7 contracts v2, removal sweep, v2 fixture map, polygon geometry | opus | — (serial) | none (needs [R] first) | core |
+| CTMR1 | Map generator (one layout definition, 2/3/4 rings), heights, colliders, map checks | opus | CTMR2, CTMR4, CTMR5 | C3 | core |
+| CTMR2 | Sim v3: slides, ledges, net height rule, frozen keepers in the head start, GO | opus | CTMR1, CTMR4, CTMR5 | no | core |
+| CTMR3 | Viewer + monkey phone v2: codec, terrain height, slide prediction; `/spike` on the new maps | opus | CTMR6, CTMR7 | C3 (phone re-check) | core |
+| CTMR4 | Block-out renderer, terrain-aware cameras, TV renderer + overview v2, camlab | opus | CTMR1, CTMR2, CTMR5 | C3 (camera re-check) | core |
+| CTMR5 | Round machine, phone screens and TV HUD for rev 7 (GO, covered head start, meter off, stats) | sonnet | CTMR1, CTMR2, CTMR4 | no | core |
+| CTMR6 | Bots, nav (ledges, one-way slides), harness and C3 balance report | opus | CTMR3, CTMR7 | **C3**: report | core |
+| CTMR7 | Map viewer v2 (all three sizes, heights, slides, walk mode, 3D block-out) | sonnet | CTMR3, CTMR6 | **C3**: block-out maps + block names | core |
+| CTMR8 | SPEC §12 refresh from the rework decisions; green-up | sonnet | — (serial) | **C3** | core |
 | CTM10 | Vertical slice wiring | opus | — (serial) | **C4**: slice, 3 people, real phones | core |
 | CTM11 | Lifecycle: full lobby rules, room full, late joins, disconnects, monkey pause/call-off, leave, tab hidden | opus | CTM12–CTM15 | C7 | core |
 | CTM12 | Escape intro + gate-open beat timeline; catch cam + gloat; time-up dance; shared-shot on the phone | sonnet | CTM11, CTM13–CTM15 | C7 | core (angle picker polish: cut-if-late) |
 | CTM13 | Results screen (all §6.11 stats, feedback QR) + How to play (draft copy) | sonnet | CTM11, CTM12, CTM14, CTM15 | **C5**: How to play copy + results | core |
 | CTM14 | Audio module: ZzFX SFX, Tone.js music, ducking, placeholder cues | sonnet | CTM11–CTM13, CTM15 | C8 | SFX core; music cut-if-late |
 | CTM15 | Balance report on the three maps at 2/3/4 keepers; proposed §7 values | opus | CTM11–CTM14 | **C6**: report + proposed values | core |
-| CTM16 | Hardening: phone quality knobs, couch-friendly host UI, perf budgets, dev pages out of the build | opus | — (serial) | **C7**: full rounds, 5 players, 3 maps | core (gamepad: cut-if-late) |
+| CTM16 | Hardening: phone quality knobs, couch-friendly host UI, perf budgets, dev pages out of the build | opus | — (serial) | **C7**: full rounds, 5 players, 3 sizes | core (gamepad: cut-if-late) |
 | CTM17 | Art integration (merge the art agent's branch) | sonnet | CTM18 | **C9**: art on a TV | cut-if-late |
 | CTM18 | Audio tuning (delivered cues and samples) | sonnet | CTM17 | **C8**: mix on TV speakers | cut-if-late |
 
 **Cut order** (first dropped first; the orchestrator proposes only when the user asks, and waits for a
-yes; consistent with SPEC §8: music before SFX, polish before maps):
+yes; consistent with SPEC §8: music before SFX, polish before maps; animated animals are art-pass
+content, so they go with CTM17):
 
 1. **CTM18 audio tuning.** Placeholder ZzFX cues ship as they are.
 2. **Music** (Tone.js loop, speed-ups, stings) from CTM14. SFX stay.
@@ -181,24 +221,34 @@ yes; consistent with SPEC §8: music before SFX, polish before maps):
    land after launch as its own release.
 4. **CTM16 gamepad driving** of the host UI. Keyboard and leader-phone driving stay.
 5. **CTM12 polish:** the catch-cam angle picker falls back to its top-down shot; the escape intro
-   becomes a 3 s still of the closed door with a caption (the timeline and its hooks stay).
+   becomes a 3 s still of the keepers on the plaza with hats over their eyes and a caption (the
+   timeline and its hooks stay).
 6. **CTM15 report polish** (charts, per-seed tables). The numbers stay.
 
-Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch, the monkey pause.
+Never cut: CTM0–CTM11, CTMR0–CTMR8, CTM13, CTM14 SFX, the three map sizes, heights, ramps and ledges,
+slides, prediction, the catch (with the net height rule), the monkey pause.
 
 ### Freeze points
+
+**Rev 7 one-time exception (CTMR0 only, needs the user's yes before it starts; §8 `[plan] rev 7
+exception`).** CTMR0 may remove, rename and change the meaning of the frozen names listed in its entry,
+in one pass, then re-freezes every contract below with the header "Frozen at CTMR0 (BUILD_PLAN §3):
+additive changes only". `CTM_PROTOCOL` goes 1 → 2. After CTMR0 merges, the additive-only rule applies
+again, unchanged, to every milestone including CTMR1–CTMR8. Nothing is released (the game is `hidden`,
+no phone or TV has the old protocol), so no player-visible compatibility breaks.
 
 | Contract | Frozen when merged | Later changes |
 | --- | --- | --- |
 | `src/shared/messages.ts` (GAME_ID, `CTM_PROTOCOL`, phone→host input + lobby events, host→phone events, limits, guards) | CTM0 | additive only; log under §8; update SPEC §12 wire section |
 | Viewer formats `src/shared/viewer/types.ts` (`Snapshot`, `RoundSetup`, codec signatures, `SNAPSHOT_BUDGET_BYTES`, `InterpBuffer`, `Predictor` interfaces) | CTM0 | additive only, logged; SPEC §12 viewer section |
 | Sim types `src/shared/sim/types.ts` (`SimState` self-contained, `StickInput`, `Inputs`, `InputSource`, `SimEvent` union, `restoreSim` signature, sim phase fields) | CTM0 | additive only, logged; `SimEvent` append-only |
-| Map data format `src/content/maps/types.ts` (`MapDef`: fixed gates, closed-gate range, vine slots + range, enclosure + door, landmarks, boundary, spawns) and `RoundLayout` | CTM0 | additive only, logged; SPEC §12 maps section |
+| Map data format `src/content/maps/types.ts` (`MapDef`: fixed gates, closed-gate range, vine slots + range, enclosure + door, landmarks, boundary, spawns) and `RoundLayout` | CTM0; **rewritten and re-frozen at CTMR0** (`MapDef` v2: rings, biomes, blocks, paths, plaza, water, ramps, ledges, slides, wall, spawns, height field; no `RoundLayout`) | additive only, logged; SPEC §12 maps section |
+| Geometry `src/shared/sim/geom.ts` (`Shape` incl. the new polygon member) and the height lookup signature `heightAt(map, x, z)` | CTMR0 | additive only, logged |
 | `src/content/balance.ts` key names (every SPEC §7 value; values are tuning, free) | CTM0 | new keys additive, logged; values free in the file |
 | Round types `src/host/round/types.ts` (phases, `Player`, `Room`, active vs listed players, `RoundRecord`, events, effects, `TvView`, per-phone `Screen`) | CTM0 | additive only, logged |
 | `src/shared/sfx.ts` (`CueName`, `Sfx` interface, `noopSfx`) | CTM0 | `CueName` append-only |
 | **Art boundary** `src/shared/render/boundary.ts` (model factories, `CharacterModel`, clip names, `ZooModel` incl. door states, `CatchNetModel`, `OverviewStyle`) and `src/assets/2d/index.ts` (2D asset names) | CTM0 | additive only; the art agent keeps every name and signature (§9 step 6) |
-| Steering API `src/shared/input/steering.ts` | CTM3 | additive only |
+| Steering API `src/shared/input/steering.ts` | CTM3 (unchanged by rev 7) | additive only |
 | Viewer API (`createSnapshotStream`, `createInterpBuffer`, `createPredictor`) | CTM2 | additive only |
 | Round machine behavior (`src/host/round/index.ts`) | CTM4 | additive only |
 
@@ -593,6 +643,10 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
 
 ### CTM8: The three maps as data, validator pass, map viewer
 
+> **Superseded by SPEC rev 7 (2026-12-15).** Built and merged on the rev 5 maps, which the user
+> rejected before C3. CTMR0 deletes them; CTMR1 (maps) and CTMR7 (viewer) replace this entry. Kept for
+> history.
+
 - **Goal:** the 2-, 3- and 4-keeper zoos (SPEC §6.5, §10.4) as data from the existing kit, each
   passing the validator, viewable for a layout checkpoint before the art pass builds landmarks.
 - **Read:** SPEC §6.5–§6.7, §6.17 (zoo kit), §7 (gates and vines per map), §10.4, §11 #15–#18, #27,
@@ -653,18 +707,344 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
 - **Leave out:** endings choreography (CTM12), wiring (CTM10), restyling the overview (art).
 - **User checkpoint:** C3 glance: `<preview>/?gallery=1&view3d=1` on the TV.
 
+### Rev 7 map rework (CTMR0–CTMR8)
+
+Common to every rework entry: read SPEC §5, §6.2, §6.5–§6.9, §6.11–§6.13, §6.15–§6.17, §7, §8, §9, §11
+#67–#80 (and the entries they mark superseded or revised), the "Out of date since rev 7" note at the top
+of SPEC §12, and this file's §8 `[plan] rev 7` rows (the user's answers to the open questions). Branches
+`build/ctmr<N>-<slug>`, commit prefix `CTMR<N>:`; fixes `build/ctmr<N>-fix-<k>`, `CTMR<N>-fix-<k>:`.
+Wave milestones never edit `SPEC.md`: they log decisions under §8 and CTMR8 folds them into SPEC §12.
+Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by keeper count (2 → r2,
+3 → r3, 4 → r4) and `?map=zoo-rN` plays any ring count with any keeper count (SPEC §6.5, #71).
+
+### CTMR0: Rev 7 contracts v2, removal sweep, v2 fixture map, polygon geometry
+
+- **Goal:** every contract matches SPEC rev 7 and every gate, vine, climb, door, enclosure and
+  per-round-roll path is gone from the code, tests and e2e, with the app still green on a small v2
+  fixture map, so the CTMR1–CTMR5 wave runs in parallel without touching shared files.
+- **Read:** the common list above; this file §2, §3 Freeze points, §8; SPEC §12.2–§12.12 (to rewrite);
+  the CTM0 entry (the shape of a contracts milestone); every frozen file in §3 Freeze points;
+  `src/content/roles.ts`; `src/shared/sim/{geom,map,zoo,layout}.ts`; `game.meta.ts`.
+- **Depends on:** [R] approved (plan, exception, open questions).
+- **Owns:** the whole app folder except the brand kit, `audio/**`, `catalog/**`, the art-pass files
+  listed in §9 step 6 other than the two named here, and root files. It is serial and may edit any
+  file it needs to delete removed behavior and keep tests green. Behind the art boundary:
+  `src/shared/render/boundary.ts` (contract + adapters) and the gate/vine rows of `src/dev/review.ts`
+  and `e2e/review.spec.ts` only.
+- **Order:** contracts first; then the removal sweep (delete, don't rebuild); then the fixture and
+  adapters; tests last. Each step leaves `pnpm check:catch-that-monkey` green.
+- **Deliverables:**
+  - **Removed or changed (the exception, exactly):**
+    - `src/shared/messages.ts`: remove `BTN_CLIMB`, `PhoneStats.gatesClimbed`/`vinesSwung`, the
+      `round` guard's `setup.layout` check; `CTM_PROTOCOL` = 2.
+    - `src/shared/viewer/types.ts`: `MoveSnap.kind` `'gate'|'vine'` → `'slide'`; remove
+      `MonkeySnap.cooldownEnd`/`reach`/`gatesClimbed`/`vinesSwung`, `Snapshot.door`,
+      `RoundSetup.layout`.
+    - `src/shared/sim/types.ts`: `MoveKind` → `'slide'`; remove `ClimbTarget`,
+      `MonkeyState.cooldownEnd`/`reach`/`gatesClimbed`/`vinesSwung`, `DoorState`, `SimState.door`,
+      `Sim.layout`, the `layout` parameter of `restoreSim`, `SimEvent` members `climbStart`,
+      `climbLand`, `doorOpen` (the one break of the append-only rule); `Sim.openDoor()` →
+      `Sim.startChase()`; `SimPhase` `headStart` now means "keepers frozen on the plaza";
+      `StickInput.button` = DIVE only.
+    - `src/content/maps/types.ts`: remove `Gate`, `VineSlot`, `GateState`, `Enclosure`,
+      `RoundLayout`, `MapDef.gates`/`closedGates`/`vineSlots`/`vines`/`enclosure`, `LineKind`
+      hedge/fence, `PropKind` as the map's vocabulary; delete `layout.ts` (roll and validator).
+    - `src/content/balance.ts`: remove `gateClimbS`, `vineSwingS`, `climbCooldownS`, `climbReach`,
+      `gateLandOffset`, `gatesPerMap`, `closedFraction`, `vinesPerRound`, `gatesPerRound`,
+      `maxRunToLoopM`; rename `gateOpenBeatS` → `goBeatS`, `climbCatchableS` → `slideCatchableS`.
+    - `src/content/roles.ts`: remove the `climb` ability, `RoleDef.climb` and the monkey's CLIMB
+      button slot (the monkey's buttons are `[]`; the slot stays free for §9's banana peel).
+    - `src/host/round/types.ts`: remove `ActiveRound.layout`, `PlayerStats.gatesClimbed`/`vinesSwung`;
+      rename phase/timer/view `'gateOpen'` → `'go'`, effect `'openDoor'` → `'startChase'`; remove
+      `RoomSim.rollLayout` (`round/index.ts`).
+    - `src/shared/sfx.ts` `CueName`: remove `doorSlam`, `lockClang`, `gateRattle`, `spareKeys`,
+      `doorCreak`, `climbClatter`, `vineCreak`, `swingWhoosh`.
+    - `src/shared/render/boundary.ts`: remove `MonkeyClip` `gateClimb`/`vineSwing`, `KeeperClip`
+      `rattle`, `DoorPose`, `ZooModel.setDoor`/`door`/`vines`, `VineModel`, `VineHold`,
+      `ClipParams.hands`, the `layout` parameter of `createZooModel`, `OverviewStyle` `gateClosed`,
+      `gateOpen`, `closedGateWidthM`, `openGatePostRadiusM`.
+  - **Added (additive, then frozen):** `MapDef` v2 (rings, biomes, blocks `{id, biome, row, kind:
+    'solid'|'court', outline, floorHeight, name}`, path centerlines + width, plaza + fountain, water,
+    ramps `{region, from, to}`, ledges, slides `{id, top, lane, bottom, fromH, toH, kind:
+    'plaza'|'court'}`, octagon wall, plaza `keeperSpawns`, `monkeySpawn`, height field); `geom.ts`
+    polygon `Shape` with `pushOut`/`distToShape` support; `heightAt(map, x, z)`; sim: `KeeperMode`
+    `'slide'` (keepers slide too), events `go`, `slideStart`, `slideEnd {body}`; viewer: keeper slide
+    state in `KeeperSnap`; balance keys for every rev 7 §7 value (`ringsByKeepers`, `mapAcrossM`,
+    `pathWidthM`, `blockDepthM`, `junctionSpacingS`, `plazaDiameterM`, `plazaWaterDiameterM`,
+    `heightStepM`, `slideSpeedMult`, `slideCatchableS`, `netHeightTolM`, `goBeatS`); `CueName`
+    `hatShove`, `hatsUp`, `slideWhoosh`, `slideLand`; boundary clips monkey `slide`, `hatShove`,
+    keeper `slide`, `hatDown`, `hatPop`, `ZooModel.update(t)` (animals later) and per-block meshes,
+    `OverviewStyle` fields for biome tints, water, ramp, ledge, slide and arrow.
+  - **Removal sweep:** delete the climb, cooldown, door, gate and vine code in the sim, viewer codec,
+    monkey scene (CLIMB button, cooldown ring, `.m-climb`), camlab (`.camlab-climb`), round machine,
+    screens, HUD text, bots (gate/vine shortcuts, gate guard), harness columns, mapview (seed stepper,
+    gates, vines), `zoo2/3/4.ts`, `kit.ts`, `testZoo.ts`, `analysis.ts`, and every test and e2e case
+    asserting removed behavior (`layout.test.ts`, the door/gate parts of `phases.test.ts`, climb
+    tests, the legacy-spread comparison pinned to `TEST_ZOO`). The void `reports/balance-2026-12-14.*`
+    are deleted. Nothing new is built here beyond what keeps the app running.
+  - **v2 fixture map** `src/content/maps/fixture.ts` (`?map=fixture`, debug only): a small hand-made
+    `MapDef` v2 with a plaza, one ring, one raised ring, one ramp, one ledge, one slide and two
+    blocks, compiled by a minimal `toZooMap`; it replaces `TEST_ZOO` everywhere (title scene, camlab,
+    gallery3d, spike, tests) and fills the registry for all three keeper counts until CTMR1.
+  - Boundary adapters: `createZooModel(map)` draws the fixture as flat grey blocks (CTMR4 replaces the
+    body); new clips map to the nearest existing pose.
+  - SPEC §12.2–§12.7 contract text updated to the new names (sections keep their numbers); the rest of
+    §12 is CTMR8's. `game.meta.ts` long description: drop gates and vines (marked DRAFT, the user signs
+    off in §9 step 10). `README.md` status line.
+- **Acceptance:**
+  - CTM checks; CTM e2e (`e2e/review.spec.ts` green without gate/vine rows).
+  - `! grep -rnE "BTN_CLIMB|gateClimb|vineSwing|closedGates|vineSlots|RoundLayout|rollLayout|openDoor|setDoor|doorSlam|climbClatter|gatesClimbed|vinesSwung|TEST_ZOO|maxRunToLoopM" apps/catch-that-monkey/src apps/catch-that-monkey/e2e apps/catch-that-monkey/scripts` prints nothing.
+  - `grep -l "Frozen at CTMR0" apps/catch-that-monkey/src/shared/messages.ts apps/catch-that-monkey/src/shared/viewer/types.ts apps/catch-that-monkey/src/shared/sim/types.ts apps/catch-that-monkey/src/shared/sim/geom.ts apps/catch-that-monkey/src/content/maps/types.ts apps/catch-that-monkey/src/content/balance.ts apps/catch-that-monkey/src/host/round/types.ts apps/catch-that-monkey/src/shared/sfx.ts apps/catch-that-monkey/src/shared/render/boundary.ts | wc -l` prints `9`.
+  - Unit tests: guards accept every v2 sample and reject a v1 `join` with `outdated`; `restoreSim` then
+    120 steps deep-equals the original on the fixture; balance lists every rev 7 §7 key and none of the
+    removed ones; polygon `pushOut`/`distToShape` cases; `heightAt` on the fixture's ring, ramp middle
+    and ledge; boundary adapters return a model for every clip name.
+  - `git diff --stat catch-that-monkey...HEAD -- packages apps/relay apps/sunny-side apps/fort-frenzy apps/say-cheese apps/thieves-forum apps/gallery pnpm-lock.yaml` prints nothing.
+- **Risks / fallbacks:** the sweep breaks a module another wave milestone rebuilds → stub it to
+  compile with a `// CTMR<N> rebuilds` comment and a skipped-free test (never `skip`); log. A spec rule
+  CTMR0 needs isn't covered by the user's answers → simplest option, logged.
+- **Leave out:** slides, heights in the sim, the generator, block-out art, bots logic (CTMR1–CTMR7).
+- **User checkpoint:** none (the exception was approved at [R]).
+
+### CTMR1: Map generator, heights, colliders, map checks
+
+- **Goal:** the three zoo sizes (SPEC §6.5) generated from one layout definition as data that the sim,
+  3D scene and overview all read, with the map rules checked by tests once per map (SPEC §6.6, #79).
+- **Read:** the common list; SPEC §6.5, §6.6, §6.7, §7 (map values), §10.4; contracts
+  `src/content/maps/types.ts`, `src/shared/sim/geom.ts`, `src/content/balance.ts`.
+- **Depends on:** CTMR0 merged.
+- **Owns:** `src/content/maps/**` (types.ts additive; registry append-only), `src/shared/sim/map.ts`
+  (`toZooMap` compile), `src/shared/sim/heights.ts` (new).
+- **Order:** test-first for the map checks; then the definition; then compile.
+- **Deliverables:** one layout definition → `zoo-r2`, `zoo-r3`, `zoo-r4` (rings added from the
+  outside; octagon wall just outside the last ring; plaza + fountain + water; four biomes at
+  quarter-turn symmetry; rows R1–R3 per SPEC §6.5's table with courts only in rows 1 and 3, not lined
+  up; curving paths and organic block outlines; staggered cross paths; four avenues; ramps where paths
+  change height and four plaza ramps; ledges where a block floor meets a lower path; four plaza slides
+  for every size and four row-3 court slides on `zoo-r4`); dimensions read from `BALANCE` at load so
+  CTM15 can vary them; compiled `ZooMap` with polygon colliders, the height field behind `heightAt`,
+  slide lanes, plaza spawns; a draft callout name for every block (biome-appropriate, distinct
+  silhouette kind) in `src/content/maps/names.ts`; registry by keeper count plus `mapById('zoo-rN')`.
+- **Acceptance:**
+  - CTM checks.
+  - Unit tests per map: every path point reachable on foot from the plaza without slides; no dead end
+    per the agreed definition (§8 `[plan] rev 7 Q3`), slides never counted; junction spacing along
+    path centerlines within `junctionSpacingS` × run speed (± the agreed tolerance); the skeleton
+    maps onto itself under a 90° turn; heights match SPEC §6.5's table; every ledge separates two
+    heights and never cuts a path; every slide goes strictly downhill and lands on a path; slide
+    counts (4 / 4 / 8); across within ±5% of `mapAcrossM`; courts only in rows 1 and 3, never in the
+    same column; every block has a unique name; deterministic (two builds deep-equal).
+  - `pnpm exec eslint apps/catch-that-monkey/src/content/maps apps/catch-that-monkey/src/shared/sim` clean.
+- **Leave out:** rendering (CTMR4), viewer (CTMR7), bots (CTMR6), animals (art).
+- **User checkpoint:** C3 (through `/mapview`).
+
+### CTMR2: Sim v3: slides, ledges, net height rule, frozen head start, GO
+
+- **Goal:** the sim matches SPEC rev 7 exactly, headless and deterministic.
+- **Read:** the common list; SPEC §5 (height lookup), §6.2, §6.4, §6.8, §6.9, §6.11, §7; contracts
+  `src/shared/sim/types.ts`, `src/shared/sim/geom.ts`, `src/content/balance.ts`, `src/content/roles.ts`.
+- **Depends on:** CTMR0 merged (works on the fixture map; the real maps arrive with CTMR1).
+- **Owns:** `src/shared/sim/**` except `map.ts`, `heights.ts`, `geom.ts`, `nav.ts`, `bots.ts`
+  (types.ts additive).
+- **Order:** test-first for each rule.
+- **Deliverables:** committed slides for every body (start when the body's own run movement crosses the
+  top heading downhill; no steering, stopping, diving or turning back; `slideSpeedMult` × run speed
+  for everyone; `slideStart`/`slideEnd` events), the monkey catchable only in the first and last
+  `slideCatchableS`; ledges block everyone both ways (colliders); the net height rule (`netHeightTolM`
+  per the agreed reference point, §8 Q5); head start: keepers frozen on the plaza, round clock 0, the
+  monkey free (slides per §8 Q7); `startChase()` emits `go`; stats as SPEC §6.11 (no gates or vines;
+  slides taken if §6.11 lists them, else logged as harness-only); slide edge cases per §8 Q6.
+- **Acceptance:**
+  - CTM checks.
+  - Unit tests on the fixture, at least one per rule: equal top speed and stick clamp (#3); touching
+    never catches; dive window; slides commit, ignore input, keep a chase gap constant between two
+    sliders, are catchable only at the ends; nobody goes up a slide or a ledge; height rule rejects a
+    catch across a ledge and accepts one on a ramp within tolerance; head start keeps keepers still and
+    the clock at 0; same 600-step state for the same inputs; stats and events match a scripted round.
+  - `pnpm exec eslint apps/catch-that-monkey/src/shared/sim` clean.
+- **Leave out:** maps (CTMR1), bots and nav (CTMR6), round flow (CTMR5), rendering.
+- **User checkpoint:** none.
+
+### CTMR3: Viewer + monkey phone v2; `/spike` on the new maps
+
+- **Goal:** the monkey still feels instant on the new maps: terrain height, keepers on slides, and
+  prediction through the monkey's own slides; the phone re-check page for C3.
+- **Read:** the common list; SPEC §2, §3, §6.8, §6.13 (monkey screen), §10, §12.1, §12.5; contracts
+  `src/shared/viewer/types.ts`, `src/shared/sim/types.ts`, `src/shared/messages.ts`,
+  `src/shared/render/boundary.ts`; the CTM2 entry.
+- **Depends on:** CTMR1, CTMR2 and CTMR4 merged (the wave before it).
+- **Owns:** `src/shared/viewer/**` (types.ts additive), `src/controller/monkey/**`, `spike.html`,
+  `src/spike/**`, `e2e/ctm2-*.spec.ts`, `e2e/helpers-ctm2.ts`.
+- **Deliverables:** codec v2 (keeper slide state; no door, cooldown, reach or gate/vine fields;
+  `SNAPSHOT_BUDGET_BYTES` still met); characters and follow cam at `heightAt` + lift; interpolated
+  keepers on slides follow the lane (agreed rule, §8 Q6); predictor runs the real sim, so slides
+  predict, and a slide that starts on the phone but not on the host snaps back cleanly; `/spike` runs
+  `zoo-r4` by default (`?map=`) with bot keepers, for the C3 phone re-check.
+- **Acceptance:**
+  - CTM checks (`play.html` initial JS ≤ 40 KB; three.js only in the lazy chunk).
+  - Unit tests: a 4-keeper snapshot with keepers mid-slide encodes `< SNAPSHOT_BUDGET_BYTES` and its
+    relay envelope `< 16384`; round trip within quantization; with 60 ± 30 ms latency and 5% loss over
+    a scripted 30 s run on `zoo-r4` that takes a ramp and a plaza slide, prediction error `< 0.25 m`
+    p95 and no jump `> 0.1 m` in one frame outside slide starts; a slide mispredicted at the top
+    corrects within 2 snapshots; the shared-sim test from CTM2 still finds one sim module.
+  - CTM e2e `e2e/ctm2-spike.spec.ts` on `zoo-r4`: phone canvas draws, stick moves the monkey within
+    1 s, snapshot rate 12–25 Hz, keeper phones load no `/three|tone|zzfx/i`.
+- **Leave out:** round wiring (CTM10), shots (CTM12), audio (CTM14).
+- **User checkpoint:** C3 (phone re-check).
+
+### CTMR4: Block-out renderer, terrain-aware cameras, TV renderer + overview v2, camlab
+
+- **Goal:** plain block-out 3D maps in all three sizes, cheap enough for four TV views and a phone,
+  with cameras that handle slopes, ledges and tall enclosure cores; the TV's covered head start.
+- **Read:** the common list; SPEC §5, §6.2 (covered head start), §6.7, §6.12, §6.17, §12.1, §12.8;
+  contracts `src/shared/render/boundary.ts`, `src/content/maps/types.ts`, `src/shared/sim/geom.ts`;
+  the CTM3 and CTM9 entries and their §8 decisions.
+- **Depends on:** CTMR0 merged (the fixture until CTMR1 merges; then the real maps through the
+  registry, no change needed).
+- **Owns:** `src/shared/render/blockout/**` (new, not art-owned), the adapter bodies in
+  `src/shared/render/boundary.ts` (names frozen by CTMR0), `src/shared/render/{world,cameras,overview}.ts`,
+  `src/host/view3d/**`, `camlab.html`, `src/camlab/**`, `e2e/ctm3-*.spec.ts`, `e2e/ctm9-*.spec.ts`.
+- **Deliverables:** block-out from `MapDef` v2: terrain from the height field, ledge faces, ramps, slide
+  lanes with direction chevrons, plaza with a fountain block and water, the octagon wall, blocks
+  extruded from their outlines **one mesh per block** (solid: low wall + tall core; court: low kiosks),
+  pale biome ground and stronger block tops in the colors agreed at [R] (§8 Q8); per-camera distance
+  culling of blocks; characters at `heightAt` + lift; cameras: terrain clamp (never below the ground
+  behind the target), occlusion on the per-block meshes with terrain-aware "above ground" tests;
+  TV renderer: covered viewports skip rendering during the head start, overview v2 (biome tints,
+  ramps, ledges, slides with arrows, keeper dots with a white outline, never the monkey); camlab on
+  `?map=` (default `zoo-r4` once CTMR1 is in, the fixture before); measured draw calls logged.
+- **Acceptance:**
+  - CTM checks.
+  - Unit tests: steering tests unchanged and green; a camera behind a target walking up a ramp and
+    along a ledge never goes below `heightAt` + clearance; a block between camera and target pulls in
+    or fades that block only; culling drops blocks beyond the far distance; layouts 2/3/4 unchanged;
+    the overview draws no monkey on any TV path (CTM9's spy test) and draws slide arrows.
+  - CTM e2e `e2e/ctm3-camlab.spec.ts` (`?view=tv` and `?view=phone`, `&map=zoo-r4` once available) and
+    `e2e/ctm9-split.spec.ts` (2/3/4 keepers draw, a covered head start draws the overlays only, context
+    loss recovers).
+- **Leave out:** art (CTM17), animals, intro/ending choreography (CTM12), mapview (CTMR7).
+- **User checkpoint:** C3 (camera re-check).
+
+### CTMR5: Round machine, phone screens and TV HUD for rev 7
+
+- **Goal:** the round, the phones and the TV HUD follow the new round flow: plaza start, covered head
+  start, meter off until "GO!", the GO beat, the rev 7 stats.
+- **Read:** the common list; SPEC §6.1–§6.3, §6.10–§6.15; contracts `src/host/round/types.ts`,
+  `src/shared/messages.ts`, `src/shared/sfx.ts`; the CTM4, CTM5 and CTM6 entries.
+- **Depends on:** CTMR0 merged.
+- **Owns:** `src/host/round/**` (types.ts additive), `src/host/ui/**`, `src/controller/**` except
+  `src/controller/monkey/**`, `src/styles/{controller,tv}.css`, `src/host/{gallery,main,lobby}.ts`,
+  `src/host/scene/**`, `e2e/ctm4-*`, `e2e/ctm5-*.spec.ts`, `e2e/ctm6-*.spec.ts`.
+- **Deliverables:** round machine: map from the registry by active keeper count (no roll), intro → head
+  start → `go` → chase timers from `balance.ts`, survival from `go`, music/cue effects renamed to the
+  rev 7 cues; TV HUD: each keeper quadrant fully covered during the head start with "Hats off in… N"
+  (overview may stay up, SPEC §6.12), distance meter hidden until "GO!", "GO!" banner; results and
+  phone results without gates and vines; keeper phone: DIVE disabled and the stick inert during the
+  head start (§8 Q7); title scene on the plaza of `zoo-r3`; gallery fixtures renamed.
+- **Acceptance:**
+  - CTM checks.
+  - Unit tests: every phase edge with the `go` names; the map follows the keeper count; survival counts
+    from `go`; no phone message causes a catch; HUD: head start renders a full cover per quadrant and
+    no meter, chase renders the meter (CTM6's 15.0/14.9/7.0/6.9 cases still pass); results render no
+    gate/vine stat; keeper stick sends zero during the head start.
+  - `pnpm exec eslint apps/catch-that-monkey/src/host/round` clean.
+  - `grep -c "#[0-9a-fA-F]\{3,6\}" apps/catch-that-monkey/src/styles/tv.css` prints `0`.
+- **Leave out:** wiring (CTM10), intro animation (CTM12), full results (CTM13), audio (CTM14).
+- **User checkpoint:** none.
+
+### CTMR6: Bots, nav, harness and the C3 balance report
+
+- **Goal:** bots that play the new maps well enough for e2e and balance numbers, and a fresh report for
+  C3.
+- **Read:** the common list; SPEC §6.4–§6.9, §7, §10.5; contracts `src/shared/sim/types.ts`,
+  `src/content/maps/types.ts`; the CTM7 entry and its §8 decisions.
+- **Depends on:** CTMR1 and CTMR2 merged.
+- **Owns:** `src/shared/sim/{nav,bots}.ts`, `src/shared/bots/**`, `scripts/harness.ts`, `reports/**`,
+  `e2e/ctm7-*.spec.ts`.
+- **Deliverables:** nav over the compiled map with heights (ledges as walls, ramps walkable, slides as
+  one-way edges); keeper team brain (chaser, cutter the other way round the nearest block, guard at a
+  slide bottom the monkey is heading for, spread penalty, dive only when the net reaches and the
+  height rule passes); monkey brain (loops around blocks, junction choice, slides as escapes, courts);
+  harness `--map zoo-r2,zoo-r3,zoo-r4|all --keepers 2,3,4`; `reports/balance-c3.md` + JSON: each size
+  at its keeper count and the neighbours (SPEC §10.5), 200 rounds × skills {0.5, 0.8}: catch rate,
+  survival median and quartiles, near-miss histogram, dives per catch, slides per round, keeper
+  spread, run time; flagged as bot numbers for C3, not tuning.
+- **Acceptance:**
+  - CTM checks.
+  - Unit tests: same seed → same numbers; bots never path up a slide or a ledge; bots never produce a
+    stick longer than 1; mean pairwise keeper spread at 3 keepers on `zoo-r3` over 50 rounds ≥ a floor
+    measured and logged in this milestone; the monkey bot takes a slide in ≥ 30% of 50 rounds.
+  - `pnpm --filter @pcg/catch-that-monkey harness -- --map all --keepers 2,3,4 --rounds 200 --seed 1`
+    exits 0 and `test -f apps/catch-that-monkey/reports/balance-c3.md`.
+- **Leave out:** changing `balance.ts` values (C6 decides).
+- **User checkpoint (C3):** reads the report.
+
+### CTMR7: Map viewer v2
+
+- **Goal:** the C3 review page: every size top-down and in 3D block-out, with heights, ramps, ledges,
+  slides, junctions and block names, and a walk mode to feel distances.
+- **Read:** the common list; SPEC §6.5–§6.7; the CTM8 entry's map viewer part; exports of
+  `src/content/maps/index.ts`, `src/shared/render/blockout/index.ts`, `src/shared/sim/sim.ts`.
+- **Depends on:** CTMR1 and CTMR4 merged.
+- **Owns:** `src/mapview/**`, `mapview.html`, `e2e/ctm8-*.spec.ts`.
+- **Deliverables:** `/mapview?map=zoo-r2|zoo-r3|zoo-r4|fixture`: top-down canvas (biome tints, height
+  shading, ramps, ledges, slides with arrows, junction dots, block outlines with names, plaza, water,
+  wall), the map-check results from CTMR1's functions, a size/legend panel (across, ring radii, slide
+  count, junction spacing min/max); walk mode on the real sim (keyboard, one body, ramps, ledges and
+  slides behave as in a round); `?3d=1` the block-out with an orbit camera and a "walk camera" using
+  the TV rig. No seed stepper (no randomness).
+- **Acceptance:**
+  - CTM checks.
+  - CTM e2e `e2e/ctm8-mapview.spec.ts`: each size draws top-down and `?3d=1` draws (frames > 10);
+    walk mode moves the body down a slide (debug hook).
+- **Leave out:** art, editing maps in the viewer.
+- **User checkpoint (C3):** below.
+
+### CTMR8: SPEC §12 refresh; green-up
+
+- **Goal:** SPEC §12 describes the rev 7 code, and the branch is green end to end before C3.
+- **Read:** this file §8 (every `[CTMR*]` row); SPEC §12 (all) and its "Out of date since rev 7" note.
+- **Depends on:** CTMR1–CTMR7 merged.
+- **Owns:** `SPEC.md` §12 only, `README.md`.
+- **Deliverables:** §12.1 gets a "re-measure at C3" line; §12.3–§12.12 rewritten where the rework
+  changed them (sim phases and slides, wire v2, viewer v2, maps format and checks with the block name
+  list from `src/content/maps/names.ts`, block-out rendering and culling, debug params `?map=zoo-rN`);
+  §12.12 gets a row per `[CTMR*]` decision that touches the design; the "Out of date since rev 7" note
+  is removed; SPEC header "Last updated".
+- **Acceptance:** CTM checks; full CTM e2e once; `grep -c "Out of date since rev 7" apps/catch-that-monkey/SPEC.md`
+  prints `0`; `grep -n "^### 12\.[2-9]\|^### 12\.1[0-2]" apps/catch-that-monkey/SPEC.md | wc -l` prints `11`.
+- **Leave out:** SPEC §1–§11 (design is the user's).
+- **User checkpoint (C3, new):** after the push and the preview build.
+  - **Laptop:** `<preview>/mapview?map=zoo-r2`, `zoo-r3`, `zoo-r4`: top-down, then `&3d=1`; walk each
+    size in walk mode (run a full ring, take a ramp, a ledge, a plaza slide; on `zoo-r4` a court slide).
+  - **Laptop:** read `apps/catch-that-monkey/reports/balance-c3.md` on the pushed branch.
+  - **Laptop (keyboard or gamepad):** `<preview>/camlab?view=tv&map=zoo-r4` for 2 minutes around tall
+    enclosures, up and down ramps, along ledges, down a slide.
+  - **Your phone:** `<preview>/camlab?view=phone&map=zoo-r4` (same route), then
+    `<preview>/spike?debug=1` from the laptop and scan its QR: run 3 minutes incl. two slides, Copy
+    diagnostics.
+  - **TV or laptop:** `<preview>/?gallery=1&view3d=1&keepers=4` for 1 minute (smooth or not).
+  - **Answer:** per size: too big or small for its keeper count; junction rhythm (a choice every
+    2–3 s?); do ramps, ledges and slides read clearly; any spot that feels like a dead end; are the
+    slides worth taking; the block name list (add, rename or drop; these go to the art agent); the
+    report: anything alarming; cameras: does one still hide the character or sink into a slope;
+    phone: paste the diagnostics, warm or not; TV gallery smooth or not.
+  - An orchestrator helper records the phone numbers in SPEC §12.1 (`build/ctmr3-fix-<k>`). Approved
+    names go to the art agent (§9 step 6).
+
 ### CTM10: Vertical slice wiring
 
-- **Goal:** a real round on real phones: lobby → monkey pick → map for the count → head start (keepers
-  locked in, no intro animation) → "GO!" → chase with dive, catch window, misses and get-up, gate
-  climbs and vine swings → catch cam (plain full-screen shot) or time up → bare results → lobby; delete
-  the spike.
+- **Goal:** a real round on real phones: lobby → monkey pick → map size for the count → head start on
+  the plaza (keepers frozen, quadrants covered, meter off, no intro animation) → "GO!" → chase with
+  dive, catch window and the net height rule, misses and get-up, ramps, ledges and slides → catch cam
+  (plain full-screen shot) or time up → bare results → lobby; delete the spike.
 - **Read:** SPEC §2, §6.2–§6.9, §6.13, §12 (all); this file §8; `packages/net-client/src/api.ts`;
   `packages/game-kit/src/index.ts` (`createFixedStep`, `watchVisibility`, `createHostWakeLock`,
   `installDebug`); public exports of `src/host/round/index.ts`, `src/shared/viewer/index.ts`,
-  `src/host/view3d/index.ts`, `src/host/ui/index.ts`, `src/controller/app.ts`,
+  `src/content/maps/index.ts`, `src/host/view3d/index.ts`, `src/host/ui/index.ts`, `src/controller/app.ts`,
   `src/controller/monkey/index.ts`, `src/shared/input/steering.ts`, `src/shared/bots/index.ts`.
-- **Depends on:** CTM1–CTM9 merged; C1, C2, C3 approved (their fixes merged).
+- **Depends on:** CTM1–CTM9 and CTMR0–CTMR8 merged; C1, C2 and the new C3 approved (their fixes
+  merged).
 - **Owns:** `src/host/game.ts`, `src/host/net.ts`, `src/host/loop.ts`, `src/host/timers.ts`,
   `src/host/sfx.ts` (returns `noopSfx`), `src/host/main.ts`, `src/host/debugHooks/*.ts` (new groups),
   `src/controller/net.ts`, `src/controller/main.ts`, `src/controller/monkey/mount.ts`,
@@ -676,14 +1056,15 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
   to the monkey only (`to`), `RoundSetup` once per round; effects executed (screens per phone, timers
   scaled by `?timeScale=`); `sfx.cue()` at every SPEC §6.16 moment (no-op until CTM14); render loop
   drives `World` + `createTvRenderer` + HUD; `?bots=keepers|monkey|all` fills empty roles (debug only);
-  `window.__pcg` (`code`, `phase`, `room`, `sim`, `forceCatch`, `setTimeScale`, `layout`). Phone:
+  `window.__pcg` (`code`, `phase`, `room`, `sim`, `forceCatch`, `setTimeScale`, `map`). Phone:
   `createControllerClient`, `join` with `CTM_PROTOCOL`, the monkey's chunk preloaded on role reveal,
   monkey inputs with `seq`, keeper inputs via the sender.
 - **Acceptance:**
   - CTM checks.
   - CTM e2e `e2e/ctm10-round.spec.ts` (`?debug=1&timeScale=0.2&seed=1`): host + 3 phones join, toggle,
     ready; leader Start; one phone gets the monkey screen and loads the chunk; the other two get keeper
-    controllers; head start: keepers can't leave the enclosure (sim positions); "GO!"; a scripted keeper
+    controllers; head start: keepers don't move (sim positions) and their quadrants are covered with no
+  meter; "GO!"; a scripted keeper
     dive through `__pcg.forceCatch` path and a real dive near the monkey via debug placement → caught
     phase, catch shot full screen on TV, results, lobby; a second round with no catch reaches time up.
   - CTM e2e `e2e/ctm10-guards.spec.ts`: a raw phone message of every type during chase never sets
@@ -698,9 +1079,10 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
 - **User checkpoint (C4):** after the push and preview build: TV or laptop opens `<preview>/`
   fullscreen. **3 people, 3 phones** (≥1 iPhone, ≥1 Android) scan the QR, join, Ready; one toggles
   "Let me be the monkey!". Play **3 rounds in a real room** (rotate the monkey). Report: does the
-  chase work (same speed, pincers, dive feel, catch window fair on the TV), the monkey's phone (smooth?
-  could you find vines?), split screen readable from the couch, any stuck screen (which phone, what it
-  showed).
+  chase work (same speed, pincers, dive feel, catch window fair on the TV, the height rule never felt
+  wrong), the monkey's phone (smooth? did the slides help you escape?), the covered head start (clear
+  what's happening?), ramps, ledges and slides readable on the TV, split screen readable from the
+  couch, any stuck screen (which phone, what it showed).
 
 ### CTM11: Lifecycle: full lobby, room full, late joins, disconnects, monkey pause, leave, tab hidden
 
@@ -720,7 +1102,8 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
   count; keeper disconnect: body stands still (`InputSource` idle), still blocks, quadrant
   "Reconnecting…", control back on rejoin by player key, removed from the next count if gone at
   round end; monkey disconnect: pause (sim frozen, "Waiting for the monkey…" on the TV and keeper
-  phones) on relay `peer left` **or** no monkey input for `monkeyStallMs` (§8), up to 15 s; on return a
+  phones) on relay `peer left` **or** no monkey input for `monkeyStallMs` (§8), up to 15 s (a body
+  mid-slide finishes the slide first, sim-side); on return a
   3 s countdown resumes; otherwise called off (no results), back to the lobby, the dropped player not
   marked as been-monkey; Leave game = full removal (keeper → never-returning disconnect; monkey →
   called off); host-tab-hidden pause (`watchVisibility`) with the phones told; no player pause.
@@ -736,9 +1119,9 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
 - **Leave out:** relay or net-client changes; a bench (v2).
 - **User checkpoint:** C7.
 
-### CTM12: Escape intro + gate-open beat; catch cam + gloat; time-up dance; shared shot on the phone
+### CTM12: Keys-and-hats intro + GO beat; catch cam + gloat; time-up dance; shared shot on the phone
 
-- **Goal:** the scripted moments of SPEC §6.2 (steps 4 and 6), §6.9 (catch moment and angle) and §6.10,
+- **Goal:** the scripted moments of SPEC §6.2 (intro, covered head start, "GO!"), §6.9 (catch moment and angle) and §6.10,
   as their own timeline (§9 prep: richer intro), on the TV and the same shot on the monkey's phone.
 - **Read:** SPEC §5 (warm-up), §6.2, §6.9, §6.10, §6.12, §6.13 (catch cam on the phone), §6.17
   (animations), §11 #40, #44, #45, #62–#64, #66; contracts `src/shared/render/boundary.ts`;
@@ -748,18 +1131,21 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
   `src/shared/render/timeline/**` (new), `src/host/view3d/shots.ts`, `src/controller/monkey/shots.ts`
   plus the one call that mounts it in `src/controller/monkey/scene.ts`,
   `e2e/ctm12-*.spec.ts`.
-- **Deliverables:** intro timeline (~3 s: everyone in the enclosure, `keySwipe`, monkey dashes out,
-  door `slam` + lock, keepers `huh`), head-start `rattle` when keepers push the door, gate-open beat
-  (~1 s, door `opening`, "GO!"), catch: THWOMP, net over the monkey (big catch net), catcher gets up
-  (~0.8 s), steps to `gloatSpot`, foot on the handle, head shake, "Caught!" in the catcher's color;
-  `pickShot` framing both at similar scale, aimed high, first unblocked preset, top-down fallback; time
+- **Deliverables:** intro timeline on the plaza (~3 s: `keySwipe`, the monkey shoves each keeper's
+  hat down with `hatShove` (a pop per hat), keepers `hatDown`), head start: keepers tug at their hats
+  (`hatDown` loop) while their TV views stay covered, GO beat (~1 s, `goBeatS`: hats pop up with
+  `hatPop`, "GO!"), catch: THWOMP, net over the monkey (big catch net), catcher gets up (~0.8 s),
+  steps to `gloatSpot` (on the same height, never across a ledge), foot on the handle, head shake,
+  "Caught!" in the catcher's color; `pickShot` framing both at similar scale, aimed high, first
+  unblocked preset (terrain and blocks count as blockers), top-down fallback; time
   up: "Time's up!", `dance` waving the keys, nearby keepers `slump`, same picker on the monkey; the
   monkey's phone shows the same shot (shot sent in the snapshot stream or derived from the same
   deterministic picker; logged); all clip calls through the boundary only.
 - **Acceptance:**
   - CTM checks; `e2e/review.spec.ts` still green.
   - Unit tests: timeline durations equal `balance.ts`; the picker returns an unblocked shot when one
-    exists and top-down when all are blocked (fixture blockers); the gloat spot sits on the handle side.
+    exists and top-down when all are blocked (fixture blockers incl. a ledge); the gloat spot sits on
+    the handle side at the catch height.
   - `! grep -rnE "MonkeyRig|KeeperRig|from '\./(kit|characters|zoo)'" apps/catch-that-monkey/src/shared/render/world.ts apps/catch-that-monkey/src/shared/render/timeline` prints nothing (boundary only).
   - CTM e2e `e2e/ctm12-endings.spec.ts`: a forced catch shows one full-screen shot on the TV and the
     monkey phone, "Caught!" in the catcher's color; a time up shows the dance and "Time's up!".
@@ -777,11 +1163,10 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
 - **Owns:** `src/host/ui/results/**`, `src/host/ui/howto/**`, `src/content/howto.ts`,
   `src/controller/screens/{results,howto}.ts`, `e2e/ctm13-*.spec.ts`.
 - **Deliverables:** results: headline "KEEPERS WIN!" / "THE MONKEY ESCAPES!" (leaf green), keepers on
-  one side and the monkey on the other, every stat in §6.11 (survival, gates, vines, distance per
-  player, catcher highlighted, closest-for-longest badge, dives and misses, closest near-miss "Sam
+  one side and the monkey on the other, every stat in §6.11 (survival, distance per player, catcher highlighted, closest-for-longest badge, dives and misses, closest near-miss "Sam
   missed by 0.4 m"), feedback QR (`feedbackUrl('catch-that-monkey')`), Continue or ~10 s; phone results
   compact with Give feedback; How to play: six cards per §6.15 with drafted copy in
-  `src/content/howto.ts` marked DRAFT, illustrations from the 2D manifest placeholders, leader Next /
+  `src/content/howto.ts` marked DRAFT (card 5, ramps and slides, uses SPEC §6.15's wording), illustrations from the 2D manifest placeholders, leader Next /
   Skip, kit sequencer.
 - **Acceptance:**
   - CTM checks.
@@ -811,30 +1196,32 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
   button in the lobby; monkey phone: role reveal tap), ZzFX one-shots from parameter arrays, sample
   playback for files listed in the cue file (none yet), Tone.js music (lazy `import('tone')` on the TV
   after unlock; chase loop tempo steps at 60 s and 30 s, GO / caught / time's up stings, lobby loop),
-  ducking under THWOMP, alarm and stings, master volumes; the monkey phone plays climb, swing, catch,
-  time up only (ZzFX in the monkey chunk); `navigator.audioSession.type = 'playback'` where present.
+  ducking under THWOMP, alarm and stings, master volumes; the monkey phone plays slide, catch and
+  time up only (SPEC §6.16; ZzFX in the monkey chunk); `navigator.audioSession.type = 'playback'` where present.
 - **Acceptance:**
   - CTM checks (`play.html` initial JS ≤ 40 KB; no `tone`/`zzfx` in it).
   - Unit tests with a fake `AudioContext`: cue before unlock is a silent no-op; every `CueName` has an
     entry in `src/content/cues.ts`; ducking lowers the music gain during THWOMP and restores it; tempo
-    steps at 60 and 30 s; the monkey phone's sfx plays only its four cues.
+    steps at 60 and 30 s; the monkey phone's sfx plays only its cues (slide, catch, time up).
   - CTM e2e `e2e/ctm14-audio.spec.ts`: Sound on → `__pcg.sfxUnlocked()` true; a round plays with no
     console errors; keeper phones request no `/tone|zzfx/i` URL.
 - **Leave out:** final sounds (CTM18), samples, a sound lab.
 - **User checkpoint:** C8 (after CTM18; a first listen is optional at C7).
 
-### CTM15: Balance report on the three maps; proposed §7 values
+### CTM15: Balance report on the three sizes; proposed §7 values
 
-- **Goal:** numbers for the balance checkpoint: the harness on every map at its keeper count (and the
-  neighbours, for comparison), with proposed SPEC §7 values.
-- **Read:** SPEC §6.5, §6.6, §6.8, §6.9, §7, §10.5; `reports/` from CTM7; harness usage
+- **Goal:** numbers for the balance checkpoint: the harness on every size at its keeper count (and the
+  neighbouring ring counts, SPEC §10.5), with proposed SPEC §7 values, after real play at C4.
+- **Read:** SPEC §6.5, §6.6, §6.8, §6.9, §7, §10.5; `reports/balance-c3.md` from CTMR6 and the C3
+  notes in §8; harness usage
   (`pnpm --filter @pcg/catch-that-monkey harness -- --help`).
-- **Depends on:** CTM7, CTM8 merged (CTM10 not needed).
+- **Depends on:** CTMR6 merged and C3 approved (CTM10 not needed).
 - **Owns:** `reports/**`, `scripts/harness.ts`, `src/shared/bots/**` (fixes only).
 - **Deliverables:** `reports/balance-c6.md`: per map and keeper count, 200 rounds × skills
   {0.5, 0.8}: catch rate, survival median and quartiles, near-miss histogram, dives per catch,
-  shortcut use, nearest-keeper spread; sensitivity runs for dive reach, catch window, climb and swing
-  times, closed-gate and vine counts (±20%); a proposed §7 table with reasons (target: a bot monkey at
+  slide use, nearest-keeper spread; sensitivity runs (±20%) for dive reach, catch window, net height
+  tolerance, slide speed and catchable ends, path width and block depth (the generator reads them from
+  `BALANCE`); a proposed §7 table with reasons (target: a bot monkey at
   equal skill survives 90 s in roughly 30–50% of rounds; flagged as a guess for the user).
 - **Acceptance:**
   - CTM checks.
@@ -859,7 +1246,8 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
 - **Deliverables:** quality tiers (DPR cap, shadows, far plane, AA, fps cap) with defaults from C1;
   automatic step-down when the phone's frame p95 stays high for 5 s; host controls: Enter/→ primary,
   Esc skip, arrows to focus, gamepad A/B, no hover; the leader's phone already drives Start / How to
-  play / Continue; a draw-call test in the gallery (4 keepers ≤ the measured C1/C3 number + 10%);
+  play / Continue; a draw-call test in the gallery (4 keepers on `zoo-r4` with culling ≤ the number
+  measured at C3 + 10%); animal count as a quality knob once art lands (hook only);
   `camlab` and `mapview` served only by the dev server (README updated); everything `[plan]` §9 prep
   verified present (a checklist test or grep list).
 - **Acceptance:**
@@ -868,21 +1256,23 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
   - `pnpm build:catch-that-monkey && ! ls apps/catch-that-monkey/dist/{camlab,mapview}.html 2>/dev/null`.
 - **Leave out:** new features; art; audio tuning.
 - **User checkpoint (C7):** TV on its real screen with sound, `<preview>/`. **5 people** (≥1 iPhone,
-  ≥1 Android): play rounds on **all three maps** (5, then 4, then 3 players: one or two people sit out
+  ≥1 Android): play rounds on **all three sizes** (5, then 4, then 3 players: one or two people sit out
   by leaving, then rejoin), the monkey rotating. During it: lock the monkey's phone for 5 s (resume) and
   once for 20 s (called off); lock a keeper's phone mid-round; a 6th phone tries to join; someone joins
-  mid-round. Report: anything stuck, unfair or confusing; the intro and endings; which map feels
+  mid-round. Report: anything stuck, unfair or confusing; the intro and endings; which size feels
   best/worst and why; how hot the monkey's phone got.
 
 ### CTM17: Art integration
 
 - **Goal:** merge the art agent's branch and land every art gap-list item (`art/README.md`) the
-  delivery covers, with gameplay untouched.
+  delivery covers (zoo kit dressing over the block-out footprints, biome landmarks, animals, rev 7
+  clips), with gameplay untouched.
 - **Read:** `art/README.md` (as delivered), SPEC §6.17, §12.8; this file §3 Freeze points (art
   boundary), §9 step 6; `e2e/review.spec.ts`.
 - **Depends on:** C7 approved; the art branch exists (pre-flight).
 - **Owns:** the art boundary's files (`src/shared/render/{kit,characters,zoo,boundary}.ts`,
   `src/shared/render/models/**`, `src/shared/render/props/**`, `src/shared/render/overviewStyle.ts`),
+  `src/shared/render/blockout/**` (dressing hooks only; footprints and colliders stay the map's),
   `src/assets/2d/**`, `src/dev/review.ts`, `dev/review.html`, `art/**`, `catalog/**`,
   `e2e/ctm17-*.spec.ts`.
 - **Deliverables:** `git merge origin/art/catch-that-monkey-v1` into the milestone branch; resolve so
@@ -891,13 +1281,13 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
   update `art/README.md` statuses.
 - **Acceptance:**
   - CTM checks; full CTM e2e incl. `e2e/review.spec.ts` with every new clip in its rows.
-  - `git diff catch-that-monkey...HEAD -- apps/catch-that-monkey/src/shared/sim apps/catch-that-monkey/src/host/round apps/catch-that-monkey/src/shared/viewer apps/catch-that-monkey/src/shared/messages.ts` prints nothing.
+  - `git diff catch-that-monkey...HEAD -- apps/catch-that-monkey/src/shared/sim apps/catch-that-monkey/src/host/round apps/catch-that-monkey/src/shared/viewer apps/catch-that-monkey/src/shared/messages.ts apps/catch-that-monkey/src/content/maps` prints nothing.
   - Draw calls in the 4-keeper gallery within the CTM16 budget.
 - **Leave out:** gameplay or tuning changes; restyling anything the delivery doesn't cover.
 - **User checkpoint (C9):** on the TV: `<preview>/?gallery=1&view3d=1` at 2, 3, 4 keepers, then one
   real round; `<preview>/dev/…` is dev-only, so review strips come from `pnpm dev:catch-that-monkey`
-  only if you run it locally. Answer: does every landmark read from the couch, intro and endings,
-  anything off-palette.
+  only if you run it locally. Answer: does every landmark and biome read from the couch, are ramps,
+  ledges and slides still obvious under the dressing, intro and endings, anything off-palette.
 
 ### CTM18: Audio tuning
 
@@ -923,7 +1313,9 @@ Never cut: CTM0–CTM11, CTM13, CTM14 SFX, the three maps, prediction, the catch
 Checkpoint notes and failing acceptance become fix branches owned like milestone N (same model, same
 Owns). Notes spanning owners split by owner. A fix that would touch a frozen contract changes it
 additively and logs it. Approved §7 values (C6) go to `build/ctm15-fix-<k>` with `balance.ts` and SPEC
-§7 in its Owns for that fix only. Phone numbers from C1 go into SPEC §12.1 via `build/ctm2-fix-<k>`.
+§7 in its Owns for that fix only. Phone numbers from C1 go into SPEC §12.1 via `build/ctm2-fix-<k>`;
+from C3 via `build/ctmr3-fix-<k>` (SPEC §12.1 in its Owns for that fix only). C3 map notes go to
+`build/ctmr1-fix-<k>` (and `ctmr7` for the viewer), camera notes to `build/ctmr4-fix-<k>`.
 
 ## 4. Subagent brief template
 
@@ -949,7 +1341,7 @@ Rules:
   kit (src/styles/brand.css, public/**, brand/**), audio/**. Root files never (CTM0 only).
 - The art boundary (src/shared/render/boundary.ts and the files behind it, src/assets/2d/**) and any
   delivered audio are inputs: use them through their interfaces, never restyle, regenerate or edit them
-  outside CTM0 (adapters), CTM17 (art) and CTM18 (audio). Missing art → a dev-only placeholder in your
+  outside CTM0/CTMR0 (contract + adapters), CTMR4 (adapter bodies), CTM17 (art) and CTM18 (audio). Missing art → a dev-only placeholder in your
   own files, logged.
 - If SPEC.md and the code you need disagree, follow SPEC.md. If the SPEC itself looks wrong, log a
   Blocker; don't redesign.
@@ -981,7 +1373,7 @@ Rules:
    -15`; then run §1 pre-flight (via a `haiku` helper), including merging `origin/main` per AGENTS.md.
 3. One subagent per milestone via the Agent tool with the milestone's model from §3. Run the
    milestones marked parallel in the same turn with `isolation: "worktree"`; serial milestones (CTM0,
-   CTM10, CTM16, fixes that share files) run in the main checkout. Fill the §4 brief from the milestone
+   CTMR0, CTMR8, CTM10, CTM16, fixes that share files) run in the main checkout. Fill the §4 brief from the milestone
    entry.
 4. Everything that isn't milestone work goes to cheaper helpers: `haiku` for reading and summarizing
    files, logs, diffs or command output, running pre-flight and check commands, ticking the checklist
@@ -993,7 +1385,7 @@ Rules:
 6. After each merge, spawn a `test-runner` agent (`model: "haiku"`) on `catch-that-monkey` with the
    milestone's acceptance commands; only failures come back. On a failure, resume that milestone's
    subagent (SendMessage) with the output, then merge its fix the same way.
-7. Stop at user checkpoints (C0–C9) and unresolved Blockers. Tell the user exactly what's needed: the
+7. Stop at user checkpoints ([R], C0–C9) and unresolved Blockers. Tell the user exactly what's needed: the
    preview URL (the `catch-that-monkey` branch preview, §9), which devices, how many people, what to
    try, the question to answer, copied from the milestone's checkpoint text. Checkpoint notes become
    fix subagents (`build/ctm<N>-fix-<k>`, owner's model).
@@ -1012,6 +1404,9 @@ Rules:
 - [x] Pre-flight green (S1)
 - [x] Pre-flight green (S2)
 - [x] Pre-flight green (S3)
+- [x] Pre-flight green (S4)
+- [x] Rev 7 plan update (BUILD_PLAN.md) committed and pushed
+- [ ] User approved [R]: rev 7 plan, one-time freeze exception, answers to the rev 7 open questions (§8)
 - **CTM0**
   - [x] SPEC §12.2–§12.12 written; §6.9 numbering fixed
   - [x] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
@@ -1058,12 +1453,49 @@ Rules:
   - [x] zoo2, zoo3, zoo4 + validator tests
   - [x] Map viewer + e2e; landmark lists in SPEC §12.7
   - [x] Merged to `catch-that-monkey` and pushed
-  - [ ] User approved C3 (layouts + landmark lists)
+  - ~~User approved C3 (layouts + landmark lists)~~ superseded: rev 5 maps rejected (SPEC rev 7); see CTMR1, CTMR7 and the new C3
 - **CTM9**
   - [x] Layouts 2/3/4 + panel + overlay rects + tests
   - [x] Overview placement (no monkey, no vines) + tests
   - [x] Warm-up, context loss, gallery e2e
   - [x] Merged to `catch-that-monkey` and pushed
+- **CTMR0**
+  - [ ] Contracts v2 per the exception (removals, renames, additions); `CTM_PROTOCOL` 2; re-frozen at CTMR0
+  - [ ] Removal sweep (code, tests, e2e, void reports); v2 fixture map; polygon geometry + `heightAt`
+  - [ ] SPEC §12.2–§12.7 contract text; `game.meta.ts` copy (DRAFT)
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR1**
+  - [ ] Layout definition → `zoo-r2`, `zoo-r3`, `zoo-r4` (biomes, rows, ramps, ledges, slides, heights)
+  - [ ] Compile (polygon colliders, height field, slide lanes) + map-check tests; draft block names
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR2**
+  - [ ] Slides for every body, ledges, net height rule + tests
+  - [ ] Frozen head start, `go`, events, stats + tests
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR3**
+  - [ ] Codec v2, terrain height, keepers on slides, slide prediction + network-sim tests
+  - [ ] `/spike` on `zoo-r4` + spike e2e
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR4**
+  - [ ] Block-out renderer (per-block meshes, culling, biome tints)
+  - [ ] Terrain-aware cameras and occlusion + tests; camlab on the new maps
+  - [ ] TV renderer: covered head start, overview v2 + e2e; draw calls logged
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR5**
+  - [ ] Round machine (map by count, `go`, survival from GO) + tests
+  - [ ] TV HUD (covered head start, meter off until GO) + phone screens + tests
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR6**
+  - [ ] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
+  - [ ] Harness on all sizes; `reports/balance-c3.md`
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR7**
+  - [ ] `/mapview` v2 (top-down, `?3d=1`, walk mode, checks panel) + e2e
+  - [ ] Merged to `catch-that-monkey` and pushed
+- **CTMR8**
+  - [ ] SPEC §12 refreshed, rev 7 note removed; full CTM e2e green
+  - [ ] Merged to `catch-that-monkey` and pushed
+  - [ ] User approved C3 (block-out maps + block names, balance report, camera and phone re-checks); phone numbers in SPEC §12.1
 - **CTM10**
   - [ ] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
   - [ ] Phone wiring (keeper sender, monkey chunk, seq inputs)
@@ -1076,7 +1508,7 @@ Rules:
   - [ ] Lifecycle e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM12**
-  - [ ] Intro timeline, rattle, gate-open beat
+  - [ ] Keys-and-hats intro timeline, hat tug in the head start, GO beat (hats pop)
   - [ ] Catch moment + gloat + angle picker; time-up dance; phone shot
   - [ ] Endings e2e
   - [ ] Merged to `catch-that-monkey` and pushed
@@ -1100,7 +1532,7 @@ Rules:
   - [ ] Couch controls (keyboard, gamepad)
   - [ ] Budgets; dev pages out of the build
   - [ ] Merged to `catch-that-monkey` and pushed
-  - [ ] User approved C7 (full rounds, 5 players, 3 maps)
+  - [ ] User approved C7 (full rounds, 5 players, 3 sizes)
 - **CTM17**
   - [ ] Art branch merged, boundary intact, review e2e green
   - [ ] Card re-rendered, art README updated
@@ -1388,6 +1820,76 @@ Format: `- [CTM#] decision: one line, with the reason.`
   brief pins the spread and gate/vine checks there. The CTM8 phases-test blocker (§7) still fails the
   gate; nothing else does.
 
+- [CTM9] decision: `createTvRenderer(canvas, {world, map, layout, keepers, ...})` also takes the `map` and `layout` the world was built from, because `World` doesn't keep them and the overview needs them; `keepers` is a list of `{color}` (2 to 4).
+- [CTM9] decision: the renderer publishes `HudRects` (rects per keeper, panel, timer, overview; `onLayout`, `hudRects()`), and `toHudModel(rects, vms, timerMs, code)` joins them with the host's view models into CTM6's `HudModel`, because CTM6 has no `ui/index.ts` and the types live in `ui/types.ts`.
+- [CTM9] decision: the TV overview (`view3d/overview.ts`) is the only place a TV `OverviewMap` is built, `showMonkey: false`, and its `draw` takes keeper dots only (it passes `null` for the monkey), so no TV path can show the monkey; the shared map never draws vines.
+- [CTM9] decision: the sun's shadow map is rendered once per frame (`shadowMap.autoUpdate = false`, `needsUpdate` each frame) instead of once per viewport, because it is the same for every view.
+- [CTM9] decision: full-screen shot mode is `setShot(shot, zoom)` taking a `Shot` from `pickShot` (CTM12 picks it and runs the choreography); in it the HUD rects are empty and the overview hides.
+- [CTM9] decision: `?gallery=1&view3d=1[&keepers=2|3|4][&seed=n]` (`view3d/gallery3d.ts`) runs the test zoo with spike bots (`createBots` 'play') and restarts a round 3 s after it ends; `window.__view3d` carries counters for e2e. Edit outside Owns: `src/host/gallery.ts` got a 4-line branch (`view3d=1` hands off to `startView3dGallery`) and its import.
+
+- [plan] **Rev 7 (2026-12-15).** SPEC rev 7 (commit 34e2e60) replaced the zoo. Review by an opus
+  helper (spec diff + code). Plan: a serial contracts milestone (CTMR0) under a one-time freeze
+  exception, a parallel wave of four (CTMR1 maps, CTMR2 sim, CTMR4 block-out + cameras + TV, CTMR5
+  round + screens + HUD), a wave of three (CTMR3 viewer + phone, CTMR6 bots + report, CTMR7 mapview),
+  a docs pass (CTMR8), then a new C3 before CTM10, so the slice is wired once, on the new maps, and no
+  art is made before the block-outs are approved. Wave milestones never edit SPEC.md (CTMR0 and CTMR8
+  do), so the waves share no files.
+- [plan] **Rev 7 exception (pending the user's yes at [R]).** CTMR0 alone may make the non-additive
+  changes listed in its entry to: `src/shared/messages.ts` (`BTN_CLIMB`, gate/vine stats, round guard;
+  `CTM_PROTOCOL` 2), `src/shared/viewer/types.ts` (move kinds, climb/door/gate/vine fields,
+  `RoundSetup.layout`), `src/shared/sim/types.ts` (move kinds, climb/door fields, `restoreSim` layout
+  parameter, `SimEvent` `climbStart`/`climbLand`/`doorOpen`, `openDoor` → `startChase`),
+  `src/content/maps/types.ts` + `RoundLayout` (rewritten), `src/content/balance.ts` (10 keys removed,
+  2 renamed), `src/content/roles.ts` (climb ability, CLIMB slot), `src/host/round/types.ts` (`layout`,
+  gate/vine stats, `gateOpen` → `go`, `openDoor` → `startChase`) and round machine behavior (no
+  layout roll), `src/shared/sfx.ts` (8 cues removed), the art boundary `src/shared/render/boundary.ts`
+  (climb/vine/rattle clips, door, vines, layout parameter, gate overview styles). Unchanged: the
+  steering API, the viewer API signatures, `src/assets/2d/index.ts` names. Everything re-freezes at
+  CTMR0. Reason: SPEC §12's rev 7 note; nothing is released.
+- [plan] Rev 7 map ids are `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count) plus the debug `fixture`; the
+  registry stays keyed by keeper count (2/3/4 → r2/r3/r4), and `?map=` pairs any ring count with any
+  keeper count (SPEC §6.5, #71).
+- [plan] The generator reads map dimensions (rings, path width, block depth, plaza, water, height
+  step) from `BALANCE` at load, so CTM15's sensitivity runs can vary them, because SPEC §7 lists them
+  as balance values while SPEC §6.5 makes maps data from one definition.
+- [plan] The block-out renderer lives in `src/shared/render/blockout/**`, outside the art boundary,
+  one mesh per block (culling, occlusion fade); `createZooModel(map)` adapts to it. The art pass
+  dresses those footprints (CTM17); footprints, heights and colliders stay the map's data.
+- [plan] Superseded by rev 7: the `[plan]` rows on the round setup's gate states and vine slots (now
+  map id only, #79), the monkey starting outside the enclosure door (now the plaza), the CTM8 maps
+  row, the §9 prep "vine positions in the round layout / `showVines`" (dropped), and the C1 numbers
+  (re-measured on `zoo-r4` at the new C3). Earlier `[CTM*]` rows that mention gates, vines, the door
+  or `TEST_ZOO` are history.
+- [plan] **Rev 7 open questions** (the user answers at [R]; the agreed answer replaces "Rec." here
+  and the milestones read it):
+  - Q1 slide length: plaza slides drop ~1 m over the water ring (~5–7 m, ~0.6–0.8 s at 1.5× run), so
+    the two 0.3 s catchable ends cover almost the whole slide. Rec.: a minimum slide length of ~12 m
+    (~1.5 s; the lane can curve) so the safe middle is real; keep 0.3 s ends.
+  - Q2 dimensions: "across" and the ring shape aren't defined. Rec.: across = flat-to-flat of the
+    octagon wall; path rings follow the octagon with rounded corners at centerline radii ~16/28/40/52 m
+    (4 m path + 8 m row); slide lanes ~2 m wide.
+  - Q3 "more than one way out" for the checker: Rec.: the walkable path graph without slides is
+    2-edge-connected; a block side open to a path along its whole length (row-3 courts) counts as
+    frontage, not a pocket.
+  - Q4 junction rhythm: Rec.: a junction is a path node of degree ≥ 3; spacing measured along
+    centerlines; pass at 2–3 s of running (≈ 11–17 m) with +20% tolerance, because ring 4 with five
+    blocks per biome sits right at the limit.
+  - Q5 net height rule: Rec.: compare the ground height under the net's center with the ground height
+    under the monkey (`netHeightTolM` 0.5 m); a dive at another height is no miss in the near-miss
+    stat; the distance meter stays 2D.
+  - Q6 slide edge cases: Rec.: only a body's own run movement enters a slide (a dive or a downed
+    keeper stops at the top edge); bodies on a slide are not solid to anyone until they land; landing
+    uses soft separation; a keeper waiting at the bottom can net the monkey in its last 0.3 s; the
+    phone draws interpolated keepers along the lane.
+  - Q7 head start: Rec.: the keeper's stick is inert and DIVE disabled; the monkey may take plaza
+    slides during the head start.
+  - Q8 biome colors: the brand kit has no biome, ramp, ledge or slide tokens, and red and blue
+    biomes sit near the crimson, cobalt and sky hats. Rec.: the brand agent (`pcg-brand-kit`) adds
+    biome tokens (pale ground + accent per biome) to the kit before CTMR4 (a §9 delivery); until it
+    lands, CTMR4 maps the biomes onto existing `--zoo-*`/`--map-*` tokens in one file, logged.
+  - Q9 SPEC §9's penguin "might slide": slides are for everyone now. Rec.: reword in SPEC §9 (the
+    user's edit, or allow CTMR8 to make it).
+
 ## 9. Final handoff (and early setup)
 
 Ordered steps only the user can do.
@@ -1411,27 +1913,43 @@ Ordered steps only the user can do.
    `cname.vercel-dns.com` at your DNS host), production branch `main`. Send the preview URL with the C1
    go-ahead.
 
+5b. **Biome colors (rev 7, before CTMR4 if you accept §8 Q8's recommendation):** have the brand agent
+   (`pcg-brand-kit`) add biome tokens to `src/styles/brand.css` and `src/shared/theme.ts` (pale ground
+   and an accent for Jungle, Arctic, Desert and Savannah, plus ramp, ledge, slide and water), kept
+   clear of the five hat colors, and commit them to `catch-that-monkey`. Until then the block-out uses
+   existing tokens (logged).
+
 **Relay:** no change. The Dockerfile already copies `apps/catch-that-monkey/package.json`; game ID
 `catch-that-monkey` is a new namespace; snapshots (~20 Hz, < 2 KB) go to one phone via `to` and stay
 far under the 16 KB frame limit. No redeploy.
 
 **Deliveries:**
 
-6. **Art, after C3 (gates CTM17, needed before S7):** your art agent (`pcg-game-art`) cuts
+6. **Art, after the new C3 (gates CTM17, needed before S11):** your art agent (`pcg-game-art`) cuts
    `art/catch-that-monkey-v1` from `catch-that-monkey` after C3 and pushes it. It **owns only**
    `src/shared/render/{kit,characters,zoo}.ts`, `src/shared/render/models/**`,
    `src/shared/render/props/**` (incl. license files), `src/shared/render/overviewStyle.ts`,
-   `src/assets/2d/**`, `src/dev/review.ts`, `dev/review.html`, `art/**`, `catalog/**`. It **keeps** every
-   name and signature in `src/shared/render/boundary.ts` and `src/assets/2d/index.ts` (it may add, never
-   rename or remove) and keeps `e2e/review.spec.ts` green. Expected: real `keySwipe`, `rattle`, `huh`
-   clips and door `slam` / `opening`; the spare-keys beat; victory dance re-check; roofs (`--zoo-roof`);
-   landmark models for the C3-approved lists of all three maps; `OverviewStyle` in the `--map-*` brand
-   tokens; zoo props replacing the space-kit glTFs (or none); 2D: title illustration, six How to play
-   illustrations, results layout art, keeper-look previews (man, woman; hat tintable), role reveal art;
-   optionally one `SkinnedMesh` per character. Tell the orchestrator when it's pushed.
+   dressing hooks in `src/shared/render/blockout/**` (never footprints, heights or colliders, which are
+   the map's data in `src/content/maps/**`), `src/assets/2d/**`, `src/dev/review.ts`,
+   `dev/review.html`, `art/**`, `catalog/**`. It **keeps** every name and signature in
+   `src/shared/render/boundary.ts` and `src/assets/2d/index.ts` as re-frozen at CTMR0 (it may add,
+   never rename or remove) and keeps `e2e/review.spec.ts` green. Expected (SPEC §6.17): clips
+   `keySwipe`, `hatShove` (monkey), `hatDown` with a tug loop, `hatPop`, `huh` (keepers), `slide` (both),
+   victory dance re-check; the zoo kit dressing the block-out: terrain and ledge faces, ramps, winding
+   paths, the plaza with its fountain and water, slides, the octagon wall; per biome (Jungle, Arctic,
+   Desert, Savannah): enclosures (low wall, raised ground, tall core) with **animated animals**
+   (decoration only, cheap idle loops), natural landmarks, kiosks with biome-color awnings, plants;
+   landmarks matching the C3-approved block names for all three sizes; per-block meshes kept (culling
+   and fade); `OverviewStyle` with biome tints, ramps, ledges and slide arrows in brand tokens; the
+   frame-rate re-check on `zoo-r4` with four TV views and the monkey's phone; 2D: title illustration
+   (zoo entrance), six How to play illustrations (card 5: ramps and slides), results layout art,
+   keeper-look previews (man, woman; hat tintable), role reveal art; optionally one `SkinnedMesh` per
+   character. No gates, vines, enclosure door, rattle or spare keys. Tell the orchestrator when it's
+   pushed.
 7. **Audio, before S7 (gates CTM18):** from your audio brief (`pcg-game-audio`), commit to
    `catch-that-monkey`: `apps/catch-that-monkey/audio/cues.json` (ZzFX parameter arrays keyed by the
-   `CueName`s in `src/shared/sfx.ts`, plus Tone.js music parameters: tempo, speed-up steps, loops,
+   `CueName`s in `src/shared/sfx.ts` as re-frozen at CTMR0 (rev 7 adds `hatShove`, `hatsUp`,
+   `slideWhoosh`, `slideLand` and drops the door, gate, climb and vine cues), plus Tone.js music parameters: tempo, speed-up steps, loops,
    stings), any game-ready samples in `apps/catch-that-monkey/audio/samples/` (`.mp3`, trimmed,
    normalized; e.g. the alarm bell), `apps/catch-that-monkey/audio/LICENSES.json` (one entry per file:
    path, source URL, author, license, `commercial: true`; Sonniss GDC, Kenney CC0 or Freesound CC0
@@ -1454,7 +1972,7 @@ far under the 16 KB frame limit. No redeploy.
 13. **Real-device smoke test on `catch-that-monkey.fostercurtis.dev`:** TV host fullscreen, Sound on;
     join by QR on an iPhone (Safari) and an Android (Chrome); a 6th phone sees "Room full: 5 players
     max"; a late joiner waits and plays the next round; a keeper disconnects and reconnects mid-round;
-    a monkey disconnect that resumes and one that calls off; a catch and a time-up; all three maps
+    a monkey disconnect that resumes and one that calls off; a catch and a time-up; all three sizes
     (5, 4 and 3 players); Give feedback opens the form.
 14. Check the other games still load and join (shared kits untouched, but `main` moved).
 
@@ -1474,21 +1992,15 @@ phone-controller-games monorepo. You run in an ephemeral cloud sandbox: anything
 5. There is no target date: never cut on your own; if I ask for cuts, propose from the §3 cut order and
    wait for my yes.
 6. Run the next unchecked milestone(s) per §0/§3 with the §4 brief and the model from the §3 table:
-   parallel milestones in one turn with isolation "worktree" (S2: CTM1 ∥ CTM2 ∥ CTM3 ∥ CTM4 ∥ CTM5 ∥
-   CTM6; S3: CTM7 ∥ CTM8 ∥ CTM9; S5: CTM11 ∥ CTM12 ∥ CTM13 ∥ CTM14 ∥ CTM15; S7: CTM17 ∥ CTM18, each
-   only if its delivery exists), serial ones (CTM0, CTM10, CTM16, fixes that share files) in the main
-   checkout. Hand everything else to `haiku` / `sonnet` helpers per rule 4.
+   parallel milestones in one turn with isolation "worktree" (rev 7 rework: CTMR1 ∥ CTMR2 ∥ CTMR4 ∥
+   CTMR5, then CTMR3 ∥ CTMR6 ∥ CTMR7; later: CTM11 ∥ CTM12 ∥ CTM13 ∥ CTM14 ∥ CTM15; CTM17 ∥ CTM18,
+   each only if its delivery exists), serial ones (CTMR0, CTMR8, CTM10, CTM16, fixes that share files)
+   in the main checkout. Hand everything else to `haiku` / `sonnet` helpers per rule 4.
 7. Merge each milestone per §2 with `git merge --ff-only`, push `catch-that-monkey`, then verify with a
    `test-runner` agent (model haiku) running that milestone's acceptance commands.
 8. Stop at user checkpoints and unresolved blockers, and tell me exactly what's needed: preview URL,
    which devices, how many people, what to try, what to answer.
 9. If every item is checked, run the Full gate and print §9 Final handoff.
 
-{Optional: "Checkpoint approved: C1. Preview URL: https://…" / "C2 notes: …" / "Art branch pushed" / "Audio delivered"}
+{Optional: "[R] approved: exception yes; Q1–Q9: …" / "Checkpoint approved: C3. Notes: …" / "Art branch pushed" / "Audio delivered" / "Biome tokens committed"}
 ```
-- [CTM9] decision: `createTvRenderer(canvas, {world, map, layout, keepers, ...})` also takes the `map` and `layout` the world was built from, because `World` doesn't keep them and the overview needs them; `keepers` is a list of `{color}` (2 to 4).
-- [CTM9] decision: the renderer publishes `HudRects` (rects per keeper, panel, timer, overview; `onLayout`, `hudRects()`), and `toHudModel(rects, vms, timerMs, code)` joins them with the host's view models into CTM6's `HudModel`, because CTM6 has no `ui/index.ts` and the types live in `ui/types.ts`.
-- [CTM9] decision: the TV overview (`view3d/overview.ts`) is the only place a TV `OverviewMap` is built, `showMonkey: false`, and its `draw` takes keeper dots only (it passes `null` for the monkey), so no TV path can show the monkey; the shared map never draws vines.
-- [CTM9] decision: the sun's shadow map is rendered once per frame (`shadowMap.autoUpdate = false`, `needsUpdate` each frame) instead of once per viewport, because it is the same for every view.
-- [CTM9] decision: full-screen shot mode is `setShot(shot, zoom)` taking a `Shot` from `pickShot` (CTM12 picks it and runs the choreography); in it the HUD rects are empty and the overview hides.
-- [CTM9] decision: `?gallery=1&view3d=1[&keepers=2|3|4][&seed=n]` (`view3d/gallery3d.ts`) runs the test zoo with spike bots (`createBots` 'play') and restarts a round 3 s after it ends; `window.__view3d` carries counters for e2e. Edit outside Owns: `src/host/gallery.ts` got a 4-line branch (`view3d=1` hands off to `startView3dGallery`) and its import.
