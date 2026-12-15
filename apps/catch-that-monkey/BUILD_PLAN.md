@@ -730,7 +730,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
   listed in §9 step 6 other than the two named here, and root files. It is serial and may edit any
   file it needs to delete removed behavior and keep tests green. Behind the art boundary:
   `src/shared/render/boundary.ts` (contract + adapters) and the gate/vine rows of `src/dev/review.ts`
-  and `e2e/review.spec.ts` only. `SPEC.md` (§12.2–§12.7 and the [R] answers only).
+  and `e2e/review.spec.ts` only. `SPEC.md` (§12.2–§12.7, the [R] answers and the §9 penguin line only).
 - **Order:** contracts first; then the removal sweep (delete, don't rebuild); then the fixture and
   adapters; tests last. Each step leaves `pnpm check:catch-that-monkey` green.
 - **Deliverables:**
@@ -794,7 +794,8 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
     other design edits): the slide rules (never catchable, no re-use cooldown, entry and landing
     rules), the ledge rule for catches replacing the ~0.5 m height rule in §5, §6.9, §7, the map
     dimensions, the keeper stick inert in the head start, the reference images in
-    `reference/maps/`, each as a new §11 decision (#81 on) marking what it revises. `game.meta.ts` long description: drop gates and vines (marked DRAFT, the user signs
+    `reference/maps/`, each as a new §11 decision (#81 on) marking what it revises; SPEC §9's penguin
+    line reworded (slides are for everyone). `game.meta.ts` long description: drop gates and vines (marked DRAFT, the user signs
     off in §9 step 10). `README.md` status line.
 - **Acceptance:**
   - CTM checks; CTM e2e (`e2e/review.spec.ts` green without gate/vine rows).
@@ -1427,7 +1428,7 @@ Rules:
 - [x] Pre-flight green (S4)
 - [x] Rev 7 plan update (BUILD_PLAN.md) committed and pushed
 - [x] User answered the rev 7 open questions Q1–Q8 (§8 `[plan] rev 7 answers`)
-- [ ] User approved [R]: rev 7 plan and the one-time freeze exception; Q9 and the bushes answered
+- [x] User approved [R]: rev 7 plan and the one-time freeze exception; Q9 and the bushes answered (2026-12-15)
 - **CTM0**
   - [x] SPEC §12.2–§12.12 written; §6.9 numbering fixed
   - [x] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
@@ -1903,9 +1904,10 @@ Format: `- [CTM#] decision: one line, with the reason.`
   - Q7 head start: the keeper's stick is inert and DIVE disabled; the monkey may take plaza slides.
   - Q8 biome colors: a brand agent adds biome tokens to the kit (§9 step 5b); until then CTMR4 maps
     biomes onto existing tokens in one file, logged.
-  - Q9 SPEC §9's penguin "might slide": pending the user.
+  - Q9 SPEC §9's penguin "might slide": CTMR0 rewords it (slides are for everyone now).
   - Not adopted from the reference images: "run-through bushes" and "Shuffle bushes" (not in SPEC;
-    no per-round randomness, #79), pending the user.
+    no per-round randomness, #79). User confirmed 2026-12-15.
+- [plan] [R] approved (user, 2026-12-15): the rev 7 plan and the one-time freeze exception for CTMR0.
 
 ## 9. Final handoff (and early setup)
 
