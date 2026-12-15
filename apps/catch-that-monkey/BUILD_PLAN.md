@@ -194,7 +194,7 @@ CTM18 needs the audio delivery and CTM14.
 | CTM9 | Split-screen TV renderer (2/3/4 keepers, panel quadrant, overview placement, context loss) | sonnet | CTM7, CTM8 | C3 glance: `/?gallery=1&view3d=1` | core |
 | CTMR0 | Rev 7 contracts v2, removal sweep, v2 fixture map, polygon geometry | opus | — (serial) | none (needs [R] first) | core |
 | CTMR1 | Map generator (one layout definition, 2/3/4 rings), heights, colliders, map checks | opus | CTMR2, CTMR4, CTMR5 | C3 | core |
-| CTMR2 | Sim v3: slides, ledges, net height rule, frozen keepers in the head start, GO | opus | CTMR1, CTMR4, CTMR5 | no | core |
+| CTMR2 | Sim v3: slides, ledges, the ledge rule for catches, frozen keepers in the head start, GO | opus | CTMR1, CTMR4, CTMR5 | no | core |
 | CTMR3 | Viewer + monkey phone v2: codec, terrain height, slide prediction; `/spike` on the new maps | opus | CTMR6, CTMR7 | C3 (phone re-check) | core |
 | CTMR4 | Block-out renderer, terrain-aware cameras, TV renderer + overview v2, camlab | opus | CTMR1, CTMR2, CTMR5 | C3 (camera re-check) | core |
 | CTMR5 | Round machine, phone screens and TV HUD for rev 7 (GO, covered head start, meter off, stats) | sonnet | CTMR1, CTMR2, CTMR4 | no | core |
@@ -226,7 +226,7 @@ content, so they go with CTM17):
 6. **CTM15 report polish** (charts, per-seed tables). The numbers stay.
 
 Never cut: CTM0–CTM11, CTMR0–CTMR8, CTM13, CTM14 SFX, the three map sizes, heights, ramps and ledges,
-slides, prediction, the catch (with the net height rule), the monkey pause.
+slides, prediction, the catch (with the ledge rule), the monkey pause.
 
 ### Freeze points
 
@@ -730,7 +730,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
   listed in §9 step 6 other than the two named here, and root files. It is serial and may edit any
   file it needs to delete removed behavior and keep tests green. Behind the art boundary:
   `src/shared/render/boundary.ts` (contract + adapters) and the gate/vine rows of `src/dev/review.ts`
-  and `e2e/review.spec.ts` only.
+  and `e2e/review.spec.ts` only. `SPEC.md` (§12.2–§12.7 and the [R] answers only).
 - **Order:** contracts first; then the removal sweep (delete, don't rebuild); then the fixture and
   adapters; tests last. Each step leaves `pnpm check:catch-that-monkey` green.
 - **Deliverables:**
@@ -751,7 +751,8 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
       hedge/fence, `PropKind` as the map's vocabulary; delete `layout.ts` (roll and validator).
     - `src/content/balance.ts`: remove `gateClimbS`, `vineSwingS`, `climbCooldownS`, `climbReach`,
       `gateLandOffset`, `gatesPerMap`, `closedFraction`, `vinesPerRound`, `gatesPerRound`,
-      `maxRunToLoopM`; rename `gateOpenBeatS` → `goBeatS`, `climbCatchableS` → `slideCatchableS`.
+      `maxRunToLoopM`, `climbCatchableS` (slides are never catchable, §8 Q1); rename `gateOpenBeatS` →
+      `goBeatS`.
     - `src/content/roles.ts`: remove the `climb` ability, `RoleDef.climb` and the monkey's CLIMB
       button slot (the monkey's buttons are `[]`; the slot stays free for §9's banana peel).
     - `src/host/round/types.ts`: remove `ActiveRound.layout`, `PlayerStats.gatesClimbed`/`vinesSwung`;
@@ -771,7 +772,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
     `'slide'` (keepers slide too), events `go`, `slideStart`, `slideEnd {body}`; viewer: keeper slide
     state in `KeeperSnap`; balance keys for every rev 7 §7 value (`ringsByKeepers`, `mapAcrossM`,
     `pathWidthM`, `blockDepthM`, `junctionSpacingS`, `plazaDiameterM`, `plazaWaterDiameterM`,
-    `heightStepM`, `slideSpeedMult`, `slideCatchableS`, `netHeightTolM`, `goBeatS`); `CueName`
+    `heightStepM`, `slideSpeedMult`, `goBeatS`); `CueName`
     `hatShove`, `hatsUp`, `slideWhoosh`, `slideLand`; boundary clips monkey `slide`, `hatShove`,
     keeper `slide`, `hatDown`, `hatPop`, `ZooModel.update(t)` (animals later) and per-block meshes,
     `OverviewStyle` fields for biome tints, water, ramp, ledge, slide and arrow.
@@ -789,7 +790,11 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
   - Boundary adapters: `createZooModel(map)` draws the fixture as flat grey blocks (CTMR4 replaces the
     body); new clips map to the nearest existing pose.
   - SPEC §12.2–§12.7 contract text updated to the new names (sections keep their numbers); the rest of
-    §12 is CTMR8's. `game.meta.ts` long description: drop gates and vines (marked DRAFT, the user signs
+    §12 is CTMR8's. **The user's [R] answers go into SPEC §5–§9 and §11** (user-approved wording, no
+    other design edits): the slide rules (never catchable, no re-use cooldown, entry and landing
+    rules), the ledge rule for catches replacing the ~0.5 m height rule in §5, §6.9, §7, the map
+    dimensions, the keeper stick inert in the head start, the reference images in
+    `reference/maps/`, each as a new §11 decision (#81 on) marking what it revises. `game.meta.ts` long description: drop gates and vines (marked DRAFT, the user signs
     off in §9 step 10). `README.md` status line.
 - **Acceptance:**
   - CTM checks; CTM e2e (`e2e/review.spec.ts` green without gate/vine rows).
@@ -810,8 +815,12 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 
 - **Goal:** the three zoo sizes (SPEC §6.5) generated from one layout definition as data that the sim,
   3D scene and overview all read, with the map rules checked by tests once per map (SPEC §6.6, #79).
-- **Read:** the common list; SPEC §6.5, §6.6, §6.7, §7 (map values), §10.4; contracts
-  `src/content/maps/types.ts`, `src/shared/sim/geom.ts`, `src/content/balance.ts`.
+- **Read:** the common list; SPEC §6.5, §6.6, §6.7, §7 (map values), §10.4; the user's reference
+  maps (4 keepers; open them as images): `reference/maps/rev7-geometric-4-keepers.png` (block shapes
+  and placement: quarter biomes split on the N–S and E–W avenues, ring rows of blocks, plaza ramps
+  on the avenues, plaza slides on the diagonals) and `reference/maps/rev7-organic-4-keepers.webp`
+  (organic outlines, how ramps, ledges and slides sit between rows); §8 `[plan] rev 7 answers`;
+  contracts `src/content/maps/types.ts`, `src/shared/sim/geom.ts`, `src/content/balance.ts`.
 - **Depends on:** CTMR0 merged.
 - **Owns:** `src/content/maps/**` (types.ts additive; registry append-only), `src/shared/sim/map.ts`
   (`toZooMap` compile), `src/shared/sim/heights.ts` (new).
@@ -821,14 +830,18 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
   quarter-turn symmetry; rows R1–R3 per SPEC §6.5's table with courts only in rows 1 and 3, not lined
   up; curving paths and organic block outlines; staggered cross paths; four avenues; ramps where paths
   change height and four plaza ramps; ledges where a block floor meets a lower path; four plaza slides
-  for every size and four row-3 court slides on `zoo-r4`); dimensions read from `BALANCE` at load so
+  for every size and four row-3 court slides on `zoo-r4`; the organic reference's extra slide beside
+  a ramp in each biome is **not** built, and its "run-through bushes" and "Shuffle bushes" are not
+  built either (§8 `[plan] rev 7 answers`)); the 2- and 3-ring maps are the 4-ring layout with the
+  outer rings and rows removed (SPEC §6.5); dimensions read from `BALANCE` at load so
   CTM15 can vary them; compiled `ZooMap` with polygon colliders, the height field behind `heightAt`,
   slide lanes, plaza spawns; a draft callout name for every block (biome-appropriate, distinct
   silhouette kind) in `src/content/maps/names.ts`; registry by keeper count plus `mapById('zoo-rN')`.
 - **Acceptance:**
   - CTM checks.
   - Unit tests per map: every path point reachable on foot from the plaza without slides; no dead end
-    per the agreed definition (§8 `[plan] rev 7 Q3`), slides never counted; junction spacing along
+    (the walkable path graph without slides is 2-edge-connected; a court side open to a path along its
+    whole length is frontage, not a pocket), slides never counted; junction spacing along
     path centerlines within `junctionSpacingS` × run speed (± the agreed tolerance); the skeleton
     maps onto itself under a 90° turn; heights match SPEC §6.5's table; every ledge separates two
     heights and never cuts a path; every slide goes strictly downhill and lands on a path; slide
@@ -838,7 +851,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 - **Leave out:** rendering (CTMR4), viewer (CTMR7), bots (CTMR6), animals (art).
 - **User checkpoint:** C3 (through `/mapview`).
 
-### CTMR2: Sim v3: slides, ledges, net height rule, frozen head start, GO
+### CTMR2: Sim v3: slides, ledges, the ledge rule, frozen head start, GO
 
 - **Goal:** the sim matches SPEC rev 7 exactly, headless and deterministic.
 - **Read:** the common list; SPEC §5 (height lookup), §6.2, §6.4, §6.8, §6.9, §6.11, §7; contracts
@@ -849,17 +862,23 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 - **Order:** test-first for each rule.
 - **Deliverables:** committed slides for every body (start when the body's own run movement crosses the
   top heading downhill; no steering, stopping, diving or turning back; `slideSpeedMult` × run speed
-  for everyone; `slideStart`/`slideEnd` events), the monkey catchable only in the first and last
-  `slideCatchableS`; ledges block everyone both ways (colliders); the net height rule (`netHeightTolM`
-  per the agreed reference point, §8 Q5); head start: keepers frozen on the plaza, round clock 0, the
-  monkey free (slides per §8 Q7); `startChase()` emits `go`; stats as SPEC §6.11 (no gates or vines;
-  slides taken if §6.11 lists them, else logged as harness-only); slide edge cases per §8 Q6.
+  for everyone; `slideStart`/`slideEnd` events); **the monkey can't be caught at any point of a
+  slide**, only once it is off it; no cooldown before taking a slide again; only a body's own run
+  movement enters a slide (a dive or a downed keeper stops at the top edge); bodies on a slide are not
+  solid to anyone until they land, landing uses soft separation, and a keeper waiting at the bottom
+  can net the monkey the moment it is off; ledges block everyone both ways (colliders); **the ledge
+  rule:** a dive catches when the net reaches the monkey and no ledge lies between the net's center
+  and the monkey, so catches on and across ramps always complete (§8 `[plan] rev 7 answers` Q5);
+  head start: keepers frozen on the plaza, round clock 0, the monkey free and allowed to take plaza
+  slides; `startChase()` emits `go`; stats as SPEC §6.11 (no gates or vines; slides taken if §6.11
+  lists them, else harness-only, logged).
 - **Acceptance:**
   - CTM checks.
   - Unit tests on the fixture, at least one per rule: equal top speed and stick clamp (#3); touching
     never catches; dive window; slides commit, ignore input, keep a chase gap constant between two
-    sliders, are catchable only at the ends; nobody goes up a slide or a ledge; height rule rejects a
-    catch across a ledge and accepts one on a ramp within tolerance; head start keeps keepers still and
+    sliders, are never catchable until off the slide; a slide can be retaken at once; nobody goes up
+    a slide or a ledge; the ledge rule rejects a catch across a ledge and accepts catches with the
+    keeper and the monkey at different heights on a ramp and at a ramp's top and bottom; head start keeps keepers still and
     the clock at 0; same 600-step state for the same inputs; stats and events match a scripted round.
   - `pnpm exec eslint apps/catch-that-monkey/src/shared/sim` clean.
 - **Leave out:** maps (CTMR1), bots and nav (CTMR6), round flow (CTMR5), rendering.
@@ -877,7 +896,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
   `src/spike/**`, `e2e/ctm2-*.spec.ts`, `e2e/helpers-ctm2.ts`.
 - **Deliverables:** codec v2 (keeper slide state; no door, cooldown, reach or gate/vine fields;
   `SNAPSHOT_BUDGET_BYTES` still met); characters and follow cam at `heightAt` + lift; interpolated
-  keepers on slides follow the lane (agreed rule, §8 Q6); predictor runs the real sim, so slides
+  keepers on slides follow the lane (§8 `[plan] rev 7 answers` Q6); predictor runs the real sim, so slides
   predict, and a slide that starts on the phone but not on the host snaps back cleanly; `/spike` runs
   `zoo-r4` by default (`?map=`) with bot keepers, for the C3 phone re-check.
 - **Acceptance:**
@@ -907,7 +926,8 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 - **Deliverables:** block-out from `MapDef` v2: terrain from the height field, ledge faces, ramps, slide
   lanes with direction chevrons, plaza with a fountain block and water, the octagon wall, blocks
   extruded from their outlines **one mesh per block** (solid: low wall + tall core; court: low kiosks),
-  pale biome ground and stronger block tops in the colors agreed at [R] (§8 Q8); per-camera distance
+  pale biome ground and stronger block tops in the brand kit's biome tokens (§9 step 5b; until they
+  land, existing `--zoo-*`/`--map-*` tokens mapped in one file, logged); per-camera distance
   culling of blocks; characters at `heightAt` + lift; cameras: terrain clamp (never below the ground
   behind the target), occlusion on the per-block meshes with terrain-aware "above ground" tests;
   TV renderer: covered viewports skip rendering during the head start, overview v2 (biome tints,
@@ -940,7 +960,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
   rev 7 cues; TV HUD: each keeper quadrant fully covered during the head start with "Hats off in… N"
   (overview may stay up, SPEC §6.12), distance meter hidden until "GO!", "GO!" banner; results and
   phone results without gates and vines; keeper phone: DIVE disabled and the stick inert during the
-  head start (§8 Q7); title scene on the plaza of `zoo-r3`; gallery fixtures renamed.
+  head start (§8 `[plan] rev 7 answers` Q7); title scene on the plaza of `zoo-r3`; gallery fixtures renamed.
 - **Acceptance:**
   - CTM checks.
   - Unit tests: every phase edge with the `go` names; the map follows the keeper count; survival counts
@@ -964,7 +984,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 - **Deliverables:** nav over the compiled map with heights (ledges as walls, ramps walkable, slides as
   one-way edges); keeper team brain (chaser, cutter the other way round the nearest block, guard at a
   slide bottom the monkey is heading for, spread penalty, dive only when the net reaches and the
-  height rule passes); monkey brain (loops around blocks, junction choice, slides as escapes, courts);
+  ledge rule passes; never at a monkey on a slide); monkey brain (loops around blocks, junction choice, slides as escapes, courts);
   harness `--map zoo-r2,zoo-r3,zoo-r4|all --keepers 2,3,4`; `reports/balance-c3.md` + JSON: each size
   at its keeper count and the neighbours (SPEC §10.5), 200 rounds × skills {0.5, 0.8}: catch rate,
   survival median and quartiles, near-miss histogram, dives per catch, slides per round, keeper
@@ -1036,7 +1056,7 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 
 - **Goal:** a real round on real phones: lobby → monkey pick → map size for the count → head start on
   the plaza (keepers frozen, quadrants covered, meter off, no intro animation) → "GO!" → chase with
-  dive, catch window and the net height rule, misses and get-up, ramps, ledges and slides → catch cam
+  dive, catch window and the ledge rule, misses and get-up, ramps, ledges and slides → catch cam
   (plain full-screen shot) or time up → bare results → lobby; delete the spike.
 - **Read:** SPEC §2, §6.2–§6.9, §6.13, §12 (all); this file §8; `packages/net-client/src/api.ts`;
   `packages/game-kit/src/index.ts` (`createFixedStep`, `watchVisibility`, `createHostWakeLock`,
@@ -1079,8 +1099,8 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 - **User checkpoint (C4):** after the push and preview build: TV or laptop opens `<preview>/`
   fullscreen. **3 people, 3 phones** (≥1 iPhone, ≥1 Android) scan the QR, join, Ready; one toggles
   "Let me be the monkey!". Play **3 rounds in a real room** (rotate the monkey). Report: does the
-  chase work (same speed, pincers, dive feel, catch window fair on the TV, the height rule never felt
-  wrong), the monkey's phone (smooth? did the slides help you escape?), the covered head start (clear
+  chase work (same speed, pincers, dive feel, catch window fair on the TV, no catch felt wrong on a ramp or
+  near a ledge), the monkey's phone (smooth? did the slides help you escape?), the covered head start (clear
   what's happening?), ramps, ledges and slides readable on the TV, split screen readable from the
   couch, any stuck screen (which phone, what it showed).
 
@@ -1219,8 +1239,8 @@ Map ids: `zoo-r2`, `zoo-r3`, `zoo-r4` (ring count); the registry stays keyed by 
 - **Owns:** `reports/**`, `scripts/harness.ts`, `src/shared/bots/**` (fixes only).
 - **Deliverables:** `reports/balance-c6.md`: per map and keeper count, 200 rounds × skills
   {0.5, 0.8}: catch rate, survival median and quartiles, near-miss histogram, dives per catch,
-  slide use, nearest-keeper spread; sensitivity runs (±20%) for dive reach, catch window, net height
-  tolerance, slide speed and catchable ends, path width and block depth (the generator reads them from
+  slide use, nearest-keeper spread; sensitivity runs (±20%) for dive reach, catch window,
+  slide speed, path width and block depth (the generator reads them from
   `BALANCE`); a proposed §7 table with reasons (target: a bot monkey at
   equal skill survives 90 s in roughly 30–50% of rounds; flagged as a guess for the user).
 - **Acceptance:**
@@ -1406,7 +1426,8 @@ Rules:
 - [x] Pre-flight green (S3)
 - [x] Pre-flight green (S4)
 - [x] Rev 7 plan update (BUILD_PLAN.md) committed and pushed
-- [ ] User approved [R]: rev 7 plan, one-time freeze exception, answers to the rev 7 open questions (§8)
+- [x] User answered the rev 7 open questions Q1–Q8 (§8 `[plan] rev 7 answers`)
+- [ ] User approved [R]: rev 7 plan and the one-time freeze exception; Q9 and the bushes answered
 - **CTM0**
   - [x] SPEC §12.2–§12.12 written; §6.9 numbering fixed
   - [x] Contracts: messages, viewer types, sim types + `restoreSim`, map format + registry, balance keys, roles, round types, sfx, art boundary + 2D manifest
@@ -1469,7 +1490,7 @@ Rules:
   - [ ] Compile (polygon colliders, height field, slide lanes) + map-check tests; draft block names
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR2**
-  - [ ] Slides for every body, ledges, net height rule + tests
+  - [ ] Slides for every body (never catchable), ledges, the ledge rule + tests
   - [ ] Frozen head start, `go`, events, stats + tests
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR3**
@@ -1860,35 +1881,31 @@ Format: `- [CTM#] decision: one line, with the reason.`
   row, the §9 prep "vine positions in the round layout / `showVines`" (dropped), and the C1 numbers
   (re-measured on `zoo-r4` at the new C3). Earlier `[CTM*]` rows that mention gates, vines, the door
   or `TEST_ZOO` are history.
-- [plan] **Rev 7 open questions** (the user answers at [R]; the agreed answer replaces "Rec." here
-  and the milestones read it):
-  - Q1 slide length: plaza slides drop ~1 m over the water ring (~5–7 m, ~0.6–0.8 s at 1.5× run), so
-    the two 0.3 s catchable ends cover almost the whole slide. Rec.: a minimum slide length of ~12 m
-    (~1.5 s; the lane can curve) so the safe middle is real; keep 0.3 s ends.
-  - Q2 dimensions: "across" and the ring shape aren't defined. Rec.: across = flat-to-flat of the
-    octagon wall; path rings follow the octagon with rounded corners at centerline radii ~16/28/40/52 m
-    (4 m path + 8 m row); slide lanes ~2 m wide.
-  - Q3 "more than one way out" for the checker: Rec.: the walkable path graph without slides is
-    2-edge-connected; a block side open to a path along its whole length (row-3 courts) counts as
-    frontage, not a pocket.
-  - Q4 junction rhythm: Rec.: a junction is a path node of degree ≥ 3; spacing measured along
-    centerlines; pass at 2–3 s of running (≈ 11–17 m) with +20% tolerance, because ring 4 with five
-    blocks per biome sits right at the limit.
-  - Q5 net height rule: Rec.: compare the ground height under the net's center with the ground height
-    under the monkey (`netHeightTolM` 0.5 m); a dive at another height is no miss in the near-miss
-    stat; the distance meter stays 2D.
-  - Q6 slide edge cases: Rec.: only a body's own run movement enters a slide (a dive or a downed
-    keeper stops at the top edge); bodies on a slide are not solid to anyone until they land; landing
-    uses soft separation; a keeper waiting at the bottom can net the monkey in its last 0.3 s; the
-    phone draws interpolated keepers along the lane.
-  - Q7 head start: Rec.: the keeper's stick is inert and DIVE disabled; the monkey may take plaza
-    slides during the head start.
-  - Q8 biome colors: the brand kit has no biome, ramp, ledge or slide tokens, and red and blue
-    biomes sit near the crimson, cobalt and sky hats. Rec.: the brand agent (`pcg-brand-kit`) adds
-    biome tokens (pale ground + accent per biome) to the kit before CTMR4 (a §9 delivery); until it
-    lands, CTMR4 maps the biomes onto existing `--zoo-*`/`--map-*` tokens in one file, logged.
-  - Q9 SPEC §9's penguin "might slide": slides are for everyone now. Rec.: reword in SPEC §9 (the
-    user's edit, or allow CTMR8 to make it).
+- [plan] **Rev 7 answers** (user, 2026-12-15, at [R]; CTMR0 writes them into SPEC as decisions #81 on):
+  - Q1 slides: **the monkey can't be caught at all while on a slide**; slides stay as SPEC §6.5 has
+    them (no minimum length). `climbCatchableS` is removed, not renamed.
+  - Q2 dimensions: across = flat-to-flat of the octagon wall; rings follow the octagon with rounded
+    corners at centerline radii ~16/28/40/52 m (4 m path + 8 m row); slide lanes ~2 m wide.
+  - Q3/Q4 layout and junctions: build from the user's reference maps (4 keepers) in
+    `reference/maps/`: `rev7-geometric-4-keepers.png` for block shapes and placement and
+    `rev7-organic-4-keepers.webp` for organic outlines and how ramps, ledges and slides sit; the
+    organic one's extra slides (one beside a ramp per biome) are ignored. The layout takes care of
+    junctions; CTMR1's map checks (2-edge-connected without slides, courts as frontage, junctions of
+    degree ≥ 3 at 2–3 s along centerlines with +20% tolerance) guard it as regression tests.
+  - Q5 catches and height: catches must still complete on ramps. Written as **the ledge rule**: a
+    catch counts when the net reaches the monkey and no ledge lies between the net's center and the
+    monkey; height itself is not compared, so a ramp never blocks a catch. Replaces SPEC's ~0.5 m
+    rule; no `netHeightTolM`. The near-miss stat ignores dives blocked by a ledge; the meter stays 2D.
+  - Q6 slide edge cases: only a body's own run movement enters a slide (a dive or a downed keeper
+    stops at the top); sliding bodies aren't solid until they land; landing uses soft separation;
+    no catching until the monkey is off the slide; **no cooldown** on taking a slide again; the phone
+    draws interpolated keepers along the lane.
+  - Q7 head start: the keeper's stick is inert and DIVE disabled; the monkey may take plaza slides.
+  - Q8 biome colors: a brand agent adds biome tokens to the kit (§9 step 5b); until then CTMR4 maps
+    biomes onto existing tokens in one file, logged.
+  - Q9 SPEC §9's penguin "might slide": pending the user.
+  - Not adopted from the reference images: "run-through bushes" and "Shuffle bushes" (not in SPEC;
+    no per-round randomness, #79), pending the user.
 
 ## 9. Final handoff (and early setup)
 
@@ -1913,7 +1930,7 @@ Ordered steps only the user can do.
    `cname.vercel-dns.com` at your DNS host), production branch `main`. Send the preview URL with the C1
    go-ahead.
 
-5b. **Biome colors (rev 7, before CTMR4 if you accept §8 Q8's recommendation):** have the brand agent
+5b. **Biome colors (rev 7, before CTMR4; user's answer Q8):** have the brand agent
    (`pcg-brand-kit`) add biome tokens to `src/styles/brand.css` and `src/shared/theme.ts` (pale ground
    and an accent for Jungle, Arctic, Desert and Savannah, plus ramp, ledge, slide and water), kept
    clear of the five hat colors, and commit them to `catch-that-monkey`. Until then the block-out uses
