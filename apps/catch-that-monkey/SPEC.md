@@ -3,9 +3,9 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Zoo Breakout" (then "Chase hide-and-seek"); either name refers to this game. Design history: project doc `claude/zoo-breakout.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-12-11 (rev 6: technical design §12.2–§12.12 written at CTM0; §6.9 step numbering fixed. rev 5: smaller monkey, bigger catch net. rev 4: art review: leaping dive, get-up after a miss, catcher gloat, man and woman keepers. rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
+> Last updated: 2026-12-15 (rev 7: **map overhaul**: octagon zoo with four biomes, dedicated paths, ring-scaled sizes, raised rings, ramps and slides; gates, vines and climbing removed; rounds start on the central plaza, decisions #67–#80. rev 6: technical design §12.2–§12.12 written at CTM0; §6.9 step numbering fixed. rev 5: smaller monkey, bigger catch net. rev 4: art review: leaping dive, get-up after a miss, catcher gloat, man and woman keepers. rev 3: brand kit "Toy playset", player colors, tagline. rev 2: spike result, 3D with art built in code; fixed gate positions; vine trunks block; enclosure dead end allowed; new distance meter. rev 1: reviewed by Foster; maps are fixed. rev 0: first draft)
 
-**Status:** v1 game design is complete. The 3D spike is done: the game is **3D (three.js) with art built in code** (§5, §12.1). Technical design (engine details, protocol shapes, prediction and reconciliation, file layout) is in §12, recorded by the build as it settles each decision, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
+**Status:** v1 game design is complete. The 3D spike is done: the game is **3D (three.js) with art built in code** (§5, §12.1). Technical design (engine details, protocol shapes, prediction and reconciliation, file layout) is in §12, recorded by the build as it settles each decision, as Fort Frenzy did in its §15. **The map overhaul (rev 7) is designed but not built:** §12.2–§12.12 still describe the code as built before it, and the note at the top of §12 lists what it replaces. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
 ---
 
@@ -38,7 +38,7 @@ Fifth game in the series (`PLATFORM.md` §1). First game with split screen, firs
 
 `PLATFORM.md` §3, plus:
 
-- **Orientation: landscape for everyone** (joystick left, actions right), like Sunny Side and Fort Frenzy.
+- **Orientation: landscape for everyone** (joystick left, the keepers' DIVE button right), like Sunny Side and Fort Frenzy.
 - **The monkey's phone is the monkey's screen,** not just a controller. It must stay smooth on mid-range phones: simple models, flat materials, modest draw distance. The spike (§5) checks frame rate, load size and heat.
 - **The monkey's scene code is lazy-loaded only for the monkey player,** so keeper phones stay light and `play.html`'s initial JS stays within its `check:bundle` limit. The phone starts loading it as soon as the monkey is picked (§6.3), during the escape intro.
 - **The monkey's phone is private.** It shows every keeper's position, so the monkey player should keep it to themselves; nothing else about it needs hiding.
@@ -59,15 +59,15 @@ Repo-wide hosting and layout: `PLATFORM.md` §4. Catch That Monkey! specifics:
 **3D with three.js, art built in code** (decisions #5, #37, #53, #54). The spike (§12.1) settled it:
 
 - **One `WebGLRenderer` on the TV** with up to four viewports (viewport/scissor), and the same scene with one follow camera on the monkey's phone.
-- **Art is built in code** (§6.17): the zoo kit, gates, vines, the net and both characters are made from simple primitives, merged per object into vertex-colored meshes that share one flat-shaded material, and animated from sim state. This keeps the chunky low-poly toy look (§6.0), tiny downloads and few draw calls. **glTF/GLB props are allowed** where a piece needs more detail than primitives give (the loader path is proven); keep them in the same palette.
+- **Art is built in code** (§6.17): the zoo kit, terrain, the net and both characters are made from simple primitives, merged per object into vertex-colored meshes that share one flat-shaded material, and animated from sim state. This keeps the chunky low-poly toy look (§6.0), tiny downloads and few draw calls. **glTF/GLB props are allowed** where a piece needs more detail than primitives give (the loader path is proven); keep them in the same palette.
 - **Shader warm-up:** compile every material during the escape intro (§6.2), before the round clock starts, so the first sight of a material doesn't hitch.
 - The three-quarter SVG fallback is dropped.
 
 Rules:
 
 - **Rendering only reads sim snapshots.** Match and sim state live in plain TS modules with no DOM, renderer or net imports, unit-testable headlessly (AGENTS.md architecture rules).
-- **No physics engine:** kinematic movement, circle bodies against static map geometry, like Fort Frenzy and Thieves' Forum. Bodies are solid (§6.4).
-- **Seeded RNG** (`game-kit/rng`) for each round's gate states (open or closed) and vine placement (§6.6) and for monkey picks, so rounds can be replayed in tests. The maps themselves, gate positions included, are fixed, hand-built data (§6.5); the RNG never moves buildings, walls, fences or gates.
+- **No physics engine:** kinematic movement, circle bodies against static map geometry, like Fort Frenzy and Thieves' Forum. Bodies are solid (§6.4). **Height is looked up, not simulated:** every ground point has one height from the map (a height field), movement stays 2D, and there are no bridges, tunnels, jumping or falling (decision #80).
+- **Seeded RNG** (`game-kit/rng`) for monkey picks and any other random choice, so rounds can be replayed in tests. **Maps have no random parts** (§6.6).
 - **The overview map is a 2D overlay** (canvas or SVG), one renderer shared by the TV and the monkey's phone (§6.7).
 - The controller-never-loads-Phaser rule applies to three.js: keeper phones never load it. The monkey's lazy scene chunk is the one allowed exception, loaded only by the monkey's phone.
 
@@ -84,7 +84,7 @@ Rules:
   - **Display font:** Titan One (OFL), uppercase for titles, banners and buttons. Body Geist, numbers and codes JetBrains Mono (family core).
   - **Signature treatment: the toy-block bevel:** a lighter top lip and a darker bottom edge on raised surfaces, and a hard dark drop under display text.
   - **Mark:** the cheeky monkey face with a dark toy outline, holding the stolen key ring; the favicon and small sizes drop the keys. Wordmark: the mark on an amber block with "CATCH THAT / MONKEY!" stacked.
-  - **Colors:** amber = the main action and the keepers' side; **leaf green = the monkey's side only** (CLIMB, the monkey toggle, the monkey's results panel, "THE MONKEY ESCAPES!"); red = danger and the distance meter's glow. Zoo, monkey and keeper scene colors are brand tokens too, so the 3D art and the UI share one palette.
+  - **Colors:** amber = the main action and the keepers' side; **leaf green = the monkey's side only** (the monkey toggle, the monkey's results panel, "THE MONKEY ESCAPES!"); red = danger and the distance meter's glow. Zoo, monkey and keeper scene colors are brand tokens too, so the 3D art and the UI share one palette. This rule is about the UI: the biomes (§6.5) use green, red, yellow and blue in the zoo itself.
 - **Player colors** (decision #60): **cobalt, crimson, berry, sky and rose** from the family palette, one per player (5 max). They appear on each keeper's **hat**, the keeper's TV name tag, the keeper's dot on the overview map and the phone banner. Jade, forest and bone are left out because they vanish on grass, sand or the khaki uniform. **No colored quadrant borders.** The monkey has no player color; it is always the monkey.
 - **Tagline:** "Net him if you can!" (decision #61)
 
@@ -92,16 +92,16 @@ Rules:
 
 - **Players:** 3–5 (1 monkey + 2–4 zookeepers). **Hard cap at 5** (decision #41); a 6th person sees "Room full" (§6.14). No bots.
 - **Mode:** one mode. **One-off 90-second rounds**, played again as often as the room likes. **No scores, standings or match structure in v1** (scored matches are v2, §9).
-- **Content:** 3 maps (one per player count, §6.5), 1 animal (monkey), 1 keeper uniform in two looks (man and woman, §6.13) with color swaps.
+- **Content:** 1 zoo layout in 3 sizes (one per player count, §6.5), 1 animal (monkey), 1 keeper uniform in two looks (man and woman, §6.13) with color swaps.
 
 ### 6.2 Round flow
 
 1. **Lobby** (§6.14): join, name, player color, the **"Let me be the monkey!"** toggle, Ready. The leader can open How to play and Start. Start needs 3+ players.
 2. **Monkey pick** (§6.3): the TV announces who's the monkey; that phone starts loading the monkey's scene.
-3. **Map pick:** the map for the current player count (§6.5), with this round's random gate states and vines (§6.6).
-4. **Escape intro (~3 s, scripted):** everyone stands in the monkey enclosure. The monkey swipes the keys from a keeper's pocket, darts out and slams the enclosure door, which locks (key jingle + clang). Only the monkey and the door animate; keepers do a quick "huh?" pose.
-5. **Head start (10 s, live):** the monkey's player is in control and runs anywhere. The keepers are in control too but **locked inside the enclosure**: they can shuffle around and rattle the door while their quadrants show a big countdown. The round clock has not started.
-6. **Gate opens (~1 s):** spare-keys jingle, the door swings open, **"GO!"**, the keepers pour out. The **90-second round clock** starts.
+3. **Map pick:** the zoo size for the current player count (§6.5).
+4. **Escape intro (~3 s, scripted):** everyone stands on the central plaza. The monkey swipes the keys from a keeper's pocket, **shoves every keeper's hat down over their eyes** and darts off (key jingle, a pop per hat). Only the monkey and the hats animate; keepers do a quick "huh?" pose.
+5. **Head start (10 s, live):** the monkey's player is in control and runs anywhere. **The keepers can't see or move:** they stand on the plaza tugging at their hats, their quadrants are fully covered by a big countdown, and their distance meters are off, so nobody learns which way the monkey went. No cage, no door. The round clock has not started.
+6. **"GO!" (~1 s):** the hats pop back up, the views open, **"GO!"**, and the keepers can move. The **90-second round clock** starts.
 7. **Chase** until a catch (§6.9) or time up (§6.10).
 8. **Ending moment:** catch cam (§6.9) or time-up dance (§6.10).
 9. **Results screen** (§6.11), then back to the lobby with the same players, ready for the next round.
@@ -122,45 +122,98 @@ Rules:
 - **Equal top speed** for the monkey and every keeper (structural, decision #3). The joystick maps to speed from a walk to the full run; everyone at full tilt moves at exactly the same speed.
 - **Solid bodies** (decision #42): keepers and the monkey are circle bodies that **block each other**, so keepers can physically wall the monkey in. Keepers also block each other. **Touching the monkey does nothing:** only the net dive catches (§6.9).
 - **Gentle push-off:** bodies slide around each other on contact (soft separation) instead of sticking, so the monkey can squeeze along a keeper's side if there's a gap, but can't pass through.
-- **No sprint, stamina or speed boosts in v1** for either side.
+- **No sprint, stamina or speed boosts in v1** for either side. Slides (§6.5) are faster than running, but equally for everyone.
 
-### 6.5 The zoo maps
+### 6.5 The zoo map
 
-- **One purpose-built map per player count** (decision #15): **3 players (2 keepers), 4 players (3 keepers), 5 players (4 keepers).** The game picks the map from the player count at round start.
-- **Each map is a complete, self-contained zoo** with its own layout, not a section of a larger zoo and not one layout scaled up. Map size grows with keeper count: small enough that keepers cross paths often, big enough that the monkey can keep running for 90 s.
-- **Maps are fixed and hand-built.** A map's buildings, walls, fences, paths and **gate positions** never change between rounds; only whether each gate is open or closed, and where the vines go, is randomized (§6.6).
-- **Shared kit of parts:** paths, fences, walls, gates, vines, enclosures and landmark buildings (gift shop, snack stand, fountain, aviary, etc.). New maps are mostly layout work, not new art.
-- **Every map has a monkey enclosure** with one lockable door: the round's starting point (§6.2).
-- **Layout style: an open area dotted with structures** (buildings, enclosures, ponds), with **many interconnected paths and lots of small loops**, so the monkey always has options. Not a few long corridors or big loops.
-- **Walls and fences never move and are never climbable.** Only closed gates can be climbed (decision #31).
-- **No true dead ends** (decision #27). Every walkable spot has more than one way out on foot. Keepers win by pincering from two sides, not by chasing into a cul-de-sac. **The one exception is the monkey enclosure** (decision #57): it has a single door and may be a dead end.
-- **The map's outer boundary** can't be left by anyone.
-- **Landmarks get distinct silhouettes and colors** so players can call out locations ("by the gift shop!").
-- **Balance direction** (Foster's read): open space favors the keepers; walls, closed gates and vines favor the monkey. **The core chase pattern** is the small loop around a single structure: one keeper chasing never catches; a second keeper coming the other way does.
-- Maps are **data files keyed by player count**, built from the kit. Each map's data plus the round's gate states and vines produces both the 3D scene and the overview map: one source of truth per round.
+**One zoo layout in three sizes** (decisions #67–#80). It replaces the three hand-built zoos of rev 6.
 
-### 6.6 Per-round randomization: gate states and vines
+**Shape**
 
-- **Buildings, walls, fences and gate positions stay the same every round on a given map.** Each round, **every gate is set open or closed at random**, and **vines are placed at random**, so replaying a map gives new routes and choke points (decisions #26, #55).
-- **Gates are part of the map:** each map places its gates by hand. Only their open/closed state changes, within the map's closed-gate range (§7).
-- **Vine slots:** each map defines candidate slots where a vine may go. Each round the game fills a random subset within the map's limits (§7).
-- **Validation** after each roll:
-  1. **No true dead ends on foot**, counting closed gates as blocked and vines as not a path. The monkey enclosure is exempt (§6.5).
-  2. **Every open area is reachable on foot** from the enclosure door.
-  3. **The enclosure door is never blocked.**
-  4. Closed-gate and vine counts are inside the map's ranges.
-  Re-roll on failure (seeded, so it's deterministic in tests).
-- **Gates:**
-  - **Open:** anyone walks through.
-  - **Closed:** keepers can't pass and must go around; **the monkey can always climb over** (§6.8).
-  - A gate's state is fixed for the whole round.
-  - Open vs. closed must be obvious at a glance in every camera view.
-- **Vines:**
-  - The monkey's **hidden** shortcut: a vine spans an obstacle that is otherwise a longish walk around (an enclosure wall, a pond). Keepers can't use them.
-  - **Vine trunks block movement** for everyone (decision #56): each vine hangs between trunks that are solid obstacles, so placing a vine slightly changes the walkable space. The validator counts trunks as blocked.
-  - **Never shown on the overview map.** The monkey discovers them by running around (the climb button lights up beside one). Keepers can spot them in their own camera views, so they can learn to guard them.
-  - Must clearly look like vines in every camera view, even in simple geometry.
-- **Shortcuts are travel aids, not escape hatches** (decision #27): they help the monkey get around faster than the keepers, not out of a corner.
+- **A symmetrical octagon** with a raised **central plaza** (a fountain in the middle, water around it) and **four biomes**, one per corner:
+
+| Biome | Corner | Theme color | Examples |
+|---|---|---|---|
+| **Jungle** | North-west | Green | Gorillas, parrots; trees, bamboo, big roots |
+| **Arctic / aquatic** | North-east | Blue | Penguins, seals, polar bears; ice, snow rocks, pools |
+| **Desert and reptiles** | South-west | Red | Lizards, tortoises, snakes; red rocks, cacti |
+| **Savannah** | South-east | Yellow | Giraffes, zebras, lions; acacias, boulders, waterholes |
+
+- **Every biome has the same layout:** the same paths, block kinds, ramps, slides and heights in the same places (a quarter turn apart). Only the look differs.
+
+**Paths and blocks**
+
+- **Players run on dedicated paths** around landmarks, not across open ground. Anything that isn't a path, the plaza, a ramp, a slide or an open block is solid.
+- **Path rings** run around the plaza; **cross paths** connect one ring to the next. Cross paths are staggered from row to row so nobody sees straight down a whole biome. Four **avenues** run from the plaza's ramps to the outer wall, along the borders between biomes.
+- A **block** is one landmark area with paths all around it. A **row** is the band of blocks between two path rings. There are **exactly two kinds of block**, with no special cases:
+  - **Solid:** an **animal enclosure** or a **natural landmark** (rocks, ice, a jungle clump). You run around it.
+  - **Open:** a **shop court**, a small paved area with a few kiosks you can weave between.
+- **Fixed skeleton, free skin:** the connections (rings, cross paths, ramps, slides) are identical in every biome and at every size. On top of that, **paths curve and block outlines are organic**, never straight-edged grid cells.
+- **Every path needs a junction about every 2–3 seconds of running**, so two keepers can't easily seal the monkey into a long stretch.
+
+**Sizes: rings are added from the outside**
+
+| Map | Path rings | Rows of blocks | Across | Blocks per biome | Run across |
+|---|---|---|---|---|---|
+| 2 keepers | 2 | 1 | ~60 m | 3 | ~11 s |
+| 3 keepers | 3 | 2 | ~84 m | 7 | ~15 s |
+| 4 keepers | 4 | 3 | ~108 m | 12 | ~20 s |
+
+- The center never changes. A bigger map is the smaller one plus another row and ring. **The outer wall always sits just outside a path ring**, so removing a ring never leaves a dead end.
+- **Ring count is a map setting, separate from the keeper count,** so any pairing can be tested.
+
+**Rows, per biome** (clockwise; the same in all four)
+
+| Row | Blocks |
+|---|---|
+| 1 (all sizes) | Enclosure, **shop court**, enclosure |
+| 2 (3 and 4 keepers) | Enclosure, natural landmark, enclosure, natural landmark |
+| 3 (4 keepers) | Enclosure, **shop court**, natural landmark, enclosure, natural landmark |
+
+- **Shop courts are only in rows 1 and 3,** in different spots so they don't line up. Row 2 never has one, even on the 3-keeper map where it is the outer row.
+- The 2-keeper map has no natural landmarks; there isn't room.
+
+**Heights** (one step is about 1 m)
+
+| Where | Height |
+|---|---|
+| Path rings 1 and 2, and row 1 | Ground level |
+| Central plaza | One step up |
+| Path ring 3, and the floor of row 2 | One step up (level with the plaza) |
+| Path ring 4, and the floor of row 3 | Two steps up |
+
+- Height belongs to the rings, never to a single block. The 2-keeper map is flat apart from the plaza.
+- **A block's floor matches the higher path it touches.** From the lower path you see a ledge about a step tall; from the upper path the block is level with you.
+- **Cross paths and avenues between rings of different height are the ramps.** Four more ramps lead from the plaza down to ring 1, one per avenue.
+- **Ledges block everyone, both ways.** You change height only on ramps and slides.
+
+**Slides** (one-way, for everyone, always downhill)
+
+- **Plaza slides:** four, one into the middle of each biome, down to ring 1. Every size has them.
+- **Court slides:** each shop court in row 3 has one out the back, down to ring 3 (four in total, 4-keeper map only). The court's whole upper side is open to the path, so you can loop around the kiosks and walk back out, or take the slide. Nobody can climb in from below.
+- Row 1 courts sit between two level paths, so they're open all round and need no slide.
+- There are no other slides.
+- **Walking into the top starts it; no button.** Once started you go all the way: no steering, stopping, diving or turning back. Keepers and the monkey slide at the same speed, so a chase gap stays the same.
+- The monkey is **catchable only in the first and last ~0.3 s** of a slide. A keeper waiting at the bottom is a real play.
+
+**Landmarks and dressing**
+
+- **Animal enclosures hold visible, animated animals** from that biome. Players never enter. They block the view as well as the way: a low wall, animals on raised ground behind it, and a tall core of rock or trees in the middle.
+- **Kiosks and shops** are small solid obstacles. Awnings, roofs and signs use the biome's color.
+- **Each block's landmark has its own silhouette and name** so players can call it out ("by the penguins!"). With matching layouts, biome color and landmarks are how players know where they are.
+- **The ground stays pale** in each biome's color; strong color goes on roofs, awnings, signs and plants, so keeper hats and map dots stand out.
+
+**Rules that still hold**
+
+- **No true dead ends** (decision #27): every walkable spot has more than one way out on foot. **A slide never counts as a way out** in this check.
+- **The outer wall** can't be left by anyone.
+- **The core chase pattern** is the loop around a single block: one keeper chasing never catches; a second one coming the other way does.
+- **Balance direction:** paths that can be sealed from both ends favor the keepers; a bigger map, more junctions and slides favor the monkey.
+- Maps are **data files** built from one layout definition. The same data produces the sim's geometry, the 3D scene and the overview map.
+
+### 6.6 No per-round randomness
+
+**The zoo is identical every round** (decision #79). There are no gates, vines, bushes or other random placements; variety comes from the players and the size in play. Because nothing is rolled, the map rules above (no dead ends, everything reachable, junction spacing, matching biomes) are checked once per map by tests, not every round.
 
 ### 6.7 The overview map
 
@@ -168,39 +221,31 @@ Rules:
 
 - **Both show, every round:**
   - walkable space as open area;
-  - everything you can't walk through as **plain gray shapes** (buildings, enclosures, walls, fences);
-  - **gates, drawn distinctly from walls, open or closed;**
+  - everything you can't walk through as **plain shapes** (blocks, kiosks, water), over a **pale tint of each biome's color**;
+  - **ramps, ledges and slides**, with an arrow on each slide showing its direction;
   - the outer boundary;
   - **every keeper as a dot in their player color.**
-- **Neither shows:** vines, or any other icons.
+- **Neither shows:** any other icons. Keeper dots keep a white outline so they stand out on every tint.
 - **Only the monkey's version shows the monkey,** as a monkey-face icon about the size of a keeper dot. **The TV's version never shows the monkey.**
-- **TV:** semi-transparent and grayed out, about **15–20% of TV height**, sitting where the views meet: between the halves with 2 keepers, at the center of the four quadrants with 3 or 4 keepers.
-- **Phone:** about a quarter of the phone's short side, in a top corner; must never cover the joystick or the climb button.
+- **TV:** semi-transparent and muted, about **15–20% of TV height**, sitting where the views meet: between the halves with 2 keepers, at the center of the four quadrants with 3 or 4 keepers.
+- **Phone:** about a quarter of the phone's short side, in a top corner; must never cover the joystick.
 - **One shared map renderer with a "show monkey" flag.** The TV draws it from local game state; the phone from the snapshot stream.
 
 ### 6.8 The monkey
 
-**Abilities (v1):** move, and **climb** (closed gates and vines). Nothing else (decision #9). Its edge comes from the map, not from speed.
+**Abilities (v1):** move. **Nothing else, and no action button** (decision #68). Its edge comes from the map: junctions, loops around blocks, shop courts and slides. Slides (§6.5) start by themselves.
 
-**Climbing closed gates and swinging on vines** (decisions #19, #22, #32):
-
-- The monkey walks up to a **closed gate** or a **vine** and presses **CLIMB**. The button lights up only when one is in reach.
-- **Gate:** a climbing animation carries the monkey over to the other side. **Vine:** a swinging animation carries it across the obstacle.
-- **Committed:** once started, the monkey goes all the way. It can't stop midway or turn back.
-- **A bit slow, not instant** (gate ~1.25 s, vine ~1.5 s), giving keepers time to run around to the far side.
-- **Catchable at the start and the landing** (roughly the first and last 0.3 s), if a keeper's net is in reach. **Not catchable in the middle.**
-- **Cooldown ~2 s after landing** before the monkey can climb or swing again.
-- **Guarding a shortcut is a real play:** a keeper waiting at the far side of a closed gate (or a vine they've spotted) can net the monkey on landing.
+If playtesting shows the monkey needs help, the first fallback is the **banana peel** (§9).
 
 ### 6.9 The zookeepers and the catch
 
-**Abilities (v1):** move, **DIVE** with the net, an always-on **distance meter** to the monkey, and the shared overview map of teammates (decision #9). Keepers can't climb or swing; they go around through open gates and gaps.
+**Abilities (v1):** move, **DIVE** with the net, a **distance meter** to the monkey, and the shared overview map of teammates (decision #9). Keepers use paths, ramps and slides exactly like the monkey.
 
 **The dive** (decisions #6, #7, #8, #40):
 
 - Each keeper carries a **short-handled net**, always in hand. Pressing **DIVE** makes the keeper **leap forward with the net thrust out ahead**, stretch out flat in the air for a moment, then **fall onto their belly** with the net slapping the ground ahead (decision #62).
 - **Short:** roughly 1–1.5 character lengths plus the net's reach. It's a finisher once the monkey is boxed in, never a way to close a gap in the open.
-- **Catch window:** the middle part of the swing, a little generous for latency. If the monkey's body is inside the net's reach during the window, it's a **catch**. The host decides.
+- **Catch window:** the middle part of the swing, a little generous for latency. If the monkey's body is inside the net's reach during the window, it's a **catch**. The net only catches **at about the same height** (within ~0.5 m), so nobody is netted across a ledge (decision #80). The host decides.
 - **Miss:** the keeper **gets up at once** (belly, hands and knees, one knee up, standing), which takes **about 1 s**, then can run again. No lying still on the ground (decision #63). The dive direction is the stick direction at the press (facing direction if the stick is idle).
 - **Only the dive catches.** Running into the monkey does nothing (§6.4).
 
@@ -214,7 +259,7 @@ Rules:
 
 **Catch cam angle:** the shot frames **both the monkey and the catcher's gloat spot**, side-on and at a similar distance so the keeper doesn't look small next to the monkey, aimed a little high so the title clears both heads. Test a handful of preset angles around them, cast rays to both, and use the first one not blocked by a wall or structure. Fall back to a top-down shot if all are blocked. (The time-up dance uses the same picker on the monkey alone.)
 
-**Distance meter** (decision #58, replacing #49): at the **bottom of each keeper's quadrant**, the straight-line distance to the monkey as a number in meters ("12 m"). It updates live and is shown for every keeper all round.
+**Distance meter** (decision #58, replacing #49): at the **bottom of each keeper's quadrant**, the straight-line distance to the monkey as a number in meters ("12 m"). It updates live and is shown for every keeper from "GO!" to the end of the round (off during the head start).
 
 - **15 m or more:** one plain, calm color.
 - **Under 15 m:** the numbers **glow red**.
@@ -237,8 +282,6 @@ After either ending, a short screen with **all the zookeepers on one side and th
 | Stat | Shown on |
 |---|---|
 | **Monkey survival time** (from "GO!" to the catch, or the full 90 s) | Monkey side |
-| **Gates climbed** | Monkey side |
-| **Vines swung** | Monkey side |
 | **Distance run** (meters) | Every player |
 | **Who made the catch** (name and color; only after a catch) | Keepers side, highlighted |
 | **Closest for longest:** the keeper who was the nearest keeper to the monkey for the most time | Keepers side, badge |
@@ -262,10 +305,10 @@ After either ending, a short screen with **all the zookeepers on one side and th
 
 - **The panel quadrant** (3 keepers, decision #47): a large round clock, the game logo and the room code. It's a calm, mostly static panel so it doesn't pull attention.
 - **Each quadrant:** that keeper's follow camera, their name in a small tag (their player color), and the **distance meter** at the bottom. **No colored borders.**
-- **During the head start:** each quadrant shows a big countdown over the enclosure ("Find the spare keys… 7").
+- **During the head start:** each quadrant is **fully covered** by a big countdown ("Hats off in… 7"), with no camera view and no distance meter. The overview map may stay up: it never shows the monkey.
 - **Room code** small in a corner (in the panel quadrant with 3 keepers).
 - **The TV never shows the monkey's position** except where it's actually in a keeper's camera view.
-- **Title screen:** zoo gate and the game logo, the tagline, room code card and QR. Lobby, How to play and results as described in §6.14, §6.15, §6.11.
+- **Title screen:** the zoo entrance and the game logo, the tagline, room code card and QR. Lobby, How to play and results as described in §6.14, §6.15, §6.11.
 - Host UI is couch-friendly (drivable from the leader's phone, keyboard or gamepad; no hover dependence), per the launch-readiness habits.
 
 ### 6.13 Phone screens
@@ -275,9 +318,9 @@ Top banner on keeper and lobby screens: player color, name, connection dot (as i
 - **Lobby:** name step, then player color, **keeper look** (man or woman, shown as the keeper in your color; **random by default**, decision #65), the **"Let me be the monkey!" toggle** (large, monkey-face icon), Ready. The leader also sees **How to play** and **Start**.
 - **Role reveal:** "YOU'RE THE MONKEY!" (monkey face) or "YOU'RE A ZOOKEEPER" (keeper in your color), shown during the escape intro. The monkey's phone shows a short loading bar if its scene is still loading.
 - **Zookeeper controller:** floating **joystick** on the left, big **DIVE** button on the right. Nothing else; keepers watch the TV. During the head start the DIVE button is disabled and shows the countdown.
-- **Monkey screen** (decision #33): the **whole screen is the live third-person view** of the monkey running through the zoo, the camera following as it runs and turns (buildings, gates, vines, and keepers who come into view). Overlaid:
+- **Monkey screen** (decision #33): the **whole screen is the live third-person view** of the monkey running through the zoo, the camera following as it runs and turns (landmarks, animals, and keepers who come into view). Overlaid:
   - **joystick** on the left;
-  - **CLIMB** button on the right, lit only beside a closed gate or a vine, showing its cooldown after a landing;
+  - **no buttons**: the monkey only steers (§6.8);
   - **round timer** along the top (head-start countdown before "GO!");
   - **overview map** small in a top corner (§6.7), never covering the controls.
 - **Catch cam / victory dance:** the monkey's phone shows the same full-screen shot as the TV; keeper phones show "Caught!" or "Time's up!".
@@ -305,15 +348,15 @@ Rules cards on the TV using the shared kit (`game-kit` sequencer + `controller-k
 2. **Same speed.** The monkey runs exactly as fast as you. Chasing alone never works.
 3. **Talk and surround.** The map in the middle shows your team, never the monkey. Call out where it is and cut it off.
 4. **Dive with your net.** Press DIVE to swing. Miss, and you're down for a second.
-5. **Monkey tricks.** The monkey climbs closed gates and swings on hidden vines. Guard the other side!
+5. **Ramps and slides.** Ramps go both ways. Slides only go down, and once you're on one you can't stop. Wait at the bottom!
 6. **Monkey: survive 90 seconds.** Your phone shows every keeper. Don't get cornered.
 
 ### 6.16 Audio
 
-v1 ships **music plus a small sound-effects set** (decision #48), following the platform audio plan: **ZzFX** for SFX and **Tone.js** for music, tuned in the shared sound lab before production. TV plays everything; the monkey's phone plays a few of its own cues quietly (climb, swing, catch, time up), keeper phones stay silent.
+v1 ships **music plus a small sound-effects set** (decision #48), following the platform audio plan: **ZzFX** for SFX and **Tone.js** for music, tuned in the shared sound lab before production. TV plays everything; the monkey's phone plays a few of its own cues quietly (slide, catch, time up), keeper phones stay silent.
 
 - **Music:** one upbeat, playful chase loop (Tone.js) that **speeds up at 60 s and 30 s left**, a short sting on "GO!", a "caught" sting and a "time's up" sting. A lighter lobby/title loop.
-- **SFX (ZzFX):** key swipe and jingle, door slam and lock clang (intro); spare-keys jingle and door creak ("GO!"); footstep patter (optional); net whoosh (every dive); **THWOMP** (catch); thud (missed dive landing); gate rattle and climb clatter; vine creak and swing whoosh; **alarm bell** (time up); results pops; UI clicks.
+- **SFX (ZzFX):** key swipe and jingle, a hat-shove pop per keeper (intro); hats popping back up ("GO!"); footstep patter (optional); **slide whoosh and landing**; net whoosh (every dive); **THWOMP** (catch); thud (missed dive landing); **alarm bell** (time up); results pops; UI clicks.
 - **Ducking:** music dips briefly under the THWOMP, the alarm bell and the stings.
 - If a cue can't be made well in ZzFX (e.g. the alarm bell), source a sample from commercially licensed sources with a license entry per file: Sonniss GDC bundles first, Kenney.nl CC0, Freesound CC0 only.
 - Detailed cue list and sound design go through the game's audio brief later (`pcg-game-audio`).
@@ -325,10 +368,12 @@ v1 ships **music plus a small sound-effects set** (decision #48), following the 
 - **Sources:** primitives in code for everything by default: meshes merged per object, vertex colors, one shared flat-shaded material, hierarchical rigs posed from sim state. **Optional glTF/GLB props** from free CC0 low-poly kits (Kenney, Quaternius) or AI 3D generators (static props only) where a piece needs more detail, in the same palette. **Commercially licensed or CC0 assets only** (launch-readiness rule), with a license entry per file.
 - **Budget:** each character about 5k triangles or fewer; the zoo in a few dozen draw calls after merging.
 - **Characters:**
-  - **Monkey:** the star and the most expressive character, about **60% of a keeper's height** (~1.2 m with the tuft) so it fits under one net when caught (big eyes, cheeky grin within the low-poly style). The hardest asset (non-humanoid). Animations: idle, run, climb (gate), swing (vine), caught (struggle in the net), victory dance waving the keys, key swipe (intro).
-  - **Zookeeper:** one uniform (khaki shirt, navy trousers, boots) in **two looks, man and woman**, on the same rig with the same animations (the woman: nipped-in waist, slightly narrower shoulders, fuller hips, lashes, ponytail; the man: short hair, sideburns). Rounded body with elbows and knees. The **hat** is tinted to the player color by a material swap (§6.0). Animations: idle, run, dive (crouch, leap with the net out ahead, fall onto the belly), get up (straight after a miss), gloat (foot on the handle, head shake), rattle the door (head start), "huh?" react (intro), slump (time up), cheer (net slung on the back).
+  - **Monkey:** the star and the most expressive character, about **60% of a keeper's height** (~1.2 m with the tuft) so it fits under one net when caught (big eyes, cheeky grin within the low-poly style). The hardest asset (non-humanoid). Animations: idle, run, slide, caught (struggle in the net), victory dance waving the keys, key swipe and hat shove (intro).
+  - **Zookeeper:** one uniform (khaki shirt, navy trousers, boots) in **two looks, man and woman**, on the same rig with the same animations (the woman: nipped-in waist, slightly narrower shoulders, fuller hips, lashes, ponytail; the man: short hair, sideburns). Rounded body with elbows and knees. The **hat** is tinted to the player color by a material swap (§6.0). Animations: idle, run, dive (crouch, leap with the net out ahead, fall onto the belly), get up (straight after a miss), gloat (foot on the handle, head shake), slide, hat shoved down and tugging at it (intro and head start), hat pops up ("GO!"), "huh?" react (intro), slump (time up), cheer (net slung on the back).
   - **Net:** short handle (~0.85 m), a hoop about 0.7 m across and a short bag, always in the keeper's hand (on the back for the cheer); **see-through open mesh**. The net that lands over the caught monkey is drawn bigger (hoop about 1 m, deep rounded bag) so the whole monkey fits under it (decision #66).
-- **Zoo kit:** paths, fences, walls, gates (open and closed states that read at a glance), vines, the monkey enclosure with lockable door, landmark buildings with distinct silhouettes and colors (gift shop, snack stand, fountain, aviary, etc.), trees and planters.
+- **Zoo kit:** terrain with ledges and ramps, winding paths, the central plaza with fountain and water, slides, the outer wall, and per biome: animal enclosures (low wall, raised ground, tall core), natural landmarks, kiosks with colored awnings, trees and plants. **Every biome uses the same block footprints** with different dressing, so the art scales.
+- **Animals:** a few simple low-poly species per biome with a small idle loop (look around, waddle, graze). **Decoration only, never simulated.** Fewer or stiller ones on the monkey's phone if it needs the headroom.
+- **Budget for the bigger zoo:** the 4-keeper map has 48 blocks and the TV draws it up to four times a frame, so draw only what is near each camera. Re-check frame rate on the TV and the monkey's phone with the block-out map, before the art is made.
 - **2D:** overview map style, monkey-face map icon, game logo, title screen, results screen layout, How to play illustrations.
 - Anything missing at build time falls back to dev-only shapes, as in Fort Frenzy.
 
@@ -342,23 +387,24 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 |---|---|---|
 | Players | 3–5 | From `game.meta.ts` |
 | Escape intro | ~3 s | Scripted |
-| Head start | 10 s | Keepers locked in; before the round clock |
-| Gate-open beat | ~1 s | Then "GO!" |
+| Head start | 10 s | Keepers stand still with covered views and no meter; before the round clock |
+| "GO!" beat | ~1 s | Hats pop up, views open |
 | Round length | **90 s** | Foster's value |
 | Music speed-ups | at 60 s and 30 s left | |
 | Run speed | equal for both roles | Structural (decision #3) |
 | Dive distance | ~1.25 character lengths + net reach | Short by design |
 | Dive duration | ~0.5 s | Crouch, leap, fall |
-| Net catch window | middle ~60% of the swing | A bit generous |
+| Net catch window | middle ~60% of the swing | A bit generous; only within ~0.5 m of the same height |
 | Missed-dive recovery | ~1 s | Foster's value; the get-up plays over all of it |
-| Gate climb time | ~1.25 s | |
-| Vine swing time | ~1.5 s | Longer if the span is longer |
-| Catchable start / landing of a climb or swing | first and last ~0.3 s | |
-| Climb/swing cooldown | ~2 s after landing | |
-| Gates per map | ~4–8, placed by hand, scaled with map size | Fixed positions |
-| Closed gates per round | about a third to half of the map's gates | Random each round |
-| Vines per round | ~2–4 per map, scaled with map size | Hidden |
-| Overview map size (TV) | ~15–20% of TV height | Semi-transparent gray |
+| Map size (2 / 3 / 4 keepers) | ~60 / 84 / 108 m across | 2 / 3 / 4 path rings |
+| Path width | ~4 m | Main balance number with ring spacing |
+| Block depth (row) | ~8 m | So each ring adds ~12 m all round |
+| Distance between junctions | ~2–3 s of running | Map test |
+| Plaza | ~18 m across, water out to ~28 m | Same on every size |
+| Height step | ~1 m | Ledges, plaza, rings 3 and 4 |
+| Slide speed | ~1.5× run speed | Same for everyone |
+| Catchable start / end of a slide | first and last ~0.3 s | |
+| Overview map size (TV) | ~15–20% of TV height | Semi-transparent, pale biome tints |
 | Overview map size (phone) | ~¼ of the phone's short side | Never over controls |
 | Distance meter: red glow | under 15 m | Plain color at 15 m and over |
 | Distance meter: bright glow + shake | under 7 m | |
@@ -373,11 +419,11 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 
 - 3–5 players, one monkey, one-off 90-second rounds, no scoring.
 - Fair-rotation monkey picking with the volunteer toggle.
-- Three fixed maps (one per player count) from a shared kit, with fixed gates (random open/closed each round), random vines and the no-dead-ends validator.
+- One octagon zoo layout in three sizes (2, 3 or 4 path rings by player count): four biomes, dedicated paths, solid and open blocks, raised rings with ramps, and slides. No per-round randomness.
 - Split screen with follow cameras, overview map (TV and phone), distance meters.
-- Monkey's live phone view with client-side prediction; climb for gates and vines.
+- Monkey's live phone view with client-side prediction; steering only, no action button.
 - Keeper net dive; catch cam; time-up dance; results screen with stats.
-- Escape intro, head start, gate-open beat.
+- Escape intro (keys and hats), covered head start, "GO!" beat.
 - How to play, lobby, reconnect and monkey-disconnect pause, catalog entry, feedback QR.
 - Music (Tone.js) and SFX (ZzFX).
 - 3D with three.js and art built in code (§5, §12.1).
@@ -391,22 +437,22 @@ Build v1 so these can be added without rewrites.
 |---|---|---|
 | **Scored matches** | Everyone takes one turn as the monkey. Score = survival time; surviving to time-up earns a bonus. Longest survival wins. Tie-breaker idea (not final): bonus for the keeper who made a catch | Round results (monkey, survival time, catcher) recorded in round state (§6.11) |
 | **Bench for 6+ people** | Extras wait on a bench and rotate in between rounds (Foster wants this in v2) | Keep the player list separate from the round's active players; the 5-player cap is one config value |
-| Penguin character | Alternate or extra escaped animal; might slide or swim instead of climb | Animal art and abilities data-driven; per-animal shortcut types |
+| Penguin character | Alternate or extra escaped animal; might slide or swim | Animal art and abilities data-driven; room for per-animal abilities |
 | Walkie-talkie ping (keepers) | On a cooldown, the monkey's rough area flashes on all screens for a second. v2, or sooner for balance | Keeper abilities data-driven; room for a second button; the overview map can flash a ping |
-| Banana peel (monkey) | Drop one on a cooldown; a keeper who steps on it slips. Must stay a one-off escape | Reuse the missed-dive "on the ground" state; room for a second overlaid button on the monkey's phone |
-| Vine icons on the overview map | Balance fallback only, if vines go unfound or unused | Vine positions kept in the per-round layout; showing them is a render toggle |
+| Banana peel (monkey) | **First fallback if the monkey needs help** (§6.8). Drop one on a cooldown; a keeper who steps on it slips. Must stay a one-off escape | Reuse the missed-dive "on the ground" state; room for one overlaid button on the monkey's phone |
 | 2-player support | Computer-controlled helper keepers, or a tiny 2-player map | Keeper control behind an input-source interface; maps keyed by player count |
 | 6+ active players | A second monkey, or paired keepers sharing a quadrant | Don't hard-code "one monkey" or "one keeper per quadrant"; the viewer stream is already per-player |
-| More maps per player count | Several zoos to choose from or rotate | Maps as data files from the shared kit |
-| Richer escape intro | Keepers fumbling, a random keeper finding the spare keys, monkey taunting | Intro is its own timeline |
+| More maps per player count | Several zoos to choose from or rotate | Maps as data files built from a layout definition |
+| Richer escape intro | Keepers fumbling, a hat stuck on one keeper, monkey taunting | Intro is its own timeline |
 
 ## 10. Open questions
 
 1. **Phone performance:** recorded in §12.1, "Phone results (C1, 2026-12-14)" (one high-end phone; older phones untested, so CTM16 keeps the lower-quality knobs).
 2. **Final name check** before any public release (USPTO, Steam, itch.io). Light web check (2026-12-05) found no exact match.
-3. **Art details:** the art pass on the monkey and keeper designs and the landmark list per map (`pcg-game-art`). The palette and the hat as the player-color garment are settled (§6.0).
-4. **Map layouts:** the three zoos' actual layouts, gate positions and vine slots, drawn during the build.
-5. **Balance numbers** (§7): all starting values, especially dive reach, catch window, climb times, gate and vine counts, and map size per player count.
+3. **Art details:** the art pass on the monkey and keeper designs and the landmark, animal and shop list per biome (`pcg-game-art`). The palette and the hat as the player-color garment are settled (§6.0).
+4. **Map check (new C3):** size, path width, junction spacing, the look of matching biomes, and whether the 2-keeper map needs a natural landmark, judged on block-out maps before art.
+5. **Balance numbers** (§7): all starting values, especially dive reach, catch window, map size per player count, path width and slide speed. The rev 6 bot report (96–98% catch rate) was for the old maps and no longer applies. Test each keeper count on the neighboring ring counts too.
+6. **Phone and TV load of the bigger zoo:** the C1 and spike numbers (§12.1) were measured on a much smaller zoo.
 
 ## 11. Decision log
 
@@ -420,30 +466,30 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 6. 2026-12-05: The catch is a short tackle dive swinging a long-handled net.
 7. 2026-12-05: Only the net dive catches; running into the monkey does nothing.
 8. 2026-12-05: A missed dive leaves the keeper down ~1 s.
-9. 2026-12-05: v1 abilities: keepers get the distance meter and dive; the monkey gets climb (map shortcuts). Ping and banana peel to v2 or balancing.
+9. 2026-12-05: v1 abilities: keepers get the distance meter and dive; the monkey gets climb (map shortcuts). Ping and banana peel to v2 or balancing. *(The climb is gone, see #68.)*
 10. 2026-12-05: v1 supports 3–5 players; 2-player and 6+ to v2.
 11. 2026-12-05: One-off rounds with no match structure; scored matches to v2.
 12. 2026-12-05: Monkey picked at random from volunteers with a fair rotation that resets when every current volunteer has had a turn.
 13. 2026-12-05: Round time limit 90 s.
 14. 2026-12-05: No-volunteer fallback, join/leave rotation rules, ~10 s head start before the 90 s clock.
-15. 2026-12-05: One purpose-built map per player count (three in v1).
-16. 2026-12-05: Each map is its own complete zoo built from a shared kit.
-17. 2026-12-05: Every round starts at the monkey enclosure with a short escape animation, then the head start.
-18. 2026-12-05: Maps are open areas dotted with structures, many interconnected paths and small loops.
-19. 2026-12-05: Climbing is committed, a bit slow, with a re-climb cooldown.
-20. 2026-12-05: Balance direction: open space favors keepers; obstacles and shortcuts favor the monkey.
-21. 2026-12-05: Escape story: the monkey swipes the keys and locks the keepers in; the head start is them stuck until spare keys turn up.
-22. 2026-12-05: The monkey can be netted at the start and landing of a climb, not the middle.
-23. 2026-12-05: Hidden shortcuts are discovered, not shown on the map; an icon is the balance fallback.
+15. 2026-12-05: One purpose-built map per player count (three in v1). *(Revised by #71.)*
+16. 2026-12-05: Each map is its own complete zoo built from a shared kit. *(Superseded by #71.)*
+17. 2026-12-05: Every round starts at the monkey enclosure with a short escape animation, then the head start. *(Superseded by #78.)*
+18. 2026-12-05: Maps are open areas dotted with structures, many interconnected paths and small loops. *(Superseded by #69.)*
+19. 2026-12-05: Climbing is committed, a bit slow, with a re-climb cooldown. *(Superseded by #68.)*
+20. 2026-12-05: Balance direction: open space favors keepers; obstacles and shortcuts favor the monkey. *(Revised by #67 and #69.)*
+21. 2026-12-05: Escape story: the monkey swipes the keys and locks the keepers in; the head start is them stuck until spare keys turn up. *(Revised by #78: keys stay, the lock-in goes.)*
+22. 2026-12-05: The monkey can be netted at the start and landing of a climb, not the middle. *(Superseded by #68; the same catch rule now applies to slides, #77.)*
+23. 2026-12-05: Hidden shortcuts are discovered, not shown on the map; an icon is the balance fallback. *(Superseded by #67.)*
 24. 2026-12-05: Keeper phones are joystick + dive; keeper color on the character, not quadrant borders; distance meter at the bottom of each quadrant.
 25. 2026-12-05: The monkey's map marker is a monkey-face icon, same size as keeper dots.
-26. 2026-12-05: Gates and vines re-randomize every round; buildings stay.
+26. 2026-12-05: Gates and vines re-randomize every round; buildings stay. *(Superseded by #79.)*
 27. 2026-12-05: Map generation never creates a true dead end; shortcuts are travel aids, not escape hatches.
 28. 2026-12-05: A grayed-out overview map in the TV's center shows the layout and keepers, never the monkey.
 29. 2026-12-05: The TV map and the monkey's corner map are the same map; only the monkey's version shows the monkey.
-30. 2026-12-05: The overview map shows blocked space as gray shapes, gates distinct from walls (open/closed), the boundary and keeper dots; never vines.
-31. 2026-12-05: Gates random open/closed per round; closed gates block keepers and are climbable by the monkey; **fences never climbable**.
-32. 2026-12-05: Vines stay in v1 as hidden, random swing shortcuts with the same committed-move rules as gate climbs.
+30. 2026-12-05: The overview map shows blocked space as gray shapes, gates distinct from walls (open/closed), the boundary and keeper dots; never vines. *(Revised by #67: no gates or vines; adds ramps, ledges, slides and biome tints.)*
+31. 2026-12-05: Gates random open/closed per round; closed gates block keepers and are climbable by the monkey; **fences never climbable**. *(Superseded by #67.)*
+32. 2026-12-05: Vines stay in v1 as hidden, random swing shortcuts with the same committed-move rules as gate climbs. *(Superseded by #67.)*
 33. 2026-12-05: The monkey's phone is a full live third-person view with corner map and overlaid controls (deliberate exception to schematic-only viewer guidance).
 34. 2026-12-05: Client-side prediction for the monkey from the start.
 35. 2026-12-05: "Monkey Mischief" rejected (an Activision Wii party game uses it).
@@ -454,7 +500,7 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 40. 2026-12-07: Dive = jump forward, overhead net swing, land; a catch drops the see-through net over the monkey; catch cam from the clearest angle, then "Caught!".
 41. 2026-12-07 (spec questions): **hard cap at 5 players** in v1; a rotating bench is v2.
 42. 2026-12-07 (spec questions): **solid bodies:** keepers and the monkey block each other, so keepers can physically wall the monkey in; touching still doesn't catch.
-43. 2026-12-07 (spec questions): results stats: survival time, closest for longest, gates climbed, vines swung, who made the catch, dives and misses, closest near-miss, distance run.
+43. 2026-12-07 (spec questions): results stats: survival time, closest for longest, gates climbed, vines swung, who made the catch, dives and misses, closest near-miss, distance run. *(Revised by #67: no gates-climbed or vines-swung stats.)*
 44. 2026-12-07: On a catch, the TV switches from split screen to one full-screen catch cam; the monkey's phone shows the same shot.
 45. 2026-12-07: Time up: alarm bell and "Time's up!", then the monkey's victory dance; no closing bell or gates shutting.
 46. 2026-12-07 (spec questions): **monkey disconnect pauses the round up to 15 s,** then the round is called off and everyone returns to the lobby.
@@ -463,12 +509,12 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 49. 2026-12-07 (spec questions): distance meter shows **meters with a blue-to-red color shift.**
 50. 2026-12-07 (spec questions): **late joiners wait for the next round.**
 51. 2026-12-07 (spec questions): domain `catch-that-monkey.fostercurtis.dev`, game ID `catch-that-monkey`.
-52. 2026-12-09 (spec review): **maps are fixed and hand-built;** the seeded RNG only sets each round's gate states and vine placement, never buildings, walls or fences.
+52. 2026-12-09 (spec review): **maps are fixed and hand-built;** the seeded RNG only sets each round's gate states and vine placement, never buildings, walls or fences. *(Still fixed; nothing is random any more, see #79.)*
 53. 2026-12-10 (spike result): **3D with three.js** for the TV and the monkey's phone; the SVG fallback is dropped (§12.1).
 54. 2026-12-10: **art is built in code** (primitives, merged vertex-colored meshes, one flat-shaded material, rigs posed from sim state), starting from the spike's models; glTF props allowed where needed. Mixamo and a hand-rigged monkey are no longer planned.
-55. 2026-12-10: **gate positions are fixed per map;** only each gate's open/closed state is random per round. Vines stay random from candidate slots. (Refines #26 and #31.)
-56. 2026-12-10: **vine trunks block movement** for everyone.
-57. 2026-12-10: **the monkey enclosure may be a dead end** (one door); it's exempt from the no-dead-ends rule (#27).
+55. 2026-12-10: **gate positions are fixed per map;** only each gate's open/closed state is random per round. Vines stay random from candidate slots. (Refines #26 and #31.) *(Superseded by #67.)*
+56. 2026-12-10: **vine trunks block movement** for everyone. *(Superseded by #67.)*
+57. 2026-12-10: **the monkey enclosure may be a dead end** (one door); it's exempt from the no-dead-ends rule (#27). *(Superseded by #78.)*
 58. 2026-12-10: **distance meter:** plain color at 15 m and over; red glow under 15 m; brighter glow and shake under 7 m. Replaces #49's blue-to-red blend.
 59. 2026-12-10: **brand direction "Toy playset":** Titan One display font, toy-block bevel signature, monkey-with-keys mark, amber for the keepers' side and main action, leaf green for the monkey's side only.
 60. 2026-12-10: **player colors** cobalt, crimson, berry, sky, rose; the keeper's **hat** carries the player color.
@@ -478,10 +524,32 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 64. 2026-12-10 (art review): **catch ending:** the catcher gets up, plants a foot on the net's handle and shakes their head at the monkey; the catch cam frames both at a similar scale and runs ~3 s. Refines #40 and #44.
 65. 2026-12-10 (art review): **keepers come in two looks, man and woman,** chosen in the lobby, random by default (v1).
 66. 2026-12-10 (art review): **the monkey is about 60% of a keeper's height;** the net over a caught monkey is drawn bigger than the carried net (hoop ~1 m vs. ~0.7 m) so the monkey fits under it.
+67. 2026-12-15 (map review): **no gates and no vines.** The zoo gets much bigger instead.
+68. 2026-12-15 (map review): **the monkey has no action button;** with nothing to climb it only runs. The banana peel (§9) is the first fallback if it needs help.
+69. 2026-12-15 (map review): **players run on dedicated paths** around landmarks, not across open ground.
+70. 2026-12-15 (map review): **octagon zoo, raised central plaza, four color-coded biomes** (jungle, arctic, desert, savannah) with the same layout in each.
+71. 2026-12-15 (map review): **one layout in three sizes;** smaller player counts drop the outer path ring (2, 3 or 4 rings).
+72. 2026-12-15 (map review): **two kinds of block only:** solid (enclosure or natural landmark) and open (shop court). Keeps the rule clear.
+73. 2026-12-15 (map review): **fixed skeleton, free skin:** identical connections everywhere, but winding paths and organic outlines so it doesn't look like a grid.
+74. 2026-12-15 (map review): **shop courts only in rows 1 and 3,** one per biome per row, not lined up with each other.
+75. 2026-12-15 (map review): **height belongs to the rings:** rings 1 and 2 low, ring 3 and the plaza one step up, ring 4 two steps up, the same in every biome. A step is about 1 m.
+76. 2026-12-15 (map review): **cross paths between heights are the ramps,** and a block's floor matches the higher path it touches, leaving a ledge on its low side.
+77. 2026-12-15 (map review): **slides are one-way and for everyone:** four from the plaza, plus one out the back of each raised shop court. No others.
+78. 2026-12-15 (map review): **rounds start on the plaza, without a cage:** the monkey swipes the keys and shoves the keepers' hats over their eyes; their views stay covered for the head start.
+79. 2026-12-15 (map review): **no per-round randomness.** Run-through bushes were considered and dropped.
+80. 2026-12-15 (map review): **simple heights:** one height per ground point, no bridges or jumping; ledges block both ways; a net only catches at about the same height.
 
 ## 12. Technical design
 
 Recorded by the implementer as the build settles each decision (as Fort Frenzy's §15).
+
+> **Out of date since rev 7 (2026-12-15).** §12.2–§12.12 describe the code before the map overhaul. Where they disagree with §6–§9, **§6–§9 win**. The map rework milestones update each subsection as they land. What they replace:
+>
+> - **§12.3 and §12.4:** the enclosure door and `openDoor`, climb and swing moves and events, gate and vine stats, `BTN_CLIMB`. A wire format change bumps `CTM_PROTOCOL`.
+> - **§12.5:** gate states and vines in `RoundSetup`; gate and vine moves in `Snapshot`. Slides are committed moves the monkey's phone must predict.
+> - **§12.7:** the map format, the three zoos, landmark lists, the per-round roll and its validator. Colliders need angled shapes; maps need heights, ramps, ledges and slides.
+> - **§12.8:** door poses, vine models, climb and rattle clips; cameras and occlusion now have to handle slopes and ledges.
+> - **Freeze rule:** these are breaking changes to contracts frozen at CTM0 (§12.2), so the rework needs a one-time exception, recorded in BUILD_PLAN.
 
 ### 12.1 Spike result (2026-12-10)
 
