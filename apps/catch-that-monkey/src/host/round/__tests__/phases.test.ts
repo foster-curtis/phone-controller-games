@@ -1,7 +1,7 @@
 // Round phases, timers as effects, map pick and the sim's authority (SPEC §6.2, §6.5, §6.15, §12.3).
 import { describe, expect, it } from 'vitest';
 import { BALANCE, ticks } from '../../../content/balance';
-import { FIXTURE_MAP } from '../../../content/maps';
+import { FIXTURE_MAP, mapsFor } from '../../../content/maps';
 import type { MapDef } from '../../../content/maps/types';
 import { CTM_PROTOCOL, type PhoneMsg } from '../../../shared/messages';
 import { RULES_CARDS } from '../config';
@@ -69,7 +69,7 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     expect(round?.monkey).toBe('p2');
     expect(round?.setup).toMatchObject({
       roundId: 1,
-      mapId: 'fixture',
+      mapId: mapsFor(2)[0]!.id,
       roundTicks: ticks(BALANCE.roundS),
       keepers: [
         { name: 'p1', color: 'cobalt' },

@@ -1489,7 +1489,7 @@ Rules:
 - **CTMR1**
   - [x] Layout definition → `zoo-r2`, `zoo-r3`, `zoo-r4` (biomes, rows, ramps, ledges, slides, heights)
   - [x] Compile (polygon colliders, height field, slide lanes) + map-check tests; draft block names
-  - [ ] Registry swap: done, checks pending a CTMR5 fix (CTMR5 merged first; `src/host/round/__tests__/phases.test.ts` expects `mapId: 'fixture'` from the default pick; now `zoo-r2`) and CTMR7 (`src/mapview/__tests__/mapview.test.ts` expects `viewerMapIds()` `['fixture']`; now `zoo-r2`, `zoo-r3`, `zoo-r4`, `fixture`). One line each, outside CTMR1's Owns; everything else in CTM checks and CTM e2e passes.
+  - [x] Registry swap (`zoo-r{ringsByKeepers}` per keeper count; fixture debug-only) + the two test expectations it changed
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR2**
   - [x] Slides for every body (never catchable), ledges, the ledge rule + tests
@@ -1953,6 +1953,7 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR1] decision: plaza spawns: keepers 5.5 m out at 22.5° + 90°·i, the monkey 3.5 m south of the center; plaza slides start 1 m inside the plaza edge on the diagonals and land on ring 1's centerline; court slides start 1.5 m inside the court and land on ring 3's centerline; kiosks are 1.6 m squares (three per court), because SPEC gives no positions.
 - [CTMR1] decision: block names and silhouettes are a draft in `src/content/maps/names.ts` (48 distinct names and silhouette kinds; a block keeps its name at every size), because the art pass settles the landmark list (SPEC §10.3).
 - [CTMR1] decision: the registry now maps 2/3/4 keepers to `zoo-r{ringsByKeepers}` and keeps the fixture in `DEBUG_MAPS` only; the three zoos are built once at module load (~20 ms for `zoo-r4` in node), because nothing is rolled per round (#79).
+- [CTMR1] decision: `src/host/round/__tests__/phases.test.ts` now expects the registry's map for 2 keepers (`mapsFor(2)[0].id`, `zoo-r2`) and `src/mapview/__tests__/mapview.test.ts` expects `viewerMapIds()` `['zoo-r2', 'zoo-r3', 'zoo-r4', 'fixture']`, outside Owns, because the registry swap changed them and no running milestone owns those files (orchestrator's OK; CTMR5 merged, CTMR7 not started).
 
 ## 9. Final handoff (and early setup)
 

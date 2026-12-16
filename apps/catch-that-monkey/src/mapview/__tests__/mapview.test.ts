@@ -24,7 +24,7 @@ describe('mapview params', () => {
     const p = parseMapviewParams('?map=fixture&walk=1');
     expect(parseMapviewParams(mapviewSearch(p))).toEqual(p);
     expect(mapviewSearch(p)).not.toContain('seed');
-    expect(viewerMapIds()).toEqual(['fixture']);
+    expect(viewerMapIds()).toEqual(['zoo-r2', 'zoo-r3', 'zoo-r4', 'fixture']);
   });
 
   it('fits the map inside the canvas', () => {
