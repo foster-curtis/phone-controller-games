@@ -1491,8 +1491,8 @@ Rules:
   - [ ] Compile (polygon colliders, height field, slide lanes) + map-check tests; draft block names
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR2**
-  - [ ] Slides for every body (never catchable), ledges, the ledge rule + tests
-  - [ ] Frozen head start, `go`, events, stats + tests
+  - [x] Slides for every body (never catchable), ledges, the ledge rule + tests
+  - [x] Frozen head start, `go`, events, stats + tests
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR3**
   - [ ] Codec v2, terrain height, keepers on slides, slide prediction + network-sim tests
@@ -1927,6 +1927,15 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR5] decision: the head-start cover is the quadrant's `.tv-cover` overlay (opaque `--surface-strong`, name tag stays on top), "Hats off in… N", because a view-less quadrant is what #78 describes; CTMR4's renderer need not hide the 3D view itself.
 - [CTMR5] decision: the keeper phone keeps the raw stick vector and sends zero while `headStart` shows, then sends it at once on `keeper` (a held thumb counts from GO), because the host's 250 ms staleness rule needs a steady stream and #84 makes the stick inert.
 - [CTMR5] decision: the title scene reads `mapById('zoo-r3') ?? FIXTURE_MAP`, staged from `plaza.center`, `fountainRadius` and `plaza.height`, because CTMR1 may not be merged yet; no contract changed.
+- [CTMR2] decision: a slide starts when a running body is on the uphill side of the top line, within the lane's width, its own run velocity points downhill and this tick's run would bring its front edge to the top line (`slideEntered`, `src/shared/sim/slides.ts`), because "walking into the top" needs a test that works where a ledge already stops bodies just short of the top (the fixture) and where nothing does.
+- [CTMR2] decision: the sim adds its own thin barrier across each slide's top (lane-wide, 0.3 m down the lane) to its colliders, because a dive, a downed keeper or a body walking up the lane must stop at the top whatever the map's ledges do there (rev 7 answers Q6); CTMR1's colliders need not provide it.
+- [CTMR2] decision: a slider follows the path entry point → the lane's points after its top → `bottom` at exactly `slideSpeedMult` × `runSpeed` per tick (the landing tick may be shorter); `Move.from` is the entry point, `Move.to` the bottom, `start` the tick before the entry tick and `end` the landing tick, and `slidePosAt(map, move, tick)` gives the position (fractional ticks allowed) for the viewer and renderers, because `Move` has no lane field and the id finds the lane.
+- [CTMR2] decision: a body lands with zero velocity (it accelerates again from rest under its stick) and its slide counts toward its distance run, because SPEC says nothing of exit speed and §12.3 counts "all live movement".
+- [CTMR2] decision: a body that already overlaps another before its move (someone landed on it) may not get deeper but is not shoved out by the mover-yields rule; `separate()` splits the overlap evenly that tick, because landing must use soft separation (#85) and the hard push moved the standing body the whole overlap.
+- [CTMR2] decision: `knockDown` does nothing to a keeper on a slide, because a slide is committed to the bottom (§6.5).
+- [CTMR2] decision: catch-window ticks with a ledge between the net's center and the monkey, or with the monkey on a slide, don't feed the near-miss gap; a miss whose every window tick was blocked carries the new optional `blocked: true` on the `miss` event (additive, `types.ts`) and never sets `stats.nearMiss`, because the near-miss stat ignores dives blocked by a ledge (rev 7 answers Q5) and a "missed by 0 m" over a slide would be wrong. Done, pending a CTMR5 fix (CTMR5 merged first): `src/host/round/record.ts` (CTMR5's file) should skip `blocked` misses for `closestMiss`; until then a ledge-blocked miss can still show as the round's near miss.
+- [CTMR2] decision: "slides taken" stays harness-only (count `slideStart` events, CTMR6), with no sim state for it, because SPEC §6.11 doesn't list it.
+- [CTMR2] decision: the ledge rule tests a ledge line crossing the segment net center → monkey center (`ledgeBetween`, `src/shared/sim/ledges.ts`), end points included, against `map.def.ledges`; walls and blocks are not ledges, because #82 names ledges only.
 
 ## 9. Final handoff (and early setup)
 

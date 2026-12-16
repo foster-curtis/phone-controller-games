@@ -79,6 +79,7 @@ export interface KeeperState {
   /**
    * This dive's closest gap so far between the net's catch circle and the monkey's body during the
    * catch window (meters, ≥ 0), or -1 until the window opens; feeds `miss.netDistance` (CTM1).
+   * Window ticks blocked by a ledge or a slide don't count (CTMR2, decision #82).
    */
   diveGap: number;
   dives: number;
@@ -143,8 +144,10 @@ export type SimEvent =
   | { type: 'diveStart'; tick: number; keeper: number; dir: Vec2 }
   | { type: 'catch'; tick: number; keeper: number; at: Vec2 }
   /** A dive's swing ended with no catch. `netDistance`: closest gap between the net's catch circle
-   * and the monkey's body during the swing, meters, ≥ 0 (the "missed by 0.4 m" stat). */
-  | { type: 'miss'; tick: number; keeper: number; netDistance: number }
+   * and the monkey's body during the swing, meters, ≥ 0 (the "missed by 0.4 m" stat). `blocked`
+   * (CTMR2, additive): on every catch-window tick a ledge lay between the net's center and the
+   * monkey, or the monkey was on a slide, so the near-miss stat skips this dive (decision #82). */
+  | { type: 'miss'; tick: number; keeper: number; netDistance: number; blocked?: boolean }
   | { type: 'timeUp'; tick: number }
   /** "GO!" (§6.2 step 6): `startChase()` ends the head start and starts the round clock. */
   | { type: 'go'; tick: number }

@@ -1,16 +1,20 @@
 // The chase sim (SPEC §6.4, §6.8, §6.9): kinematic circle bodies against static map geometry,
 // equal top speed, solid bodies with soft separation, and the keeper's net dive. Sim phases (the
 // head start with the keepers frozen on the plaza, "GO!"), events and §6.11 stats (SPEC §6.2,
-// §6.11, §12.3). Slides, heights and the ledge rule are CTMR2's (BUILD_PLAN §3). Plain TS, fixed step, no DOM, renderer or net imports (SPEC §5). Inputs are input
+// §6.11, §12.3), committed slides (§6.5, decisions #81, #85) and the ledge rule (§6.9, decision
+// #82). Plain TS, fixed step, no DOM, renderer or net imports (SPEC §5). Inputs are input
 // state (stick + button bits, PLATFORM §2); presses are edges the sim detects itself. The host and
 // the monkey's prediction both run it (SPEC §4). Abilities come from roles.ts (§9 prep).
 import { BALANCE, TICK_S, ticks } from '../../content/balance';
 import { hasAbility } from '../../content/roles';
 import { dirOf, dist, pushOut, yawOf, type Shape, type Vec2 } from './geom';
+import { ledgeBetween } from './ledges';
 import { staticColliders, type ZooMap } from './map';
+import { slideEntered, slidePosAt, slideTopBarrier, startSlide } from './slides';
 import type {
   KeeperMode,
   KeeperState,
+  Move,
   RestoreSim,
   Sim,
   SimEvent,
@@ -86,7 +90,9 @@ export const restoreSim: RestoreSim = (map, state) => simFrom(map, structuredClo
 
 /** The sim over `state`, which it owns and mutates. Everything else is derived from the map. */
 function simFrom(map: ZooMap, state: SimState): Sim {
-  const colliders: Shape[] = staticColliders(map);
+  // The map's colliders plus a barrier across each slide's top: only running into it downhill
+  // starts the slide (rev 7 answers Q6).
+  const colliders: Shape[] = [...staticColliders(map), ...map.slides.map(slideTopBarrier)];
   const diveTicks = ticks(BALANCE.diveS);
   const catchReach = BALANCE.netRadius + BALANCE.monkeyRadius;
 
@@ -96,7 +102,7 @@ function simFrom(map: ZooMap, state: SimState): Sim {
   /** This step's events (transient: filled by `step`, never part of the state). */
   let events: SimEvent[] = [];
 
-  /** Never on a slide (SPEC §6.5, BUILD_PLAN §8 rev 7 answers Q1); slides are CTMR2's. */
+  /** Never on a slide, only once off it (SPEC §6.5, decision #81). */
   function monkeyCatchable(): boolean {
     return state.monkey.move === null;
   }
@@ -132,9 +138,12 @@ function simFrom(map: ZooMap, state: SimState): Sim {
   }
 
   function solidBodies(): Body[] {
+    // Sliding bodies aren't solid until they land (decision #85).
     const out: Body[] = [];
     if (!state.monkey.move) out.push({ pos: state.monkey.pos, r: BALANCE.monkeyRadius });
-    for (const k of state.keepers) out.push({ pos: k.pos, r: BALANCE.keeperRadius });
+    for (const k of state.keepers) {
+      if (k.mode !== 'slide') out.push({ pos: k.pos, r: BALANCE.keeperRadius });
+    }
     return out;
   }
 
@@ -152,7 +161,10 @@ function simFrom(map: ZooMap, state: SimState): Sim {
       const dx = pos.x - b.pos.x;
       const dz = pos.z - b.pos.z;
       const d = Math.hypot(dx, dz);
-      const min = r + b.r;
+      // Already overlapping before this move (someone just landed on it, decision #85): never get
+      // deeper, but leave the overlap to the soft separation below rather than a hard shove.
+      const before = Math.hypot(x0 - b.pos.x, z0 - b.pos.z);
+      const min = Math.min(r + b.r, before);
       if (d < min && d > 1e-9) {
         pos.x = b.pos.x + (dx / d) * min;
         pos.z = b.pos.z + (dz / d) * min;
@@ -187,15 +199,68 @@ function simFrom(map: ZooMap, state: SimState): Sim {
     }
   }
 
+  /**
+   * Carries a slider one tick along its lane (no input counts). Returns the displacement and
+   * whether it landed this tick.
+   */
+  function rideSlide(pos: Vec2, move: Move): { d: Vec2; landed: boolean } {
+    const next = slidePosAt(map, move, state.tick);
+    const d = { x: next.x - pos.x, z: next.z - pos.z };
+    pos.x = next.x;
+    pos.z = next.z;
+    return { d, landed: state.tick >= move.end };
+  }
+
+  /** A slide begins (body -1 is the monkey): commit the move and ride its first tick. */
+  function enterSlide(body: number, pos: Vec2, r: number, cmd: Vec2): Move | null {
+    const s = slideEntered(map, pos, r, cmd);
+    if (!s) return null;
+    events.push({ type: 'slideStart', tick: state.tick, body, id: s.id });
+    return startSlide(s, pos, state.tick);
+  }
+
   function stepMonkey(input: StickInput): void {
     const m = state.monkey;
     m.prevButton = input.button;
+    if (m.move) {
+      slideTick(-1, m, m.move);
+      return;
+    }
     const stick = clampStick(input);
     steer(m.cmd, stick);
+    const entered = enterSlide(-1, m.pos, BALANCE.monkeyRadius, m.cmd);
+    if (entered) {
+      m.move = entered;
+      slideTick(-1, m, entered);
+      return;
+    }
     const d = moveBody(m.pos, BALANCE.monkeyRadius, { x: m.cmd.x * TICK_S, z: m.cmd.z * TICK_S });
     m.vel = { x: d.x / TICK_S, z: d.z / TICK_S };
     m.distance += Math.hypot(d.x, d.z);
     if (Math.hypot(stick.x, stick.z) > 0) m.facing = yawOf(stick);
+  }
+
+  /** One tick of a slide for any body; on landing it runs again (from rest). */
+  function slideTick(
+    body: number,
+    b: { pos: Vec2; vel: Vec2; cmd: Vec2; facing: number; distance: number },
+    move: Move,
+  ): void {
+    const { d, landed } = rideSlide(b.pos, move);
+    b.vel = { x: d.x / TICK_S, z: d.z / TICK_S };
+    b.cmd = zero();
+    b.distance += Math.hypot(d.x, d.z);
+    if (Math.hypot(d.x, d.z) > 1e-9) b.facing = yawOf(d);
+    if (!landed) return;
+    events.push({ type: 'slideEnd', tick: state.tick, body, id: move.id });
+    if (body < 0) state.monkey.move = null;
+    else {
+      const k = state.keepers[body]!;
+      k.mode = 'run';
+      k.slide = null;
+      k.modeStart = state.tick;
+      k.modeEnd = state.tick;
+    }
   }
 
   function stepKeeper(i: number, input: StickInput): void {
@@ -206,6 +271,10 @@ function simFrom(map: ZooMap, state: SimState): Sim {
     if (state.simPhase === 'headStart') {
       k.vel = zero();
       k.cmd = zero();
+      return;
+    }
+    if (k.mode === 'slide' && k.slide) {
+      slideTick(i, k, k.slide);
       return;
     }
     const stick = clampStick(input);
@@ -225,13 +294,19 @@ function simFrom(map: ZooMap, state: SimState): Sim {
       k.vel = { x: d.x / TICK_S, z: d.z / TICK_S };
       k.distance += Math.hypot(d.x, d.z);
       if (state.tick >= k.modeEnd) {
-        // Swing over and no catch: a miss (§6.9); the get-up fills the recovery (#63).
+        // Swing over and no catch: a miss (§6.9); the get-up fills the recovery (#63). A dive whose
+        // every window tick was blocked (a ledge, or the monkey on a slide) is no near miss (#82).
         k.misses++;
-        const gap = k.diveGap >= 0 ? k.diveGap : netGap(k);
-        events.push({ type: 'miss', tick: state.tick, keeper: i, netDistance: gap });
-        const best = state.stats.nearMiss;
-        if (!best || gap < best.distance)
-          state.stats.nearMiss = { keeper: i, distance: gap, tick: state.tick };
+        if (k.diveGap >= 0) {
+          const gap = k.diveGap;
+          events.push({ type: 'miss', tick: state.tick, keeper: i, netDistance: gap });
+          const best = state.stats.nearMiss;
+          if (!best || gap < best.distance)
+            state.stats.nearMiss = { keeper: i, distance: gap, tick: state.tick };
+        } else {
+          const netDistance = netGap(k);
+          events.push({ type: 'miss', tick: state.tick, keeper: i, netDistance, blocked: true });
+        }
         putDown(k, ticks(BALANCE.missRecoveryS));
       }
       return;
@@ -252,6 +327,15 @@ function simFrom(map: ZooMap, state: SimState): Sim {
       return;
     }
     steer(k.cmd, stick);
+    const entered = enterSlide(i, k.pos, BALANCE.keeperRadius, k.cmd);
+    if (entered) {
+      k.mode = 'slide';
+      k.slide = entered;
+      k.modeStart = entered.start;
+      k.modeEnd = entered.end;
+      slideTick(i, k, entered);
+      return;
+    }
     const d = moveBody(k.pos, BALANCE.keeperRadius, { x: k.cmd.x * TICK_S, z: k.cmd.z * TICK_S });
     k.vel = { x: d.x / TICK_S, z: d.z / TICK_S };
     k.distance += Math.hypot(d.x, d.z);
@@ -291,10 +375,14 @@ function simFrom(map: ZooMap, state: SimState): Sim {
       if (k.mode !== 'dive') continue;
       const f = (state.tick - k.modeStart) / diveTicks;
       if (f < BALANCE.catchWindow[0] || f > BALANCE.catchWindow[1]) continue;
+      // The ledge rule (§6.9, #82): no catch with a ledge between the net's center and the monkey;
+      // heights are never compared. Blocked ticks (and slide ticks) don't feed the near-miss stat.
+      const net = netCenter(k);
+      if (!catchable || ledgeBetween(map, net, state.monkey.pos)) continue;
       // The near-miss stat: the closest the net came during the window (§6.11, BUILD_PLAN §8).
       const gap = netGap(k);
       if (k.diveGap < 0 || gap < k.diveGap) k.diveGap = gap;
-      if (catchable && dist(netCenter(k), state.monkey.pos) <= catchReach) {
+      if (dist(net, state.monkey.pos) <= catchReach) {
         endWithCatch(i);
         events.push({ type: 'catch', tick: state.tick, keeper: i, at: { ...state.netPos! } });
         return;
@@ -365,7 +453,8 @@ function simFrom(map: ZooMap, state: SimState): Sim {
     },
     knockDown(keeper, seconds) {
       const k = state.keepers[keeper];
-      if (!k || state.simPhase === 'frozen') return;
+      // A slide is committed to the bottom (§6.5): nothing knocks a slider off it.
+      if (!k || state.simPhase === 'frozen' || k.mode === 'slide') return;
       putDown(k, ticks(seconds));
     },
     forceCatch() {
@@ -398,6 +487,7 @@ function simFrom(map: ZooMap, state: SimState): Sim {
         }
       }
       k.mode = 'dive';
+      k.slide = null;
       k.modeStart = state.tick - diveTicks;
       k.dives++;
       m.facing = yawOf({ x: k.pos.x - m.pos.x, z: k.pos.z - m.pos.z });
