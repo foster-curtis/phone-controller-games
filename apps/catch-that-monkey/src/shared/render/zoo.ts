@@ -4,7 +4,7 @@
 // fences and enclosure door, and the rev 7 zoo comes through `createZooModel` (boundary.ts).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Kit, PALETTE as P } from './kit';
+import { PALETTE as P, type Kit } from './kit';
 
 export function addTree(k: Kit, x: number, z: number, variant: number): void {
   k.cyl(0.18, 0.24, 1.2, P.woodDark, { x, z }, 6);

@@ -15,11 +15,7 @@ const monkeyAt = (x: number): MonkeySnap => ({
   cmd: { x: 0, z: 0 },
   facing: 0,
   move: null,
-  cooldownEnd: 0,
-  reach: null,
   prevButton: false,
-  gatesClimbed: 0,
-  vinesSwung: 0,
   distance: 0,
 });
 
@@ -27,7 +23,6 @@ const snap = (tick: number, x: number, ack: number, extra: Partial<Snapshot> = {
   roundId: 1,
   tick,
   phase: 'chase',
-  door: 'open',
   clockMs: 0,
   ack,
   monkey: monkeyAt(x),

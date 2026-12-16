@@ -1,23 +1,21 @@
-// CTM7 acceptance for the bots and the harness (BUILD_PLAN CTM7; SPEC §7, §12.11): same seed, same
-// numbers; the keeper team spreads out (≥ 2× the legacy spike bots' pairwise distance); the monkey
-// climbs gates and swings vines; and no bot stick is ever longer than 1.
+// CTM7 acceptance for the bots and the harness (BUILD_PLAN CTM7; SPEC §7, §12.11), on the v2 fixture
+// map since CTMR0: same seed, same numbers; and no bot stick is ever longer than 1. (The legacy-spread
+// comparison and the gate/vine counts went with the old test zoo; CTMR6 rebuilds the bots for rev 7.)
 import { describe, expect, it } from 'vitest';
 import { BALANCE, ticks } from '../../../content/balance';
-import { generateLayout } from '../../sim/layout';
 import { createSim } from '../../sim/sim';
 import type { Inputs, StickInput } from '../../sim/types';
-import { TEST_ZOO } from '../../sim/zoo';
+import { FIXTURE_ZOO } from '../../sim/zoo';
 import { runRound, runSuite, summarize } from '../harness';
 import { createBotSet, fillBotInputs } from '../index';
 import { prettyJson, reportData, reportMarkdown } from '../report';
 import { Delay, skillOf, stick } from '../skill';
 
 const SLOW = 180_000;
-const SEEDS = 50;
 
 const suite = (brain: 'team' | 'legacy', keepers: number, rounds: number, seed = 1) =>
   runSuite({
-    maps: [{ keepers, map: TEST_ZOO }],
+    maps: [{ keepers, map: FIXTURE_ZOO }],
     rounds,
     seed,
     keeperSkill: 0.7,
@@ -65,10 +63,10 @@ describe('harness', () => {
   );
 
   it(
-    'runs the real head start: the round clock starts at the door',
+    'runs the real head start: the round clock starts at GO!',
     () => {
       const r = runRound({
-        map: TEST_ZOO,
+        map: FIXTURE_ZOO,
         keepers: 2,
         seed: 3,
         keeperSkill: 0.7,
@@ -92,8 +90,6 @@ describe('harness', () => {
         dives: 2,
         misses: 1,
         missGaps: [0.3],
-        gatesClimbed: 1,
-        vinesSwung: 1,
         spreadM: 6,
         nearestShare: [0.5, 0.5],
       },
@@ -116,23 +112,6 @@ describe('harness', () => {
   });
 });
 
-describe('keeper team vs the legacy spike bots, 3 keepers, TEST_ZOO, 50 seeded rounds', () => {
-  let team: ReturnType<typeof summarize>;
-  it(
-    'spreads the keepers to at least twice the legacy mean pairwise distance',
-    () => {
-      team = suite('team', 3, SEEDS).cells[0]!.summary;
-      const legacy = suite('legacy', 3, SEEDS).cells[0]!.summary;
-      expect(team.spreadM).toBeGreaterThanOrEqual(2 * legacy.spreadM);
-    },
-    SLOW,
-  );
-
-  it('has the monkey climb a gate and swing a vine in at least half the rounds', () => {
-    expect(team.roundsWithBoth).toBeGreaterThanOrEqual(0.5);
-  });
-});
-
 describe('bot sticks', () => {
   it(
     'are never longer than 1, for every body, brain and keeper count',
@@ -146,7 +125,7 @@ describe('bot sticks', () => {
       for (const brain of ['team', 'legacy'] as const)
         for (const keepers of [1, 2, 4]) {
           const seed = keepers * 10;
-          const sim = createSim(TEST_ZOO, generateLayout(TEST_ZOO, seed), keepers);
+          const sim = createSim(FIXTURE_ZOO, keepers);
           const bots = createBotSet(sim, { brain, keeperSkill: 0.2, monkeySkill: 0.2, seed });
           const inputs: Inputs = {
             monkey: { x: 0, z: 0, button: false },
@@ -155,7 +134,7 @@ describe('bot sticks', () => {
           const end = ticks(BALANCE.headStartS) + ticks(30);
           while (sim.state.simPhase !== 'frozen' && sim.state.tick < end) {
             if (sim.state.simPhase === 'headStart' && sim.state.tick >= ticks(BALANCE.headStartS))
-              sim.openDoor();
+              sim.startChase();
             fillBotInputs(bots, sim.state, inputs);
             check(inputs.monkey);
             inputs.keepers.forEach(check);

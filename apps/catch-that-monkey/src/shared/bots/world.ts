@@ -16,7 +16,7 @@ import {
   type NavGrid,
 } from '../sim/nav';
 
-/** Something to run round: a prop, a landmark or the enclosure (center plus an outline). */
+/** Something to run round: a solid block or the fountain (center plus an outline). */
 export interface Structure {
   center: Vec2;
   /** Circle radius, or the rect's half extents (hx, hz) with r = 0. */

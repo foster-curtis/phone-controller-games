@@ -14,10 +14,10 @@ export default {
   // DRAFT copy, pending Foster's review.
   shortDescription:
     'One player is a cheeky monkey on their phone; everyone else is a zookeeper on the TV. Same speed, so talk, surround it and swing those nets!',
-  // DRAFT copy, pending Foster's review.
+  // DRAFT copy (rev 7: gates and vines dropped), pending Foster's review (BUILD_PLAN §9 step 10).
   longDescription: `A monkey has swiped the keys and escaped, and the zookeepers have 90 seconds to net it.
 
-One player is the monkey, with the whole zoo live on their phone and every keeper on a little map. Everyone else is a zookeeper on the TV, each with their own view. The catch: the monkey runs exactly as fast as you. Chase it alone and you'll never close the gap, so shout out where you saw it, split up, cut it off from both sides, then dive with your net. Watch out, though: the monkey climbs over locked gates and swings on hidden vines. Net him if you can!`,
+One player is the monkey, with the whole zoo live on their phone and every keeper on a little map. Everyone else is a zookeeper on the TV, each with their own view. The catch: the monkey runs exactly as fast as you. Chase it alone and you'll never close the gap, so shout out where you saw it, split up, cut it off from both sides, then dive with your net. Watch out, though: the monkey knows every loop round the enclosures and every slide off the plaza. Net him if you can!`,
   image: 'catalog/card.jpg',
   shareImage: 'catalog/share.webp',
   minPlayers,

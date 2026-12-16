@@ -1,6 +1,6 @@
 // Camera lab input (BUILD_PLAN CTM3; SPEC §6.12 couch controls, §6.13 monkey screen): keyboard and
-// gamepad for the TV view, the controller-kit floating joystick and a CLIMB button for the phone
-// view. Every source gives a screen stick (x right, y down, length ≤ 1) plus one button.
+// gamepad for the TV view, the controller-kit floating joystick for the phone view (rev 7: the
+// monkey has no button). Every source gives a screen stick (x right, y down, length ≤ 1) plus one button.
 import { STICK_SCALE, createJoystick } from '@pcg/controller-kit';
 import type { ScreenStick } from '../shared/input/steering';
 

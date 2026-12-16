@@ -11,7 +11,6 @@ const snap = (tick: number, roundId = 1): Snapshot => ({
   roundId,
   tick,
   phase: 'chase',
-  door: 'open',
   clockMs: 0,
   ack: 0,
   monkey: {
@@ -20,16 +19,19 @@ const snap = (tick: number, roundId = 1): Snapshot => ({
     cmd: { x: 0, z: 0 },
     facing: 0,
     move: null,
-    cooldownEnd: 0,
-    reach: null,
     prevButton: false,
-    gatesClimbed: 0,
-    vinesSwung: 0,
     distance: 0,
   },
   // A keeper walking east at 6 m/s.
   keepers: [
-    { pos: { x: (tick / 60) * 6, z: 0 }, facing: 0, mode: 'run', modeStart: 0, connected: true },
+    {
+      pos: { x: (tick / 60) * 6, z: 0 },
+      facing: 0,
+      mode: 'run',
+      modeStart: 0,
+      connected: true,
+      slide: null,
+    },
   ],
   outcome: null,
   endTick: -1,

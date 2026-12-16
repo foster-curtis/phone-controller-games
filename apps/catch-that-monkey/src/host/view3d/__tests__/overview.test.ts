@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
-// The TV's overview never shows the monkey or vines (SPEC §6.7; BUILD_PLAN CTM9 acceptance): it is
-// constructed with `showMonkey: false` on every TV path, and over a 10 s bot-driven sim the 2D canvas
-// context sees no monkey-icon draws and nothing in a vine color.
+// The TV's overview never shows the monkey (SPEC §6.7; BUILD_PLAN CTM9 acceptance): it is
+// constructed with `showMonkey: false` on every TV path, and over a 10 s bot-driven sim on the v2
+// fixture map the 2D canvas context sees no monkey-icon draws and nothing in a monkey color.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BALANCE } from '../../../content/balance';
 import { createBots } from '../../../shared/sim/bots';
-import { generateLayout } from '../../../shared/sim/layout';
 import { IDLE, createSim } from '../../../shared/sim/sim';
-import { TEST_ZOO } from '../../../shared/sim/zoo';
+import { FIXTURE_ZOO } from '../../../shared/sim/zoo';
 import { drawMonkeyFace, OverviewMap, type OverviewOptions } from '../../../shared/render/overview';
 import { PLAYER_COLORS } from '../../../shared/render/kit';
 import { theme } from '../../../shared/theme';
@@ -21,7 +20,7 @@ vi.mock('../../../shared/render/overview', async (orig) => {
   class Spy extends real.OverviewMap {
     constructor(...args: ConstructorParameters<typeof real.OverviewMap>) {
       super(...args);
-      built.push(args[2]);
+      built.push(args[1]);
     }
   }
   return { ...real, OverviewMap: Spy };
@@ -64,16 +63,14 @@ const MONKEY_COLORS: string[] = [
   theme.monkey.face.hex,
   theme.monkey.mouth.hex,
 ];
-const VINE_COLORS: string[] = [theme.zoo.vine.hex, theme.zoo.vineLight.hex];
 
 describe('TV overview', () => {
-  it('is built with showMonkey: false and draws no monkey icon or vine over a 10 s sim', async () => {
+  it('is built with showMonkey: false and draws no monkey icon over a 10 s sim', async () => {
     const { createTvOverview } = await import('../overview');
-    const layout = generateLayout(TEST_ZOO, 3);
-    const sim = createSim(TEST_ZOO, layout, 4);
-    sim.openDoor();
+    const sim = createSim(FIXTURE_ZOO, 4);
+    sim.startChase();
     const bots = createBots(sim, { script: 'play', humanMonkey: false, humanKeepers: [] });
-    const overview = createTvOverview(TEST_ZOO, layout, 200);
+    const overview = createTvOverview(FIXTURE_ZOO, 200);
     expect(built).toHaveLength(1);
     expect(built[0]!.showMonkey).toBe(false);
 
@@ -86,19 +83,16 @@ describe('TV overview', () => {
     }
     // Keeper dots really were drawn (the spy sees the draw path).
     expect(calls.filter((c) => c.op === 'arc').length).toBeGreaterThan(100);
-    // No monkey-face draw (it uses ellipses) and nothing in a monkey or vine color.
+    // No monkey-face draw (it uses ellipses) and nothing in a monkey color.
     expect(calls.filter((c) => c.op === 'ellipse')).toHaveLength(0);
     for (const c of calls) {
       expect(MONKEY_COLORS).not.toContain(c.fill);
       expect(MONKEY_COLORS).not.toContain(c.stroke);
-      expect(VINE_COLORS).not.toContain(c.fill);
-      expect(VINE_COLORS).not.toContain(c.stroke);
     }
   });
 
   it('the spy would catch a monkey: the phone path draws an ellipse in fur color', () => {
-    const layout = generateLayout(TEST_ZOO, 3);
-    const phone = new OverviewMap(TEST_ZOO, layout, {
+    const phone = new OverviewMap(FIXTURE_ZOO, {
       showMonkey: true,
       height: 100,
       translucent: false,

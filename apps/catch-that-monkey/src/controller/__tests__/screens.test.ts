@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import controllerCss from '../../styles/controller.css?raw';
 import {
   BTN_DIVE,
+  CTM_PROTOCOL,
   GAME_ID,
   isPhoneScreen,
   type InputTuple,
@@ -72,7 +73,7 @@ describe('screen router', () => {
     const root = h.root;
     (root.querySelector('input[name=name]') as HTMLInputElement).value = 'Sam';
     root.querySelector('form')!.requestSubmit();
-    expect(h.sent()).toContainEqual({ t: 'join', name: 'Sam', v: 1 });
+    expect(h.sent()).toContainEqual({ t: 'join', name: 'Sam', v: CTM_PROTOCOL });
   });
 
   it('shows the room-full, waiting and called-off texts', () => {

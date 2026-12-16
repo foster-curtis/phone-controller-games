@@ -25,7 +25,7 @@ test('the gallery steps through every TV view with no errors', async ({ page }) 
       'calledOff',
       'caught',
       'chase',
-      'gateOpen',
+      'go',
       'headStart',
       'howToPlay',
       'intro',

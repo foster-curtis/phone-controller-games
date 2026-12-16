@@ -1,13 +1,13 @@
-// Map viewer 3D zoo (BUILD_PLAN CTM8, `?3d=1`): the zoo from the art boundary for one map and one
-// roll, with a drag-to-orbit camera. Loaded lazily by main.ts so the 2D viewer stays light.
-// Renders on demand (on a new roll, a resize or a camera move), not every frame.
+// Map viewer 3D zoo (BUILD_PLAN CTM8, CTMR0, `?3d=1`): the zoo from the art boundary for one map,
+// with a drag-to-orbit camera. Loaded lazily by main.ts so the 2D viewer stays light.
+// Renders on demand (on a new map, a resize or a camera move), not every frame.
 import * as THREE from 'three';
-import type { MapDef, RoundLayout } from '../content/maps';
+import type { MapDef } from '../content/maps';
 import { createZooModel, type ZooModel } from '../shared/render/boundary';
 import { theme } from '../shared/theme';
 
 export interface ThreeView {
-  setRoll(def: MapDef, layout: RoundLayout): void;
+  setMap(def: MapDef): void;
   resize(w: number, h: number): void;
   readonly canvas: HTMLCanvasElement;
   /** Frames rendered and the last frame's draw calls (e2e). */
@@ -83,14 +83,15 @@ export function createThreeView(host: HTMLElement): ThreeView {
 
   return {
     canvas: renderer.domElement,
-    setRoll(def, layout) {
+    setMap(def) {
       if (zoo) {
         scene.remove(zoo.root);
         zoo.dispose();
       }
-      zoo = createZooModel(def, layout);
+      zoo = createZooModel(def);
       scene.add(zoo.root);
-      const { width, depth } = def.boundary;
+      const width = def.across;
+      const depth = def.across;
       target.set(width / 2, 0, depth / 2);
       sun.position.set(width / 2 - 22, 40, depth / 2 + 18);
       sun.target.position.copy(target);

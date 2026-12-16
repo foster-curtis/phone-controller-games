@@ -1,8 +1,7 @@
 // Test helpers for the round machine (SPEC §6.3, §12.3): a scripted RNG, a fake sim, players and
 // a room driver that runs phone messages, peers, timers and sim events.
 import type { Rng } from '@pcg/game-kit';
-import type { MapDef, RoundLayout } from '../../../content/maps/types';
-import type { PhoneMsg } from '../../../shared/messages';
+import { CTM_PROTOCOL, type PhoneMsg } from '../../../shared/messages';
 import type { SimEvent } from '../../../shared/sim/types';
 import { createRoom, type RoomOptions, type RoomSim, type SimTotals } from '../index';
 import type { Effect, Player, TimerId } from '../types';
@@ -34,14 +33,8 @@ export function scriptRng(monkeys: string[] = []): Rng & { offered: string[][] }
   };
 }
 
-export function fakeSim(totals?: Partial<SimTotals>): RoomSim & { rolls: string[] } {
-  const rolls: string[] = [];
+export function fakeSim(totals?: Partial<SimTotals>): RoomSim {
   return {
-    rolls,
-    rollLayout(map: MapDef, seed: number): RoundLayout {
-      rolls.push(map.id);
-      return { seed, gates: { g1: 'open', g2: 'closed' }, vines: ['v1'], attempts: 1 };
-    },
     totals: () => ({
       monkeyDistanceM: totals?.monkeyDistanceM ?? 0,
       keeperDistanceM: totals?.keeperDistanceM ?? [],
@@ -91,7 +84,7 @@ export function driver(opts: Partial<Omit<RoomOptions, 'rng'>> & { monkeys?: str
     ev: (event: SimEvent) => room.dispatch({ type: 'sim', event }),
     /** Peer join + name. */
     join(id: string, name = id): Effect[] {
-      return [...d.peer('joined', id), ...d.msg(id, { t: 'join', name, v: 1 })];
+      return [...d.peer('joined', id), ...d.msg(id, { t: 'join', name, v: CTM_PROTOCOL })];
     },
     /** Joins p1..pn and readies them all. */
     lobby(n: number, toggles: string[] = []) {
@@ -106,12 +99,12 @@ export function driver(opts: Partial<Omit<RoomOptions, 'rng'>> & { monkeys?: str
       if (room.state.phase === 'howToPlay') return [...out, ...d.msg(leader, { t: 'rulesSkip' })];
       return out;
     },
-    /** From the intro through the gate-open beat into the chase. */
+    /** From the intro through the "GO!" beat into the chase. */
     toChase() {
       d.timer('intro');
       d.timer('headStart');
-      d.ev({ type: 'doorOpen', tick: 600 });
-      d.timer('gateOpen');
+      d.ev({ type: 'go', tick: 600 });
+      d.timer('go');
     },
     /** A whole round ending by time up, then back to the lobby. */
     playRound() {

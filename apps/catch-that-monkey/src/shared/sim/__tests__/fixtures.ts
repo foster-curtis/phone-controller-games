@@ -1,54 +1,52 @@
-// Test fixtures for the sim's round rules (SPEC §6.2, §6.6, §6.8, §12.3): a small zoo with a real
-// enclosure and door, and input helpers.
-import { circle, rect, v, type Vec2 } from '../geom';
-import { toZooMap, type Layout, type ZooMap } from '../map';
+// Test fixtures for the sim's round rules (SPEC §6.2, §6.4, §6.9, §12.3): an open walled arena on
+// the v2 map shape (no blocks, flat), and input helpers.
+import type { MapDef } from '../../../content/maps';
+import type { Vec2 } from '../geom';
+import { toZooMap, type ZooMap } from '../map';
 import { IDLE, type Inputs, type Sim, type StickInput } from '../sim';
 
 /**
- * 30 × 30. Enclosure walls around [10, 20] × [2, 10], door in the south wall at (15, 10); keepers
- * spawn inside, the monkey just outside the door. A fence across z = 20 with gates `w` (x = 6) and
- * `e` (x = 24). A pond at (25, 5) with vine slot `vp` across it, and slot `vt` whose trunks stand
- * at (6, 12) and (4, 12) on open ground.
+ * An `across` × `across` arena walled on its edges (the wall's inner face 0.25 m in), flat at height
+ * 0, with nothing inside. The plaza (and its fountain collider) sits far off the map so it never
+ * touches a body.
  */
-export const PEN: ZooMap = toZooMap({
-  id: 'pen',
-  keepers: 2,
-  boundary: { width: 30, depth: 30 },
-  landmarks: [{ id: 'pond', kind: 'pond', name: 'pond', shape: circle(25, 5, 2) }],
-  props: [],
-  lines: [
-    { kind: 'wall', a: v(10, 2), b: v(20, 2) },
-    { kind: 'wall', a: v(10, 10), b: v(20, 10) },
-    { kind: 'wall', a: v(10, 2), b: v(10, 10) },
-    { kind: 'wall', a: v(20, 2), b: v(20, 10) },
-    { kind: 'fence', a: v(0, 20), b: v(30, 20) },
-  ],
-  gates: [
-    { id: 'w', center: v(6, 20), axis: 'x' },
-    { id: 'e', center: v(24, 20), axis: 'x' },
-  ],
-  closedGates: [1, 1],
-  vineSlots: [
-    { id: 'vp', over: 'pond', a: v(25, 1.8), b: v(25, 8.2), trunkSide: 1 },
-    // a→b runs west; trunkSide 1 stands the trunks 1 m north of the ends.
-    { id: 'vt', over: 'path', a: v(6, 13), b: v(4, 13), trunkSide: 1 },
-  ],
-  vines: [1, 2],
-  enclosure: {
-    area: rect(10, 2, 20, 10),
-    door: v(15, 10),
-    doorAxis: 'x',
-    keeperSpawns: [v(13, 6), v(17, 6)],
-  },
-  monkeySpawn: v(15, 13),
-});
+export function openArena(across: number, monkey: Vec2, keepers: Vec2[]): ZooMap {
+  const def: MapDef = {
+    id: `arena-${across}`,
+    rings: [],
+    across,
+    center: { x: across / 2, z: across / 2 },
+    biomes: [],
+    blocks: [],
+    paths: [],
+    plaza: { center: { x: -1000, z: -1000 }, radius: 1, height: 0, fountainRadius: 0.5 },
+    water: [],
+    ramps: [],
+    ledges: [],
+    slides: [],
+    wall: {
+      outline: [
+        { x: 0, z: 0 },
+        { x: across, z: 0 },
+        { x: across, z: across },
+        { x: 0, z: across },
+      ],
+      thickness: 0.5,
+    },
+    keeperSpawns: keepers,
+    monkeySpawn: monkey,
+    heightField: { base: 0, regions: [] },
+  };
+  return toZooMap(def);
+}
 
-export const penLayout = (w: 'open' | 'closed', vines: string[] = ['vp']): Layout => ({
-  seed: 1,
-  gates: { w, e: w === 'open' ? 'closed' : 'open' },
-  vines,
-  attempts: 1,
-});
+/** 30 × 30 open arena: keepers spawn north, the monkey in the middle. */
+export const PEN: ZooMap = openArena(30, { x: 15, z: 13 }, [
+  { x: 13, z: 6 },
+  { x: 17, z: 6 },
+  { x: 11, z: 6 },
+  { x: 19, z: 6 },
+]);
 
 export const stick = (x: number, z: number, button = false): StickInput => ({ x, z, button });
 

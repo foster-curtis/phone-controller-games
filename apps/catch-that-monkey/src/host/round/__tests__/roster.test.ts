@@ -1,6 +1,6 @@
 // Room roster (SPEC §6.1, §6.13, §6.14, §9 "bench"): join, cap, colors, looks, leader, Start.
 import { describe, expect, it } from 'vitest';
-import { MAX_PLAYERS, MIN_PLAYERS } from '../../../shared/messages';
+import { CTM_PROTOCOL, MAX_PLAYERS, MIN_PLAYERS } from '../../../shared/messages';
 import { lowestFreeColor, resolveLeader } from '../roster';
 import { driver, ofType, player } from './helpers';
 
@@ -20,8 +20,18 @@ describe('join', () => {
     d.join('p1', '   ');
     expect(d.state.players).toEqual([]);
     d.join('p1', 'Sam');
-    d.msg('p1', { t: 'join', name: 'Samuel', v: 1 });
+    d.msg('p1', { t: 'join', name: 'Samuel', v: CTM_PROTOCOL });
     expect(d.state.players.map((p) => p.name)).toEqual(['Samuel']);
+  });
+
+  it('answers a v1 join (an old phone) with the outdated screen and no seat (§12.4)', () => {
+    const d = driver();
+    d.peer('joined', 'old');
+    const out = d.msg('old', { t: 'join', name: 'Old', v: 1 });
+    expect(d.state.players).toEqual([]);
+    expect(ofType(out, 'screen')).toEqual([
+      { type: 'screen', to: 'old', screen: { kind: 'outdated' } },
+    ]);
   });
 
   it('caps the room at MAX_PLAYERS: a 6th join is refused with roomFull', () => {

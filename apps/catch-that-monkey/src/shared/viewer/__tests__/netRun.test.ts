@@ -1,6 +1,7 @@
 // Prediction over a simulated network (SPEC §2, §12.5; BUILD_PLAN CTM2 acceptance): 60 ms ± 30 ms
 // each way and 5% loss, the real sim on both ends.
 import { describe, expect, it } from 'vitest';
+import { FIXTURE_MAP } from '../../../content/maps';
 import type { StickInput } from '../../sim/types';
 import { p95, runNet } from './netRun';
 
@@ -15,10 +16,15 @@ function zigzag(t: number): StickInput {
   return { x: Math.sin(a), z: Math.cos(a), button: false };
 }
 
-/** From the spawn (32, 18): 0.4 s north to the open lane at z ≈ 15.5, then due east. */
-function straight(t: number): StickInput {
-  return t < 400 ? { x: 0, z: -1, button: false } : { x: 1, z: 0, button: false };
+/**
+ * From the fixture's plaza spawn, due east across the plaza and ring 1 (clear of the kiosk); it
+ * brushes past a keeper's spawn early on, so the lane is checked from 1 s in.
+ */
+function straight(_t: number): StickInput {
+  return { x: 1, z: 0, button: false };
 }
+/** Open ground east of the spawn: up to just short of the ledge at 21 m from the center. */
+const LANE_END_X = FIXTURE_MAP.center.x + 19;
 
 describe('prediction over a simulated network (§12.5)', () => {
   it('keeps the prediction error under 0.25 m p95 over a 30 s scripted run', () => {
@@ -40,10 +46,11 @@ describe('prediction over a simulated network (§12.5)', () => {
       up: { ...NET, seed: 21 },
       down: { ...NET, seed: 22 },
     });
-    const running = run.frames.filter((f) => f.t > 1000 && f.shown.pos.x < 60);
+    const running = run.frames.filter((f) => f.t > 1000 && f.shown.pos.x < LANE_END_X);
     expect(running.length).toBeGreaterThan(150);
     // Still in the open lane, running east at full speed.
-    expect(running.every((f) => Math.abs(f.shown.pos.z - 15.46) < 0.3)).toBe(true);
+    const laneZ = running[0]!.shown.pos.z;
+    expect(running.every((f) => Math.abs(f.shown.pos.z - laneZ) < 0.3)).toBe(true);
     expect(Math.max(...running.map((f) => f.jump))).toBeLessThanOrEqual(0.1);
   });
 

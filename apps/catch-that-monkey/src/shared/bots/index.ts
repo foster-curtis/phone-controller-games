@@ -64,8 +64,7 @@ export function createBotSet(sim: Sim, opts: BotSetOptions = {}): BotSet {
       return inputs;
     };
   }
-  const world =
-    keeperBrain === 'team' || monkeyBrain === 'team' ? createBotWorld(sim.map) : null;
+  const world = keeperBrain === 'team' || monkeyBrain === 'team' ? createBotWorld(sim.map) : null;
 
   let monkey: InputSource | null = null;
   if (!opts.humanMonkey)

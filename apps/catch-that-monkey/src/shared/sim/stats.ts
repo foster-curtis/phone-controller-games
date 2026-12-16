@@ -1,6 +1,6 @@
 // Round clock and §6.11 stats read from sim state (SPEC §6.2, §6.11, §12.3). The sim records the
-// raw counters as it steps (per-body distance, dives, misses, gates climbed, vines swung, the
-// nearest-keeper ticks and the closest miss); these helpers derive the rest. Plain TS (SPEC §5).
+// raw counters as it steps (per-body distance, dives, misses, the nearest-keeper ticks
+// and the closest miss); these helpers derive the rest. Plain TS (SPEC §5).
 import type { SimState } from './types';
 
 /** Round clock elapsed, in ticks: 0 through the head start, then from "GO!" to the ending. */

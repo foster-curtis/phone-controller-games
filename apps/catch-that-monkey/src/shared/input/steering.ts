@@ -44,7 +44,7 @@ export interface SteerConfig {
 
 // Tuning (CTM3; `live` chosen at C2, the rest drives the `frozen` debug mode). The follow cameras don't swing more than ~120° while the
 // character runs (cameras.ts `backpedalRad`), so a held stick never reaches `swingRad` by itself;
-// only an outside swing (a climb, a swing, a snap) re-bases while held.
+// only an outside swing (a slide, a snap) re-bases while held.
 export const STEER_DEFAULTS: SteerConfig = {
   mode: DEFAULT_STEER_MODE,
   fixedYaw: Math.PI,

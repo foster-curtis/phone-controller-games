@@ -1,5 +1,5 @@
 /* The monkey's phone scene (SPEC §6.13 monkey screen, §6.7): the live view full-bleed, the round
-   timer along the top, the corner map top-right, the joystick zone left, CLIMB bottom-right.
+   timer along the top, the corner map top-right, the joystick zone left (no button, rev 7).
    Colors, fonts and sizes from brand.css variables only. */
 .monkey-scene {
   position: fixed;

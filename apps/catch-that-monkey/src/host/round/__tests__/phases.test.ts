@@ -1,9 +1,9 @@
 // Round phases, timers as effects, map pick and the sim's authority (SPEC §6.2, §6.5, §6.15, §12.3).
 import { describe, expect, it } from 'vitest';
 import { BALANCE, ticks } from '../../../content/balance';
-import { TEST_ZOO_MAP } from '../../../content/maps';
+import { FIXTURE_MAP } from '../../../content/maps';
 import type { MapDef } from '../../../content/maps/types';
-import type { PhoneMsg } from '../../../shared/messages';
+import { CTM_PROTOCOL, type PhoneMsg } from '../../../shared/messages';
 import { RULES_CARDS } from '../config';
 import { driver, fakeSim, ofType } from './helpers';
 
@@ -60,7 +60,7 @@ describe('How to play (SPEC §6.15)', () => {
 });
 
 describe('phase edges and timers (SPEC §6.2)', () => {
-  it('runs lobby → pick → intro → head start → gate open → chase → caught → results → lobby', () => {
+  it('runs lobby → pick → intro → head start → GO! → chase → caught → results → lobby', () => {
     const d = driver({ monkeys: ['p2'] });
     d.lobby(3, ['p2']);
     const start = d.start();
@@ -69,7 +69,7 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     expect(round?.monkey).toBe('p2');
     expect(round?.setup).toMatchObject({
       roundId: 1,
-      mapId: 'zoo2',
+      mapId: 'fixture',
       roundTicks: ticks(BALANCE.roundS),
       keepers: [
         { name: 'p1', color: 'cobalt' },
@@ -96,13 +96,14 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     });
     expect(d.room.tvView()).toEqual({ kind: 'headStart', endsInMs: ms(BALANCE.headStartS) - 4000 });
 
-    const gate = d.timer('headStart');
-    expect(d.state.phase).toBe('gateOpen');
-    expect(ofType(gate, 'openDoor')).toHaveLength(1);
-    expect(ofType(gate, 'startTimer')[0]).toMatchObject({ ms: ms(BALANCE.gateOpenBeatS) });
-    d.ev({ type: 'doorOpen', tick: 600 });
+    const go = d.timer('headStart');
+    expect(d.state.phase).toBe('go');
+    expect(ofType(go, 'startChase')).toHaveLength(1);
+    expect(ofType(go, 'startTimer')[0]).toMatchObject({ ms: ms(BALANCE.goBeatS) });
+    expect(d.room.tvView()).toMatchObject({ kind: 'go' });
+    d.ev({ type: 'go', tick: 600 });
 
-    d.timer('gateOpen');
+    d.timer('go');
     expect(d.state.phase).toBe('chase');
     expect(d.room.screenFor('p1')).toEqual({
       kind: 'keeper',
@@ -198,7 +199,7 @@ describe('phase edges and timers (SPEC §6.2)', () => {
       return JSON.stringify(d.state) === before;
     };
     // lobby
-    for (const t of ['intro', 'headStart', 'gateOpen', 'ending', 'results', 'pause'] as const) {
+    for (const t of ['intro', 'headStart', 'go', 'ending', 'results', 'pause'] as const) {
       expect(phaseAfter(() => d.timer(t))).toBe(true);
     }
     expect(phaseAfter(() => d.msg('p1', { t: 'continue' }))).toBe(true);
@@ -219,7 +220,7 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     expect(phaseAfter(() => d.timer('intro'))).toBe(true);
     expect(phaseAfter(() => d.timer('results'))).toBe(true);
     d.timer('headStart');
-    d.timer('gateOpen');
+    d.timer('go');
     // chase
     expect(phaseAfter(() => d.timer('ending'))).toBe(true);
     expect(phaseAfter(() => d.msg('p1', { t: 'continue' }))).toBe(true);
@@ -247,7 +248,7 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     take(d.start());
     take(d.timer('intro'));
     take(d.timer('headStart'));
-    take(d.timer('gateOpen'));
+    take(d.timer('go'));
     take(d.ev({ type: 'timeUp', tick: 6000 }));
     take(d.timer('ending'));
     take(d.timer('results'));
@@ -262,7 +263,7 @@ describe('only the host sim ends a round (SPEC §2, §12.3)', () => {
     d.start();
     d.toChase();
     const msgs: PhoneMsg[] = [
-      { t: 'join', name: 'x', v: 1 },
+      { t: 'join', name: 'x', v: CTM_PROTOCOL },
       { t: 'in', s: [100, 0, 1, 1] },
       { t: 'in', s: [0, 0, 3, 99] },
       { t: 'color', color: 'rose' },
@@ -301,12 +302,12 @@ describe('only the host sim ends a round (SPEC §2, §12.3)', () => {
 });
 
 describe('map pick (SPEC §6.5)', () => {
-  const fakeMap = (id: string, keepers: 2 | 3 | 4): MapDef => ({ ...TEST_ZOO_MAP, id, keepers });
-  const maps = (n: number) => [fakeMap(`zoo${n}`, n as 2 | 3 | 4)];
+  const fakeMap = (id: string): MapDef => ({ ...FIXTURE_MAP, id });
+  const maps = (n: number) => [fakeMap(`zoo${n}`)];
 
   it('follows the active keeper count, round by round', () => {
-    const sim = fakeSim();
-    const d = driver({ maps, sim });
+    const picked: string[] = [];
+    const d = driver({ maps: (n) => (picked.push(`zoo${n}`), maps(n)), sim: fakeSim() });
     d.lobby(3);
     d.playRound();
     expect(d.state.lastRecord?.mapId).toBe('zoo2');
@@ -321,26 +322,24 @@ describe('map pick (SPEC §6.5)', () => {
     d.peer('left', 'p5');
     d.peer('left', 'p4');
     d.playRound();
-    expect(sim.rolls).toEqual(['zoo2', 'zoo3', 'zoo4', 'zoo2']);
+    expect(d.state.lastRecord?.mapId).toBe('zoo2');
+    expect(picked).toContain('zoo4');
   });
 
-  it('rolls the layout through the injected sim and keeps it on the round', () => {
+  it('sends the map id only: no per-round layout (#79)', () => {
     const d = driver();
     d.lobby(3);
     const [round] = ofType(d.start(), 'startRound');
-    expect(d.state.round?.layout.gates).toEqual({ g1: 'open', g2: 'closed' });
-    expect(round?.setup.layout).toEqual({
-      seed: d.state.round!.seed,
-      gates: { g1: 'open', g2: 'closed' },
-      vines: ['v1'],
-    });
+    expect(round?.setup.mapId).toBe(d.state.round!.mapId);
+    expect(round?.setup).not.toHaveProperty('layout');
+    expect(d.state.round).not.toHaveProperty('layout');
   });
 
   it('the registry serves 2–4 keepers by default; ?map= picks by id', () => {
-    const d = driver({ mapId: TEST_ZOO_MAP.id });
+    const d = driver({ mapId: FIXTURE_MAP.id });
     d.lobby(5);
     d.start();
-    expect(d.state.round?.mapId).toBe(TEST_ZOO_MAP.id);
+    expect(d.state.round?.mapId).toBe(FIXTURE_MAP.id);
   });
 });
 
@@ -368,7 +367,7 @@ describe('late joins (minimal; CTM11 finishes them)', () => {
     expect(d.state.round?.keepers).toHaveLength(2);
     d.timer('intro');
     d.timer('headStart');
-    d.timer('gateOpen');
+    d.timer('go');
     d.ev({ type: 'timeUp', tick: 6000 });
     d.timer('ending');
     d.timer('results');

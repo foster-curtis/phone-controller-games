@@ -19,13 +19,7 @@ export const CALLED_OFF_TEXT = 'Round called off';
 export type TvKind = TvView['kind'];
 
 /** Kinds that keep the split screen, so the quadrant HUD stays up. */
-const HUD_KINDS: ReadonlySet<TvKind> = new Set([
-  'headStart',
-  'go',
-  'chase',
-  'paused',
-  'resume',
-]);
+const HUD_KINDS: ReadonlySet<TvKind> = new Set(['headStart', 'go', 'chase', 'paused', 'resume']);
 
 const EMPTY_HUD: HudModel = {
   keepers: 2,

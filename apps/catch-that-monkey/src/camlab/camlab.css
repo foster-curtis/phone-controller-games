@@ -1,5 +1,5 @@
 /* Camera lab (BUILD_PLAN CTM3, SPEC §12.11): the view centred at its real size, a small HUD with the
-   mode links, and on the phone view the joystick and CLIMB. Colors, fonts and sizes from brand.css. */
+   mode links, and on the phone view the joystick. Colors, fonts and sizes from brand.css. */
 html,
 body {
   height: 100%;

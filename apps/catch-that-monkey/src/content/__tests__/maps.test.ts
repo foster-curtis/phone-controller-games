@@ -1,60 +1,68 @@
-// The map registry (SPEC §12.7): keyed by keeper count, and every map passes the layout validator.
+// The map registry (SPEC §12.7, BUILD_PLAN CTMR0): keyed by keeper count, filled by the v2 fixture
+// until CTMR1's generated zoos land, and the fixture is a well-formed `MapDef` v2.
 import { describe, expect, it } from 'vitest';
-import { generateLayout, validateLayout } from '../../shared/sim/layout';
+import { pointInPoly } from '../../shared/sim/geom';
 import { toZooMap } from '../../shared/sim/map';
-import { TEST_ZOO } from '../../shared/sim/zoo';
-import { allMaps, KEEPER_COUNTS, MAPS, mapById, mapsFor, TEST_ZOO_MAP } from '../maps';
+import { FIXTURE_ZOO } from '../../shared/sim/zoo';
+import { allMaps, DEBUG_MAPS, FIXTURE_MAP, KEEPER_COUNTS, MAPS, mapById, mapsFor } from '../maps';
 
 describe('map registry (§12.7)', () => {
   it('has at least one map for every keeper count, with room for its keepers', () => {
     for (const n of KEEPER_COUNTS) {
       expect(MAPS[n].length).toBeGreaterThan(0);
-      for (const m of MAPS[n]) expect(m.enclosure.keeperSpawns.length).toBeGreaterThanOrEqual(n);
+      for (const m of MAPS[n]) expect(m.keeperSpawns.length).toBeGreaterThanOrEqual(n);
     }
     expect(mapsFor(1)).toEqual([]);
     expect(mapsFor(5)).toEqual([]);
   });
 
-  it('finds maps by id; ids are unique', () => {
+  it('finds maps by id (debug maps too); ids are unique', () => {
     const ids = allMaps().map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(mapById(id)?.id).toBe(id);
+    for (const m of DEBUG_MAPS) expect(mapById(m.id)).toBe(m);
+    expect(mapById('fixture')).toBe(FIXTURE_MAP);
     expect(mapById('nope')).toBeUndefined();
   });
+});
 
-  it('every map passes the validator for a run of seeds', () => {
-    for (const def of allMaps()) {
-      const map = toZooMap(def);
-      for (let seed = 1; seed <= 25; seed++) {
-        const layout = generateLayout(map, seed);
-        const v = validateLayout(map, layout);
-        expect(v.problems, `${def.id} seed ${seed}`).toEqual([]);
-      }
+describe('the v2 fixture map (CTMR0)', () => {
+  const def = FIXTURE_MAP;
+
+  it('has a plaza, two rings (one raised), a ramp, a ledge, a slide and two blocks', () => {
+    expect(def.rings.map((r) => r.height)).toEqual([0, 1]);
+    expect(def.ramps).toHaveLength(1);
+    expect(def.ledges).toHaveLength(1);
+    expect(def.slides).toHaveLength(1);
+    expect(def.blocks.map((b) => b.kind).sort()).toEqual(['court', 'solid']);
+    expect(def.plaza.fountainRadius).toBeLessThan(def.plaza.radius);
+  });
+
+  it('ids are unique and every block is named', () => {
+    const ids = [...def.blocks, ...def.paths, ...def.ramps, ...def.ledges, ...def.slides].map(
+      (x) => x.id,
+    );
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const b of def.blocks) expect(b.name.length).toBeGreaterThan(0);
+  });
+
+  it('spawns everyone on the plaza, inside the wall', () => {
+    const c = def.plaza.center;
+    for (const p of [...def.keeperSpawns, def.monkeySpawn]) {
+      expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeLessThan(def.plaza.radius);
+      expect(pointInPoly(p, def.wall.outline)).toBe(true);
     }
   });
 
-  it('every map is well formed: ranges, ids, door outside the gates', () => {
-    for (const def of allMaps()) {
-      const gateIds = def.gates.map((g) => g.id);
-      expect(new Set(gateIds).size).toBe(gateIds.length);
-      const vineIds = def.vineSlots.map((s) => s.id);
-      expect(new Set(vineIds).size).toBe(vineIds.length);
-      const [cMin, cMax] = def.closedGates;
-      expect(cMin).toBeGreaterThanOrEqual(1);
-      expect(cMax).toBeLessThan(def.gates.length);
-      expect(cMin).toBeLessThanOrEqual(cMax);
-      const [vMin, vMax] = def.vines;
-      expect(vMin).toBeLessThanOrEqual(vMax);
-      expect(vMax).toBeLessThanOrEqual(def.vineSlots.length);
-      const landmarkIds = def.landmarks.map((l) => l.id);
-      expect(new Set(landmarkIds).size).toBe(landmarkIds.length);
-      for (const l of def.landmarks) expect(l.name.length).toBeGreaterThan(0);
-    }
+  it('slides run downhill', () => {
+    for (const s of def.slides) expect(s.fromH).toBeGreaterThan(s.toH);
   });
 
-  it('the test zoo compiles to the spike map the sim and renderer use', () => {
-    expect(toZooMap(TEST_ZOO_MAP)).toEqual(TEST_ZOO);
-    expect(TEST_ZOO.lines.slice(0, 4).every((l) => l.kind === 'hedge')).toBe(true);
-    expect(TEST_ZOO.props[0]!.kind).toBe('giftShop');
+  it('compiles to the map the sim and renderer use', () => {
+    const map = toZooMap(def);
+    expect(map).toEqual(FIXTURE_ZOO);
+    expect(map.width).toBe(def.across);
+    expect(map.spawns.monkey).toEqual(def.monkeySpawn);
+    expect(map.colliders.length).toBeGreaterThan(def.blocks.length);
   });
 });

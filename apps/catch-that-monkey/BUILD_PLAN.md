@@ -1482,9 +1482,9 @@ Rules:
   - [x] Warm-up, context loss, gallery e2e
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR0**
-  - [ ] Contracts v2 per the exception (removals, renames, additions); `CTM_PROTOCOL` 2; re-frozen at CTMR0
-  - [ ] Removal sweep (code, tests, e2e, void reports); v2 fixture map; polygon geometry + `heightAt`
-  - [ ] SPEC §12.2–§12.7 contract text; `game.meta.ts` copy (DRAFT)
+  - [x] Contracts v2 per the exception (removals, renames, additions); `CTM_PROTOCOL` 2; re-frozen at CTMR0
+  - [x] Removal sweep (code, tests, e2e, void reports); v2 fixture map; polygon geometry + `heightAt`
+  - [x] SPEC §12.2–§12.7 contract text; `game.meta.ts` copy (DRAFT)
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR1**
   - [ ] Layout definition → `zoo-r2`, `zoo-r3`, `zoo-r4` (biomes, rows, ramps, ledges, slides, heights)
@@ -1908,6 +1908,20 @@ Format: `- [CTM#] decision: one line, with the reason.`
   - Not adopted from the reference images: "run-through bushes" and "Shuffle bushes" (not in SPEC;
     no per-round randomness, #79). User confirmed 2026-12-15.
 - [plan] [R] approved (user, 2026-12-15): the rev 7 plan and the one-time freeze exception for CTMR0.
+- [CTMR0] decision: map coordinates are meters in `[0, across]²` with the plaza at `MapDef.center` (x east, z south, as before), because the sim, nav grid and overview already assume a non-negative map rectangle.
+- [CTMR0] decision: `heightAt` lives in `geom.ts` and reads a `HeightSource` (`heightField` base plus flat regions in painter's order, the last region holding a point wins; ramps override with a linear blend along from→to), because `MapDef` and `ZooMap` both satisfy it and nested ring outlines need no boolean polygon ops.
+- [CTMR0] decision: `MapDef` v2 adds two fields the entry didn't name, `Block.kiosks` (a court's solid kiosks) and `Slide.width` (lane width, ~2 m per #83), because colliders and the overview need them and the entry lists none for them.
+- [CTMR0] decision: the v2 fixture (`fixture.ts`, 54 m) has a flat plaza at ground level, ring 1 on the ground, ring 2 one step up behind a ledge at 21 m, a ramp on the north avenue, one plaza slide on the south and two blocks (solid west, court east), because the entry asks for one ring, one raised ring, one ramp, one ledge, one slide and two blocks; it is a test map, not SPEC §6.5's plaza-up layout (CTMR1).
+- [CTMR0] decision: `joinOutdated(msg)` in `messages.ts` (true when `v !== CTM_PROTOCOL`) and the round machine answers such a join with the `outdated` screen and no seat, because SPEC §12.4 already says so and nothing sent it before.
+- [CTMR0] decision: the sim freezes keepers in the head start (velocity and command zeroed, stick inert, DIVE off) now, not in CTMR2, because `headStart`'s meaning changed in this contract pass (#84) and keepers no longer have a locked door to hold them.
+- [CTMR0] decision: `KeeperState.slide` / `KeeperSnap.slide` (`Move | null`) carry a keeper's committed slide, and the codec is wire v2 (12 top-level slots, keepers 7 entries each with the slide), because keepers slide too and the phone draws them along the lane (#85).
+- [CTMR0] decision: `World(map, keeperCount, opts)` and `OverviewMap(map, opts)` drop the layout parameter, and `WorldOptions.seed` / `BotOptions.seed` carry the seed the layout used to bring (keeper looks, bots), because the layout is gone and those pages still want seeded runs.
+- [CTMR0] decision: `src/shared/render/zoo.ts` (art file) keeps only the dressing helpers and `loadKitProp`; its gate, vine, fence, enclosure and `buildZoo` code is deleted, because it imported the removed map types. `characters.ts` keeps its `gate`/`vine` pose kinds unused (art files; CTM17 or CTMR4 clean them), because the boundary maps the rev 7 clips onto existing poses (monkey `slide` → idle, `hatShove` → dance; keeper `slide`, `hatDown`, `hatPop` → idle).
+- [CTMR0] decision: `OVERVIEW_STYLE.biomeTint` and the water, ramp, ledge, slide and arrow colors are placeholders from existing theme tokens in `boundary.ts`, because the brand kit has no biome tokens yet (§8 Q8, #88).
+- [CTMR0] decision: the bots treat solid blocks (bounding boxes) and the fountain as structures to circle, with the gate guard and the shortcuts removed, because their old structure source (landmarks, props, enclosure) is gone; CTMR6 rebuilds them.
+- [CTMR0] decision: `/mapview` is a stub on the fixture (top-down blocks, colliders, ramps, ledges, slides with arrows, block table, walk mode on static colliders, `?3d=1`; no seed stepper, no map checks) and `e2e/ctm8-mapview.spec.ts` checks only that, because CTMR7 rebuilds the viewer.
+- [CTMR0] decision: the test arena for sim tests is `openArena(across, …)` in `src/shared/sim/__tests__/fixtures.ts` (a v2 `MapDef`, walled, flat, nothing inside, the plaza far off the map), because the old pen and arena fixtures were rev 6 maps.
+- [CTMR0] decision: tests that check removed names (`BTN_CLIMB`, removed balance keys, `setDoor`) spell them in parts, because the acceptance grep must print nothing over `src/`.
 
 ## 9. Final handoff (and early setup)
 

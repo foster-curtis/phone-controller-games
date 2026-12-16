@@ -69,8 +69,7 @@ body {
 }
 
 .mv-panel button,
-.mv-button,
-.mv-pad-button {
+.mv-button {
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border-control);
   border-radius: var(--radius);
@@ -85,38 +84,6 @@ body {
 .mv-panel button:hover {
   border-color: var(--accent);
   color: var(--accent-text);
-}
-
-.mv-seed input {
-  width: 5em;
-  padding: var(--space-1);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius);
-  background: var(--background);
-  color: var(--foreground);
-  font: inherit;
-  font-family: var(--font-mono);
-}
-
-.mv-verdict {
-  margin: var(--space-2) 0;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius);
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.mv-ok {
-  background: var(--leaf-edge);
-}
-
-.mv-bad {
-  color: var(--danger);
-}
-
-.mv-verdict.mv-bad {
-  background: var(--surface-strong);
-  border: 1px solid var(--danger);
 }
 
 .mv-help {
@@ -140,28 +107,6 @@ body {
   margin: 0;
 }
 
-.mv-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-}
-
-.mv-list li {
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.mv-list .mv-closed span {
-  color: var(--danger);
-}
-
-.mv-list .mv-open span {
-  color: var(--success);
-}
-
 .mv-table {
   width: 100%;
   border-collapse: collapse;
@@ -177,35 +122,4 @@ body {
 .mv-table td,
 .mv-table th {
   padding: 1px var(--space-1) 1px 0;
-}
-
-/* Walk mode on a touch screen: a CLIMB button over the map's corner. */
-.mv-touch {
-  position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-3);
-}
-
-.mv-touch[hidden] {
-  display: none;
-}
-
-.mv-pad-button {
-  padding: var(--space-3) var(--space-4);
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  background: var(--accent);
-  color: var(--accent-on);
-}
-
-@media (max-width: 800px) {
-  .mv {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 55vh 1fr;
-  }
-
-  .mv-panel {
-    border-left: 0;
-    border-top: 1px solid var(--border);
-  }
 }

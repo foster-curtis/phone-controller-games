@@ -13,8 +13,7 @@ import type { Vec2 } from '../sim/geom';
 import { CatchNet, KeeperRig, MonkeyRig, type KeeperPose, type MonkeyPose } from './characters';
 import { flatMaterial } from './kit';
 
-export type MonkeyClip =
-  'idle' | 'run' | 'caught' | 'dance' | 'keySwipe' | 'slide' | 'hatShove';
+export type MonkeyClip = 'idle' | 'run' | 'caught' | 'dance' | 'keySwipe' | 'slide' | 'hatShove';
 export const MONKEY_CLIPS: readonly MonkeyClip[] = [
   'idle',
   'run',

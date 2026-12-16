@@ -12,7 +12,7 @@ import {
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const monkeyMatches: Same<MonkeyState, MonkeySnap> = true;
 const phaseMatches: Same<SimPhase, SnapshotPhase> = true;
-type KeeperPart = Pick<KeeperState, 'pos' | 'facing' | 'mode' | 'modeStart'>;
+type KeeperPart = Pick<KeeperState, 'pos' | 'facing' | 'mode' | 'modeStart' | 'slide'>;
 const keeperMatches: Same<KeeperPart, Omit<KeeperSnap, 'connected'>> = true;
 
 describe('viewer types (§12.5)', () => {

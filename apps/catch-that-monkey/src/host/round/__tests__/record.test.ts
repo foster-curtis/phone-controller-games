@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../../content/balance';
 import { driver, fakeSim } from './helpers';
 
-const DOOR = 600;
-const msAt = (tick: number) => ((tick - DOOR) * 1000) / BALANCE.tickHz;
+const GO = 600;
+const msAt = (tick: number) => ((tick - GO) * 1000) / BALANCE.tickHz;
 
 /** p2 is the monkey; keepers p1 (index 0), p3 (1), p4 (2). */
 function chase(totals = {}) {
@@ -21,18 +21,13 @@ function chase(totals = {}) {
   d.lobby(4, ['p2']);
   d.start();
   d.toChase();
-  // Stats events: dives and misses per keeper, climbs and swings for the monkey.
+  // Stats events: dives and misses per keeper.
   d.ev({ type: 'diveStart', tick: 700, keeper: 0, dir: { x: 1, z: 0 } });
   d.ev({ type: 'miss', tick: 730, keeper: 0, netDistance: 0.9 });
   d.ev({ type: 'diveStart', tick: 900, keeper: 2, dir: { x: 1, z: 0 } });
   d.ev({ type: 'miss', tick: 930, keeper: 2, netDistance: 0.4 });
   d.ev({ type: 'diveStart', tick: 1000, keeper: 0, dir: { x: 1, z: 0 } });
   d.ev({ type: 'miss', tick: 1030, keeper: 0, netDistance: 0.6 });
-  d.ev({ type: 'climbStart', tick: 1100, kind: 'gate', id: 'g1' });
-  d.ev({ type: 'climbLand', tick: 1175, kind: 'gate', id: 'g1' });
-  d.ev({ type: 'climbStart', tick: 1200, kind: 'vine', id: 'v1' });
-  d.ev({ type: 'climbLand', tick: 1290, kind: 'vine', id: 'v1' });
-  d.ev({ type: 'climbStart', tick: 1300, kind: 'gate', id: 'g2' }); // caught mid-climb: not counted
   return d;
 }
 
@@ -56,8 +51,6 @@ describe('round record (SPEC §6.11)', () => {
           misses: 0,
           nearestMs: 0,
           closestMissM: null,
-          gatesClimbed: 1,
-          vinesSwung: 1,
         },
         p1: {
           distanceM: 180,
@@ -65,8 +58,6 @@ describe('round record (SPEC §6.11)', () => {
           misses: 2,
           nearestMs: 20000,
           closestMissM: 0.6,
-          gatesClimbed: 0,
-          vinesSwung: 0,
         },
         p3: {
           distanceM: 150.5,
@@ -74,8 +65,6 @@ describe('round record (SPEC §6.11)', () => {
           misses: 0,
           nearestMs: 41000,
           closestMissM: null,
-          gatesClimbed: 0,
-          vinesSwung: 0,
         },
         p4: {
           distanceM: 99,
@@ -83,8 +72,6 @@ describe('round record (SPEC §6.11)', () => {
           misses: 1,
           nearestMs: 3000,
           closestMissM: 0.4,
-          gatesClimbed: 0,
-          vinesSwung: 0,
         },
       },
       closestForLongestId: 'p3',
@@ -94,7 +81,7 @@ describe('round record (SPEC §6.11)', () => {
 
   it('records a time up: the full round, no catcher', () => {
     const d = chase();
-    d.ev({ type: 'timeUp', tick: DOOR + 5400 });
+    d.ev({ type: 'timeUp', tick: GO + 5400 });
     const r = d.state.lastRecord!;
     expect(r.outcome).toBe('timeUp');
     expect(r.survivalMs).toBe(BALANCE.roundS * 1000);
@@ -106,7 +93,7 @@ describe('round record (SPEC §6.11)', () => {
     d.lobby(3);
     d.start();
     d.toChase();
-    d.ev({ type: 'timeUp', tick: DOOR + 5400 });
+    d.ev({ type: 'timeUp', tick: GO + 5400 });
     expect(d.state.lastRecord?.nearMiss).toBeNull();
     expect(d.state.lastRecord?.closestForLongestId).toBeNull();
   });
@@ -116,14 +103,14 @@ describe('round record (SPEC §6.11)', () => {
     d.lobby(3, ['p3']);
     d.start();
     d.toChase();
-    d.ev({ type: 'timeUp', tick: DOOR + 5400 });
+    d.ev({ type: 'timeUp', tick: GO + 5400 });
     expect(d.state.lastRecord?.closestForLongestId).toBe('p1');
   });
 
   it('marks the monkey as been-the-monkey once the round ends', () => {
     const d = chase();
     expect(d.state.players.find((p) => p.id === 'p2')!.beenMonkey).toBe(false);
-    d.ev({ type: 'timeUp', tick: DOOR + 5400 });
+    d.ev({ type: 'timeUp', tick: GO + 5400 });
     // p2 was the only volunteer: marking it leaves none eligible, so the cycle resets at once.
     expect(d.state.players.find((p) => p.id === 'p2')!.beenMonkey).toBe(false);
 
@@ -132,13 +119,13 @@ describe('round record (SPEC §6.11)', () => {
     e.start();
     e.toChase();
     expect(e.state.players[1]!.beenMonkey).toBe(false);
-    e.ev({ type: 'timeUp', tick: DOOR + 5400 });
+    e.ev({ type: 'timeUp', tick: GO + 5400 });
     expect(e.state.players.map((p) => p.beenMonkey)).toEqual([false, true, false]);
   });
 
   it('stays in room state after the lobby, until the next round ends', () => {
     const d = chase();
-    d.ev({ type: 'timeUp', tick: DOOR + 5400 });
+    d.ev({ type: 'timeUp', tick: GO + 5400 });
     d.timer('ending');
     d.timer('results');
     expect(d.state.phase).toBe('lobby');
@@ -162,7 +149,7 @@ describe('round record (SPEC §6.11)', () => {
       outcome: 'caught',
       role: 'monkey',
       leader: false,
-      stats: { distanceM: 210.4, survivalMs: msAt(1320), gatesClimbed: 1, vinesSwung: 1 },
+      stats: { distanceM: 210.4, survivalMs: msAt(1320) },
     });
     expect(d.room.screenFor('p3')).toEqual({
       kind: 'results',
@@ -181,7 +168,6 @@ describe('round record (SPEC §6.11)', () => {
     const d = driver();
     d.lobby(3);
     d.ev({ type: 'diveStart', tick: 1, keeper: 0, dir: { x: 1, z: 0 } });
-    d.ev({ type: 'climbLand', tick: 1, kind: 'gate', id: 'g1' });
     expect(d.state.lastRecord).toBeNull();
   });
 });

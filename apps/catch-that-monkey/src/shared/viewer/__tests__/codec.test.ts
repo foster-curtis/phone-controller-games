@@ -1,5 +1,6 @@
 // Snapshot codec (SPEC §12.5): size budget with worst-case values, round trip within quantization,
-// malformed input → null.
+// malformed input → null. Wire v2 (CTMR0): no door, cooldown, reach or gate/vine counts; keepers
+// carry their slide.
 import { describe, expect, it } from 'vitest';
 import { decodeSnapshot, encodeSnapshot, wireBytes } from '../codec';
 import { SNAPSHOT_BUDGET_BYTES, type KeeperSnap, type Snapshot } from '../types';
@@ -13,12 +14,19 @@ function worstCase(): Snapshot {
     mode: 'down',
     modeStart: 9_999_999,
     connected: i % 2 === 0,
+    slide: {
+      kind: 'slide',
+      id: 'a-rather-long-slide-id-0001',
+      from: { x: big, z: big },
+      to: { x: big, z: big },
+      start: 9_999_999,
+      end: 9_999_999,
+    },
   });
   return {
     roundId: 9_999_999,
     tick: 9_999_999,
     phase: 'frozen',
-    door: 'locked',
     clockMs: 9_999_999,
     ack: 99_999_999,
     monkey: {
@@ -27,18 +35,14 @@ function worstCase(): Snapshot {
       cmd: { x: big, z: big },
       facing: -3.14159,
       move: {
-        kind: 'vine',
-        id: 'a-rather-long-vine-slot-id-01',
+        kind: 'slide',
+        id: 'a-rather-long-slide-id-0001',
         from: { x: big, z: big },
         to: { x: big, z: big },
         start: 9_999_999,
         end: 9_999_999,
       },
-      cooldownEnd: 9_999_999,
-      reach: { kind: 'gate', id: 'a-rather-long-gate-slot-id-01', to: { x: big, z: big } },
       prevButton: true,
-      gatesClimbed: 999,
-      vinesSwung: 999,
       distance: 99_999.99,
     },
     keepers: [0, 1, 2, 3].map(keeper),
@@ -54,7 +58,6 @@ function plain(): Snapshot {
     roundId: 2,
     tick: 1234,
     phase: 'chase',
-    door: 'open',
     clockMs: 61_250,
     ack: 812,
     monkey: {
@@ -63,16 +66,33 @@ function plain(): Snapshot {
       cmd: { x: 5.5, z: 0 },
       facing: 1.23456,
       move: null,
-      cooldownEnd: 1100,
-      reach: null,
       prevButton: false,
-      gatesClimbed: 2,
-      vinesSwung: 1,
       distance: 123.456,
     },
     keepers: [
-      { pos: { x: 10.001, z: 20.009 }, facing: -2.5, mode: 'run', modeStart: 0, connected: true },
-      { pos: { x: 40, z: 5 }, facing: 0.5, mode: 'dive', modeStart: 1220, connected: false },
+      {
+        pos: { x: 10.001, z: 20.009 },
+        facing: -2.5,
+        mode: 'run',
+        modeStart: 0,
+        connected: true,
+        slide: null,
+      },
+      {
+        pos: { x: 40, z: 5 },
+        facing: 0.5,
+        mode: 'slide',
+        modeStart: 1220,
+        connected: false,
+        slide: {
+          kind: 'slide',
+          id: 'slide-s',
+          from: { x: 27, z: 48.5 },
+          to: { x: 27, z: 39 },
+          start: 1220,
+          end: 1260,
+        },
+      },
     ],
     outcome: null,
     endTick: -1,
@@ -102,7 +122,6 @@ describe('snapshot codec (§12.5)', () => {
       near(b.monkey.facing, s.monkey.facing, 0.0005);
       near(b.monkey.distance, s.monkey.distance, 0.005);
       expect(b.monkey.move?.id ?? null).toBe(s.monkey.move?.id ?? null);
-      expect(b.monkey.reach?.id ?? null).toBe(s.monkey.reach?.id ?? null);
       expect(b.monkey.prevButton).toBe(s.monkey.prevButton);
       expect(b.keepers).toHaveLength(s.keepers.length);
       b.keepers.forEach((k, i) => {
@@ -111,12 +130,14 @@ describe('snapshot codec (§12.5)', () => {
         near(k.pos.z, o.pos.z, 0.005);
         near(k.facing, o.facing, 0.0005);
         expect([k.mode, k.modeStart, k.connected]).toEqual([o.mode, o.modeStart, o.connected]);
+        expect(k.slide?.id ?? null).toBe(o.slide?.id ?? null);
+        expect(k.slide?.end ?? null).toBe(o.slide?.end ?? null);
       });
-      expect([b.roundId, b.tick, b.phase, b.door, b.clockMs, b.ack]).toEqual([
+      expect(b).not.toHaveProperty('door');
+      expect([b.roundId, b.tick, b.phase, b.clockMs, b.ack]).toEqual([
         s.roundId,
         s.tick,
         s.phase,
-        s.door,
         s.clockMs,
         s.ack,
       ]);
@@ -136,12 +157,12 @@ describe('snapshot codec (§12.5)', () => {
       'x',
       {},
       [],
-      good.slice(0, 12),
-      [2, ...good.slice(1)],
+      good.slice(0, 11),
+      [1, ...good.slice(1)],
       good.map((v, i) => (i === 3 ? 9 : v)),
       good.map((v, i) => (i === 2 ? 'tick' : v)),
-      good.map((v, i) => (i === 8 ? [1, 2, 3] : v)),
-      good.map((v, i) => (i === 7 ? [1] : v)),
+      good.map((v, i) => (i === 7 ? [1, 2, 3] : v)),
+      good.map((v, i) => (i === 6 ? [1] : v)),
       good.map((v, i) => (i === 5 ? Number.NaN : v)),
     ];
     for (const v of variants) expect(decodeSnapshot(v)).toBeNull();

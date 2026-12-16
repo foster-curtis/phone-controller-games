@@ -10,7 +10,7 @@ import type { Rng, RulesAction, RulesSource } from '@pcg/game-kit';
 import { BALANCE, ticks } from '../../content/balance';
 import { mapById, mapsFor } from '../../content/maps';
 import type { MapDef } from '../../content/maps/types';
-import { cleanName, MAX_PLAYERS, type PhoneMsg } from '../../shared/messages';
+import { cleanName, joinOutdated, MAX_PLAYERS, type PhoneMsg } from '../../shared/messages';
 import type { InputSourceKind } from '../../shared/sim/types';
 import { PHASE_MS, RULES_CARDS } from './config';
 import { markMonkey, pickMonkey, roundPool, settleCycle } from './pick';
@@ -270,6 +270,11 @@ export function createRoom(opts: RoomOptions): RoomMachine {
     const lobby = s.phase === 'lobby';
     const between = lobby || s.phase === 'howToPlay' || s.phase === 'results';
     if (msg.t === 'join') {
+      // An old phone (CTM_PROTOCOL mismatch, or no `v`) gets the reload screen, never a seat (§12.4).
+      if (joinOutdated(msg)) {
+        out.push({ type: 'screen', to: from, screen: { kind: 'outdated' } });
+        return;
+      }
       const name = cleanName(msg.name);
       if (!name) return;
       const p = find(from);

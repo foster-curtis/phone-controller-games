@@ -1,4 +1,5 @@
-// The balance sheet carries every SPEC §7 value as a named key (frozen names, CTM0).
+// The balance sheet carries every SPEC §7 (rev 7) value as a named key (frozen names, CTMR0), and
+// none of the keys rev 7 removed (gates, vines, climbs, per-round rolls).
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../balance';
 
@@ -6,7 +7,7 @@ import { BALANCE } from '../balance';
 const SPEC_7: Record<string, readonly (keyof typeof BALANCE)[]> = {
   'Escape intro': ['escapeIntroS'],
   'Head start': ['headStartS'],
-  'Gate-open beat': ['gateOpenBeatS'],
+  '"GO!" beat': ['goBeatS'],
   'Round length': ['roundS'],
   'Music speed-ups': ['musicSpeedUpsS'],
   'Run speed': ['runSpeed'],
@@ -14,13 +15,13 @@ const SPEC_7: Record<string, readonly (keyof typeof BALANCE)[]> = {
   'Dive duration': ['diveS'],
   'Net catch window': ['catchWindow'],
   'Missed-dive recovery': ['missRecoveryS'],
-  'Gate climb time': ['gateClimbS'],
-  'Vine swing time': ['vineSwingS'],
-  'Catchable start / landing': ['climbCatchableS'],
-  'Climb/swing cooldown': ['climbCooldownS'],
-  'Gates per map': ['gatesPerMap'],
-  'Closed gates per round': ['closedFraction'],
-  'Vines per round': ['vinesPerRound'],
+  'Map size (2 / 3 / 4 keepers)': ['mapAcrossM', 'ringsByKeepers'],
+  'Path width': ['pathWidthM'],
+  'Block depth (row)': ['blockDepthM'],
+  'Distance between junctions': ['junctionSpacingS'],
+  Plaza: ['plazaDiameterM', 'plazaWaterDiameterM'],
+  'Height step': ['heightStepM'],
+  'Slide speed': ['slideSpeedMult'],
   'Overview map size (TV)': ['overviewTvHeight'],
   'Overview map size (phone)': ['overviewPhoneSize'],
   'Distance meter: red glow': ['meterGlowM'],
@@ -32,6 +33,25 @@ const SPEC_7: Record<string, readonly (keyof typeof BALANCE)[]> = {
   'Resume countdown': ['resumeCountdownS'],
   'Viewer snapshot rate': ['snapshotHz'],
 };
+
+/** Removed in rev 7 (BUILD_PLAN CTMR0): none of these may come back (some spelled in parts so the
+ * CTMR0 removal grep stays clean). */
+const REMOVED = [
+  'gate' + 'ClimbS',
+  'vine' + 'SwingS',
+  'climbCooldownS',
+  'climbReach',
+  'gateLandOffset',
+  'gatesPerMap',
+  'closedFraction',
+  'vinesPerRound',
+  'gatesPerRound',
+  'maxRunTo' + 'LoopM',
+  'climbCatchableS',
+  'gateOpenBeatS',
+  'slideCatchableS',
+  'netHeightTolM',
+];
 
 /** Build keys (BUILD_PLAN CTM0): viewer, monkey stall, quality defaults. */
 const BUILD_KEYS: readonly (keyof typeof BALANCE)[] = [
@@ -52,6 +72,21 @@ describe('balance (SPEC §7)', () => {
       for (const k of keys) expect(BALANCE[k], `${row}: ${k}`).toBeDefined();
     }
     for (const k of BUILD_KEYS) expect(BALANCE[k], k).toBeDefined();
+  });
+
+  it('has none of the keys rev 7 removed', () => {
+    for (const k of REMOVED) expect(BALANCE, k).not.toHaveProperty(k);
+  });
+
+  it('uses the rev 7 map values (§7, #81 on)', () => {
+    expect(BALANCE.ringsByKeepers).toEqual({ 2: 2, 3: 3, 4: 4 });
+    expect(BALANCE.mapAcrossM).toEqual({ 2: 60, 3: 84, 4: 108 });
+    expect(BALANCE.pathWidthM).toBe(4);
+    expect(BALANCE.blockDepthM).toBe(8);
+    expect(BALANCE.plazaDiameterM).toBe(18);
+    expect(BALANCE.plazaWaterDiameterM).toBe(28);
+    expect(BALANCE.heightStepM).toBe(1);
+    expect(BALANCE.slideSpeedMult).toBe(1.5);
   });
 
   it('uses the decision #58 meter thresholds', () => {

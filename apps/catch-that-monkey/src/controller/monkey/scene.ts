@@ -6,11 +6,7 @@
 // sticks with a `seq` (§12.6). Wake Lock, shader warm-up before the first frame, and
 // `webglcontextlost` / `restored` (pause drawing, keep predicting, rebuild, resume). `debug`: the
 // C1 overlay (RTT, snapshot rate and size, prediction error, FPS, frame p95, Copy).
-import {
-  createInputSender,
-  createJoystick,
-  createWakeLock,
-} from '@pcg/controller-kit';
+import { createInputSender, createJoystick, createWakeLock } from '@pcg/controller-kit';
 import { createFixedStep } from '@pcg/game-kit';
 import * as THREE from 'three';
 import { BALANCE } from '../../content/balance';

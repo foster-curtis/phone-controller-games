@@ -66,7 +66,7 @@ Repo-wide hosting and layout: `PLATFORM.md` §4. Catch That Monkey! specifics:
 Rules:
 
 - **Rendering only reads sim snapshots.** Match and sim state live in plain TS modules with no DOM, renderer or net imports, unit-testable headlessly (AGENTS.md architecture rules).
-- **No physics engine:** kinematic movement, circle bodies against static map geometry, like Fort Frenzy and Thieves' Forum. Bodies are solid (§6.4). **Height is looked up, not simulated:** every ground point has one height from the map (a height field), movement stays 2D, and there are no bridges, tunnels, jumping or falling (decision #80).
+- **No physics engine:** kinematic movement, circle bodies against static map geometry, like Fort Frenzy and Thieves' Forum. Bodies are solid (§6.4). **Height is looked up, not simulated:** every ground point has one height from the map (a height field), movement stays 2D, and there are no bridges, tunnels, jumping or falling (decision #80). Catches never compare heights: they check for a ledge between the net and the monkey (the ledge rule, §6.9, decision #82).
 - **Seeded RNG** (`game-kit/rng`) for monkey picks and any other random choice, so rounds can be replayed in tests. **Maps have no random parts** (§6.6).
 - **The overview map is a 2D overlay** (canvas or SVG), one renderer shared by the TV and the monkey's phone (§6.7).
 - The controller-never-loads-Phaser rule applies to three.js: keeper phones never load it. The monkey's lazy scene chunk is the one allowed exception, loaded only by the monkey's phone.
@@ -100,7 +100,7 @@ Rules:
 2. **Monkey pick** (§6.3): the TV announces who's the monkey; that phone starts loading the monkey's scene.
 3. **Map pick:** the zoo size for the current player count (§6.5).
 4. **Escape intro (~3 s, scripted):** everyone stands on the central plaza. The monkey swipes the keys from a keeper's pocket, **shoves every keeper's hat down over their eyes** and darts off (key jingle, a pop per hat). Only the monkey and the hats animate; keepers do a quick "huh?" pose.
-5. **Head start (10 s, live):** the monkey's player is in control and runs anywhere. **The keepers can't see or move:** they stand on the plaza tugging at their hats, their quadrants are fully covered by a big countdown, and their distance meters are off, so nobody learns which way the monkey went. No cage, no door. The round clock has not started.
+5. **Head start (10 s, live):** the monkey's player is in control and runs anywhere. **The keepers can't see or move:** their sticks do nothing and DIVE is disabled (decision #84); they stand on the plaza tugging at their hats, their quadrants are fully covered by a big countdown, and their distance meters are off, so nobody learns which way the monkey went. The monkey may take a plaza slide (decision #84). No cage, no door. The round clock has not started.
 6. **"GO!" (~1 s):** the hats pop back up, the views open, **"GO!"**, and the keepers can move. The **90-second round clock** starts.
 7. **Chase** until a catch (§6.9) or time up (§6.10).
 8. **Ending moment:** catch cam (§6.9) or time-up dance (§6.10).
@@ -159,6 +159,7 @@ Rules:
 | 3 keepers | 3 | 2 | ~84 m | 7 | ~15 s |
 | 4 keepers | 4 | 3 | ~108 m | 12 | ~20 s |
 
+- **Across** is measured flat-to-flat across the octagon wall. The rings follow the octagon with rounded corners, at centerline radii of about 16, 28, 40 and 52 m (a 4 m path plus an 8 m row per ring) (decision #83).
 - The center never changes. A bigger map is the smaller one plus another row and ring. **The outer wall always sits just outside a path ring**, so removing a ring never leaves a dead end.
 - **Ring count is a map setting, separate from the keeper count,** so any pairing can be tested.
 
@@ -193,8 +194,9 @@ Rules:
 - **Court slides:** each shop court in row 3 has one out the back, down to ring 3 (four in total, 4-keeper map only). The court's whole upper side is open to the path, so you can loop around the kiosks and walk back out, or take the slide. Nobody can climb in from below.
 - Row 1 courts sit between two level paths, so they're open all round and need no slide.
 - There are no other slides.
-- **Walking into the top starts it; no button.** Once started you go all the way: no steering, stopping, diving or turning back. Keepers and the monkey slide at the same speed, so a chase gap stays the same.
-- The monkey is **catchable only in the first and last ~0.3 s** of a slide. A keeper waiting at the bottom is a real play.
+- **Walking into the top starts it; no button.** Only a body's own running starts a slide: a diving or downed keeper stops at the top. Once started you go all the way: no steering, stopping, diving or turning back. Keepers and the monkey slide at the same speed, so a chase gap stays the same. Slide lanes are about 2 m wide (decision #83).
+- **The monkey can't be caught at all while on a slide** (decision #81). A keeper waiting at the bottom is still a real play: the net can take it the moment it is off the slide.
+- **Sliding bodies aren't solid until they land;** at the bottom, bodies that overlap separate softly. **There is no cooldown:** anyone may take a slide again at once. The monkey's phone draws keepers on a slide moving along the lane (decision #85).
 
 **Landmarks and dressing**
 
@@ -245,7 +247,7 @@ If playtesting shows the monkey needs help, the first fallback is the **banana p
 
 - Each keeper carries a **short-handled net**, always in hand. Pressing **DIVE** makes the keeper **leap forward with the net thrust out ahead**, stretch out flat in the air for a moment, then **fall onto their belly** with the net slapping the ground ahead (decision #62).
 - **Short:** roughly 1–1.5 character lengths plus the net's reach. It's a finisher once the monkey is boxed in, never a way to close a gap in the open.
-- **Catch window:** the middle part of the swing, a little generous for latency. If the monkey's body is inside the net's reach during the window, it's a **catch**. The net only catches **at about the same height** (within ~0.5 m), so nobody is netted across a ledge (decision #80). The host decides.
+- **Catch window:** the middle part of the swing, a little generous for latency. If the monkey's body is inside the net's reach during the window, it's a **catch**, unless **a ledge lies between the net's center and the monkey** (the ledge rule, decision #82, replacing #80's ~0.5 m height rule). Height itself is not compared, so a catch on or across a ramp always counts. The host decides.
 - **Miss:** the keeper **gets up at once** (belly, hands and knees, one knee up, standing), which takes **about 1 s**, then can run again. No lying still on the ground (decision #63). The dive direction is the stick direction at the press (facing direction if the stick is idle).
 - **Only the dive catches.** Running into the monkey does nothing (§6.4).
 
@@ -259,7 +261,7 @@ If playtesting shows the monkey needs help, the first fallback is the **banana p
 
 **Catch cam angle:** the shot frames **both the monkey and the catcher's gloat spot**, side-on and at a similar distance so the keeper doesn't look small next to the monkey, aimed a little high so the title clears both heads. Test a handful of preset angles around them, cast rays to both, and use the first one not blocked by a wall or structure. Fall back to a top-down shot if all are blocked. (The time-up dance uses the same picker on the monkey alone.)
 
-**Distance meter** (decision #58, replacing #49): at the **bottom of each keeper's quadrant**, the straight-line distance to the monkey as a number in meters ("12 m"). It updates live and is shown for every keeper from "GO!" to the end of the round (off during the head start).
+**Distance meter** (decision #58, replacing #49): at the **bottom of each keeper's quadrant**, the straight-line distance to the monkey as a number in meters ("12 m"). It updates live and is shown for every keeper from "GO!" to the end of the round (off during the head start). It stays a flat 2D distance; heights and ledges don't change it (decision #82).
 
 - **15 m or more:** one plain, calm color.
 - **Under 15 m:** the numbers **glow red**.
@@ -394,16 +396,16 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Run speed | equal for both roles | Structural (decision #3) |
 | Dive distance | ~1.25 character lengths + net reach | Short by design |
 | Dive duration | ~0.5 s | Crouch, leap, fall |
-| Net catch window | middle ~60% of the swing | A bit generous; only within ~0.5 m of the same height |
+| Net catch window | middle ~60% of the swing | A bit generous; no catch across a ledge (decision #82) |
 | Missed-dive recovery | ~1 s | Foster's value; the get-up plays over all of it |
-| Map size (2 / 3 / 4 keepers) | ~60 / 84 / 108 m across | 2 / 3 / 4 path rings |
+| Map size (2 / 3 / 4 keepers) | ~60 / 84 / 108 m across | 2 / 3 / 4 path rings; flat-to-flat across the wall, ring centerlines ~16 / 28 / 40 / 52 m (decision #83) |
 | Path width | ~4 m | Main balance number with ring spacing |
 | Block depth (row) | ~8 m | So each ring adds ~12 m all round |
 | Distance between junctions | ~2–3 s of running | Map test |
 | Plaza | ~18 m across, water out to ~28 m | Same on every size |
 | Height step | ~1 m | Ledges, plaza, rings 3 and 4 |
-| Slide speed | ~1.5× run speed | Same for everyone |
-| Catchable start / end of a slide | first and last ~0.3 s | |
+| Slide speed | ~1.5× run speed | Same for everyone; lanes ~2 m wide |
+| Catchable on a slide | never | No catch until the monkey is off the slide; no re-use cooldown (decisions #81, #85) |
 | Overview map size (TV) | ~15–20% of TV height | Semi-transparent, pale biome tints |
 | Overview map size (phone) | ~¼ of the phone's short side | Never over controls |
 | Distance meter: red glow | under 15 m | Plain color at 15 m and over |
@@ -437,7 +439,7 @@ Build v1 so these can be added without rewrites.
 |---|---|---|
 | **Scored matches** | Everyone takes one turn as the monkey. Score = survival time; surviving to time-up earns a bonus. Longest survival wins. Tie-breaker idea (not final): bonus for the keeper who made a catch | Round results (monkey, survival time, catcher) recorded in round state (§6.11) |
 | **Bench for 6+ people** | Extras wait on a bench and rotate in between rounds (Foster wants this in v2) | Keep the player list separate from the round's active players; the 5-player cap is one config value |
-| Penguin character | Alternate or extra escaped animal; might slide or swim | Animal art and abilities data-driven; room for per-animal abilities |
+| Penguin character | Alternate or extra escaped animal; might swim (slides are already for everyone, §6.5) | Animal art and abilities data-driven; room for per-animal abilities |
 | Walkie-talkie ping (keepers) | On a cooldown, the monkey's rough area flashes on all screens for a second. v2, or sooner for balance | Keeper abilities data-driven; room for a second button; the overview map can flash a ping |
 | Banana peel (monkey) | **First fallback if the monkey needs help** (§6.8). Drop one on a cooldown; a keeper who steps on it slips. Must stay a one-off escape | Reuse the missed-dive "on the ground" state; room for one overlaid button on the monkey's phone |
 | 2-player support | Computer-controlled helper keepers, or a tiny 2-player map | Keeper control behind an input-source interface; maps keyed by player count |
@@ -538,6 +540,15 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 78. 2026-12-15 (map review): **rounds start on the plaza, without a cage:** the monkey swipes the keys and shoves the keepers' hats over their eyes; their views stay covered for the head start.
 79. 2026-12-15 (map review): **no per-round randomness.** Run-through bushes were considered and dropped.
 80. 2026-12-15 (map review): **simple heights:** one height per ground point, no bridges or jumping; ledges block both ways; a net only catches at about the same height.
+81. 2026-12-15 (rev 7 answers, Q1): **the monkey can't be caught at all while on a slide;** slides keep §6.5's shape with no minimum length. Revises #77 and §6.5's "catchable only in the first and last ~0.3 s" (and that §7 row).
+82. 2026-12-15 (rev 7 answers, Q5): **the ledge rule:** a catch counts when the net reaches the monkey and no ledge lies between the net's center and the monkey; height is not compared, so catches on and across ramps always complete. The near-miss stat ignores dives blocked by a ledge; the distance meter stays 2D. Replaces #80's ~0.5 m height rule (§5, §6.9, §7).
+83. 2026-12-15 (rev 7 answers, Q2): **map dimensions:** "across" is flat-to-flat of the octagon wall; rings follow the octagon with rounded corners at centerline radii ~16 / 28 / 40 / 52 m (4 m path plus 8 m row); slide lanes ~2 m wide. Refines #71 and §6.5, §7.
+84. 2026-12-15 (rev 7 answers, Q7): **in the head start the keeper's stick is inert and DIVE is disabled;** the monkey may take plaza slides. Refines #78 and §6.2 step 5.
+85. 2026-12-15 (rev 7 answers, Q6): **slide edge cases:** only a body's own run movement enters a slide (a dive or a downed keeper stops at the top); sliding bodies aren't solid until they land; landing separates softly; no catching until the monkey is off the slide; **no cooldown** on taking a slide again; the monkey's phone draws interpolated keepers along the lane. Refines #77 and §6.5.
+86. 2026-12-15 (rev 7 answers, Q3/Q4): **the layout is built from the user's 4-keeper reference maps** in `reference/maps/` (`rev7-geometric-4-keepers.png` for block shapes and placement, `rev7-organic-4-keepers.webp` for organic outlines and how ramps, ledges and slides sit); the organic map's extra slides beside the ramps are ignored. Junctions come from the layout and are guarded by map checks. Refines #73 and §6.5.
+87. 2026-12-15 (rev 7 answers): **not adopted from the reference images:** run-through bushes and "Shuffle bushes" (no per-round randomness, #79).
+88. 2026-12-15 (rev 7 answers, Q8): **biome colors** come from biome tokens a brand agent adds to the kit; until then the overview and block-out map biomes onto existing tokens in one place. Refines §6.5 "Theme color" and §6.7.
+89. 2026-12-15 (rev 7 answers, Q9): **§9's penguin no longer "might slide":** slides are for everyone in v1.
 
 ## 12. Technical design
 
@@ -550,6 +561,8 @@ Recorded by the implementer as the build settles each decision (as Fort Frenzy's
 > - **§12.7:** the map format, the three zoos, landmark lists, the per-round roll and its validator. Colliders need angled shapes; maps need heights, ramps, ledges and slides.
 > - **§12.8:** door poses, vine models, climb and rattle clips; cameras and occlusion now have to handle slopes and ledges.
 > - **Freeze rule:** these are breaking changes to contracts frozen at CTM0 (§12.2), so the rework needs a one-time exception, recorded in BUILD_PLAN.
+>
+> **CTMR0 (2026-12-16):** the contract text in §12.2–§12.7 now matches the rev 7 contracts (door, climbs, gates, vines and the per-round roll are gone; `CTM_PROTOCOL` 2; `MapDef` v2; contracts re-frozen at CTMR0). The rest of §12 is CTMR8's.
 
 ### 12.1 Spike result (2026-12-10)
 
@@ -574,7 +587,7 @@ Spike branch `spike/catch-that-monkey-3d` (never merged); code and full notes in
 
 ### 12.2 Module map and file layout
 
-Written at CTM0 (BUILD_PLAN §3). Paths are under `apps/catch-that-monkey/`. **Frozen** marks a contract (additive changes only, logged in BUILD_PLAN §8 and here); **append-only** marks a registry (add entries, never reorder or remove).
+Written at CTM0 (BUILD_PLAN §3); contracts re-frozen at CTMR0 for rev 7 (the one-time exception, BUILD_PLAN §8). Paths are under `apps/catch-that-monkey/`. **Frozen** marks a contract (additive changes only, logged in BUILD_PLAN §8 and here); **append-only** marks a registry (add entries, never reorder or remove).
 
 | Path | What | Who imports it |
 |---|---|---|
@@ -582,16 +595,17 @@ Written at CTM0 (BUILD_PLAN §3). Paths are under `apps/catch-that-monkey/`. **F
 | `src/shared/viewer/types.ts` | **Frozen.** `Snapshot`, `RoundSetup`, codec signatures, `SNAPSHOT_BUDGET_BYTES`, `InterpBuffer`, `Predictor` (§12.5). No game imports | viewer, host stream, monkey chunk |
 | `src/shared/viewer/` | Snapshot codec, stream, interpolation, prediction (CTM2). No game imports: the sim comes in as a parameter | host, monkey chunk |
 | `src/shared/sim/types.ts` | **Frozen.** `SimState` (self-contained), `StickInput`, `Inputs`, `InputSource`, `SimEvent` (append-only), `Sim`, `RestoreSim` (§12.3) | everything that runs or reads the sim |
-| `src/shared/sim/` | The plain-TS sim: geometry, compiled map (`ZooMap`, `toZooMap`), layout roll and validator, nav grid, movement, bots. Lint: no DOM, net, `Math.random` or wall clock | host, monkey chunk (prediction), harness |
-| `src/content/maps/types.ts` | **Frozen.** Map data format `MapDef`, `RoundLayout` (§12.7) | sim, render, round machine |
+| `src/shared/sim/geom.ts` | **Frozen.** `Vec2`, `Shape` (rect, circle, polygon) with `distToShape` / `pushOut`, and `heightAt(map, x, z)` (§12.3, §12.7) | sim, render, mapview |
+| `src/shared/sim/` | The plain-TS sim: geometry, compiled map (`ZooMap`, `toZooMap`), nav grid, movement, bots. No per-round roll (#79). Lint: no DOM, net, `Math.random` or wall clock | host, monkey chunk (prediction), harness |
+| `src/content/maps/types.ts` | **Frozen.** Map data format `MapDef` v2 (§12.7) | sim, render, round machine |
 | `src/content/maps/index.ts` | **Append-only** map registry, keyed by keeper count, a list per count (§12.7) | round machine, `/mapview`, harness |
 | `src/content/balance.ts` | **Frozen key names**, free values: every §7 value plus build keys | everything |
-| `src/content/roles.ts` | Roles and abilities as data: the monkey climbs gates and vines, a keeper dives and has the meter; button slots (§9 prep) | sim (CTM1), controller |
+| `src/content/roles.ts` | Roles and abilities as data: the monkey moves and has no button, a keeper dives and has the meter; button slots (§9 prep) | sim (CTM1), controller |
 | `src/host/round/types.ts` | **Frozen.** Room phases, `Player`, `Room` (listed vs. active players), `RoundRecord`, `RoundEvent`, `Effect`, `TvView` (§12.3) | round machine, host wiring, TV UI |
 | `src/host/round/` | The round machine: a reducer `(room, event) → (room, effects)` (CTM4) | host wiring |
 | `src/host/` | TV wiring (client, room, fixed-step loop, snapshot stream, effects), TV DOM UI, split-screen renderer, debug hooks | `index.html` only |
 | `src/host/debugHooks/` | `window.__pcg` groups, one file per group (**append-only**), and the debug URL params (§12.11) | host wiring |
-| `src/shared/render/boundary.ts` | **Frozen art boundary**: model factories, clip names, `ZooModel` with door poses, `CatchNetModel`, `OverviewStyle` (§12.8) | TV renderer, monkey chunk, dev pages |
+| `src/shared/render/boundary.ts` | **Frozen art boundary**: model factories, clip names, `ZooModel` (per-block meshes, `update(t)`), `CatchNetModel`, `OverviewStyle` (§12.8) | TV renderer, monkey chunk, dev pages |
 | `src/shared/render/` | The code-built art behind the boundary (rigs, zoo kit, nets) and render helpers (cameras, overview map, perf) | through `boundary.ts` (art files: CTM0 adapters and CTM17 only) |
 | `src/assets/2d/index.ts` | **Frozen, append-only** 2D asset manifest (title, How to play, keeper looks, monkey face, results) | TV, keeper phones |
 | `src/shared/sfx.ts` | **Frozen.** `CueName` (append-only), `Sfx`, `noopSfx` (§12.9) | host, monkey chunk |
@@ -604,26 +618,28 @@ Written at CTM0 (BUILD_PLAN §3). Paths are under `apps/catch-that-monkey/`. **F
 
 ### 12.3 Sim and round machine
 
-**The sim** (`src/shared/sim/`, types in `types.ts`) runs at a fixed 60 Hz step (`BALANCE.tickHz`) with no wall clock. `SimState` is **self-contained**: positions, velocities, committed moves, each body's previous button state (press edges), the door, the sim phase, the round clock (`chaseStartTick`, `roundTicks`) and the ending all live in it, and nothing lives in closures. `restoreSim(map, layout, state)` therefore resumes any sim exactly (same map, layout and state → the same next ticks); the monkey's prediction uses it on every snapshot (§12.5).
+**The sim** (`src/shared/sim/`, types in `types.ts`) runs at a fixed 60 Hz step (`BALANCE.tickHz`) with no wall clock. `SimState` is **self-contained**: positions, velocities, committed moves (slides), each body's previous button state (press edges), the sim phase, the round clock (`chaseStartTick`, `roundTicks`) and the ending all live in it, and nothing lives in closures. `restoreSim(map, state)` therefore resumes any sim exactly (same map and state → the same next ticks); the monkey's prediction uses it on every snapshot (§12.5).
 
-- **Sim phases** (`simPhase`): `headStart` (the enclosure door is `locked`, the keepers are inside, the monkey runs; the round clock is stopped) → `chase` (the door is `open`; the clock runs `roundTicks` from `chaseStartTick`) → `frozen` (an ending happened; `outcome` is `caught` or `timeUp`; every input is ignored). The round machine opens the door (`openDoor` effect) by calling `Sim.openDoor()`, which flips `headStart → chase`, sets `chaseStartTick` (−1 until then) and returns the `doorOpen` event. Through the head start everyone moves and the monkey can climb, but keepers can't dive (the DIVE button is disabled, §6.13) and no round stat runs. The legacy `phase` field (`chase | caught | timeup`) is the scaffold renderer's view of the same thing and stays in step.
-- **The door lock** is geometry: while `door` is `locked` the door gap is a solid collider for everyone, so the keepers can only shuffle and rattle (§6.2 step 5). The monkey starts its head start just outside the door (`MapDef.monkeySpawn`); the escape intro shows the dash as presentation, never as scripted sim movement.
-- **Inputs** are world-space sticks clamped to length 1 plus one button per body (`StickInput`), one per body per tick (`Inputs`: the monkey, then keepers in sim index order). Who produces a body's input is an `InputSource` (`human`, `bot`, or `idle` for a disconnected keeper, who stands still and still blocks, §6.14).
-- **Events** (`SimEvent`, append-only): `diveStart`, `catch`, `miss` (with the closest net-to-monkey gap of that swing, for the near-miss stat), `climbStart`, `climbLand`, `doorOpen`, `timeUp`. `step()` returns each tick's events (`openDoor()` returns `doorOpen`); sound, stats and presentation read them, never the sim's internals.
-- **Stats** (§6.11) live in the state: per-body `distance` (all live movement, head start included), the monkey's `gatesClimbed` and `vinesSwung` (counted at the landing), each keeper's `dives` and `misses`, and `stats`: `nearestTicks` (chase ticks each keeper was the nearest keeper to the monkey; lower index on a tie) and `nearMiss` (the miss with the smallest `netDistance`: the closest gap between the net's catch circle and the monkey's body during the catch window). `stats.ts` derives the round clock (`roundClockTicks`: 0 through the head start), survival time and "closest for longest".
+- **Sim phases** (`simPhase`): `headStart` (the keepers stand frozen on their plaza spawns with their sticks inert and DIVE disabled; the monkey runs; the round clock is stopped, #84) → `chase` (the clock runs `roundTicks` from `chaseStartTick`) → `frozen` (an ending happened; `outcome` is `caught` or `timeUp`; every input is ignored). The round machine says "GO!" (`startChase` effect) by calling `Sim.startChase()`, which flips `headStart → chase`, sets `chaseStartTick` (−1 until then) and returns the `go` event. No round stat runs in the head start. The legacy `phase` field (`chase | caught | timeup`) is the scaffold renderer's view of the same thing and stays in step.
+- **Spawns:** everyone starts on the plaza (`MapDef.keeperSpawns`, `monkeySpawn`); the escape intro shows the dash as presentation, never as scripted sim movement.
+- **Keeper modes** (`KeeperMode`): `run`, `dive`, `down` and `slide` (keepers slide too, §6.5); a keeper on a slide carries its committed move in `KeeperState.slide`.
+- **Inputs** are world-space sticks clamped to length 1 plus one button per body (`StickInput`; the button is DIVE, the monkey's is unused), one per body per tick (`Inputs`: the monkey, then keepers in sim index order). Who produces a body's input is an `InputSource` (`human`, `bot`, or `idle` for a disconnected keeper, who stands still and still blocks, §6.14).
+- **Events** (`SimEvent`, append-only): `diveStart`, `catch`, `miss` (with the closest net-to-monkey gap of that swing, for the near-miss stat), `go`, `slideStart` and `slideEnd` (`{ body, id }`), `timeUp`. `step()` returns each tick's events (`startChase()` returns `go`); sound, stats and presentation read them, never the sim's internals.
+- **Stats** (§6.11) live in the state: per-body `distance` (all live movement, head start included), each keeper's `dives` and `misses`, and `stats`: `nearestTicks` (chase ticks each keeper was the nearest keeper to the monkey; lower index on a tie) and `nearMiss` (the miss with the smallest `netDistance`: the closest gap between the net's catch circle and the monkey's body during the catch window). `stats.ts` derives the round clock (`roundClockTicks`: 0 through the head start), survival time and "closest for longest".
 - **`down`** is a generic keeper state (`Sim.knockDown(keeper, seconds)`: no movement and no dive until it ends): the missed dive's get-up uses it, and a v2 banana peel can (§9).
-- **Abilities** come from `src/content/roles.ts`: the monkey climbs only the targets its role lists, a keeper dives only if its role has `dive`.
+- **Abilities** come from `src/content/roles.ts`: a keeper dives only if its role has `dive`; the monkey has no button (#68).
+- **Heights** are looked up with `heightAt(map, x, z)` (`geom.ts`): the height field's base, then its flat regions in painter's order (the last one holding the point wins), with ramps blending linearly between their ends (§5, #80).
 - The sim never knows about pauses, intros or results: the round machine just stops stepping it.
 
-**The round machine** (`src/host/round/`, types in `types.ts`) is a reducer `(room, event) → (room, effects)` like Say Cheese's match: plain TS, timers and sends as effects, testable without a browser. Room phases: `lobby | howToPlay | pick | intro | headStart | gateOpen | chase | caught | timeUp | results | paused | resume | calledOff`. It owns the roster (listed players, the cap from `MAX_PLAYERS`, leader, colors, looks, ready, the monkey toggle and the rotation of §6.3), the round's *active* players (separate from the listed ones, §9 "bench"), the map pick (the registry's list for the keeper count, seeded), the layout roll, phase timers from `BALANCE`, late joins, disconnects and the monkey pause (§6.14), and the `RoundRecord` (§6.11; kept in room state for v2 scored matches). Events in: phone messages, relay peer changes, timers, host controls, sim events, `monkeyStall`, tab hidden. Effects out: per-phone `screen`s, the `TvView`, timers, `startRound` (build the sim, send `round` to the monkey), `openDoor`, `simRunning`, `endRound`, sound cues and music, `kick`.
+**The round machine** (`src/host/round/`, types in `types.ts`) is a reducer `(room, event) → (room, effects)` like Say Cheese's match: plain TS, timers and sends as effects, testable without a browser. Room phases: `lobby | howToPlay | pick | intro | headStart | go | chase | caught | timeUp | results | paused | resume | calledOff`. It owns the roster (listed players, the cap from `MAX_PLAYERS`, leader, colors, looks, ready, the monkey toggle and the rotation of §6.3), the round's *active* players (separate from the listed ones, §9 "bench"), the map pick (the registry's list for the keeper count, seeded), phase timers from `BALANCE`, late joins, disconnects and the monkey pause (§6.14), and the `RoundRecord` (§6.11; kept in room state for v2 scored matches). Events in: phone messages, relay peer changes, timers, host controls, sim events, `monkeyStall`, tab hidden. Effects out: per-phone `screen`s, the `TvView`, timers, `startRound` (build the sim, send `round` to the monkey), `startChase`, `simRunning`, `endRound`, sound cues and music, `kick`.
 
-- **Built at CTM4** (`createRoom({ rng, now, sim })` → `dispatch(event): Effect[]`, `tvView()`, `screenFor(id)`): the sim side comes in as `RoomSim` (`rollLayout(map, seed)`, and `totals()` read once at the ending for distance and nearest-keeper time); dives, misses, near-misses, climbs and swings (counted on `climbLand`), the door tick and the ending come from `SimEvent`s, and only a sim `catch` or `timeUp` ends a round. The first Start runs How to play once per room (game-kit sequencer, `firstStart`); the pick is instant and the TV announces the monkey over the intro. The sim is built on `startRound` and stepped from the head start (`simRunning`) until `endRound` at results. A round's monkey counts as "been the monkey" when the round ends, so a called-off round doesn't count (§6.14). Disconnected and waiting players are outside the round pool (Start, Ready, rotation). Debug options `timeScale`, `mapId`, `bots`. Additive contract fields (BUILD_PLAN §8): `Player.bot`, `ActiveRound.sources` (input source kind per body, kept current), `TvView` `intro.monkeyName`.
+- **Built at CTM4** (`createRoom({ rng, now, sim })` → `dispatch(event): Effect[]`, `tvView()`, `screenFor(id)`): the sim side comes in as `RoomSim` (`totals()`, read once at the ending for distance and nearest-keeper time); dives, misses, near-misses, the `go` tick and the ending come from `SimEvent`s, and only a sim `catch` or `timeUp` ends a round. The first Start runs How to play once per room (game-kit sequencer, `firstStart`); the pick is instant and the TV announces the monkey over the intro. The sim is built on `startRound` and stepped from the head start (`simRunning`) until `endRound` at results. A round's monkey counts as "been the monkey" when the round ends, so a called-off round doesn't count (§6.14). Disconnected and waiting players are outside the round pool (Start, Ready, rotation). Debug options `timeScale`, `mapId`, `bots`. Additive contract fields (BUILD_PLAN §8): `Player.bot`, `ActiveRound.sources` (input source kind per body, kept current), `TvView` `intro.monkeyName`.
 
 ### 12.4 Wire protocol
 
 Game messages ride in the relay's `send.data` (relay SPEC §3), JSON, defined in `src/shared/messages.ts` (frozen at CTM0). Every message has a `t`. Runtime guards `isPhoneMsg` and `isHostMsg` check shape; the host still checks *who* may send what (only the leader starts, only the monkey's `seq` is used). The player range comes from `game.meta.ts` (`MAX_PLAYERS`, `MIN_PLAYERS`).
 
-**Protocol version.** `CTM_PROTOCOL` (1) rides in `join` as `v` (net-client has no game version field). The host answers a mismatch, or a `join` without `v`, with the `outdated` screen ("reload"). Any breaking wire change bumps it.
+**Protocol version.** `CTM_PROTOCOL` (2 since CTMR0, rev 7) rides in `join` as `v` (net-client has no game version field). The host answers a mismatch, or a `join` without `v`, with the `outdated` screen ("reload"; `joinOutdated(msg)`) and gives it no seat. Any breaking wire change bumps it.
 
 **Phone → host:**
 
@@ -653,18 +669,18 @@ Countdowns travel as `endsInMs` (time left when sent), never as wall-clock times
 
 Types in `src/shared/viewer/types.ts` (frozen at CTM0, no game imports; a test keeps `MonkeySnap` assignable both ways with the sim's `MonkeyState`).
 
-- **`RoundSetup`**, sent once per round to the monkey: `roundId`, `mapId`, the layout spelled out (every gate's state, the filled vine slots, the seed), the keepers' names, colors and looks in sim index order, `roundTicks`. The phone builds its zoo from the registry map plus this layout; it never re-rolls the layout from the seed, so a validator change can't make the phone's zoo differ.
-- **`Snapshot`**: `roundId`, `tick`, sim `phase`, `door`, `clockMs` (round clock left; head-start time left before the door opens), `ack` (the last monkey input `seq` the host applied), the monkey's **full** sim state (`MonkeySnap`: everything `restoreSim` needs), each keeper's `pos`, `facing`, `mode`, `modeStart` and `connected`, and the ending (`outcome`, `endTick`, `caughtBy`, `netPos`) so the phone can show the same catch cam or dance (§6.9, §6.10).
+- **`RoundSetup`**, sent once per round to the monkey: `roundId`, `mapId`, the keepers' names, colors and looks in sim index order, the seed, `roundTicks`. The phone builds its zoo from the registry map alone: nothing is rolled per round (#79).
+- **`Snapshot`**: `roundId`, `tick`, sim `phase`, `clockMs` (round clock left; head-start time left before "GO!"), `ack` (the last monkey input `seq` the host applied), the monkey's **full** sim state (`MonkeySnap`: everything `restoreSim` needs), each keeper's `pos`, `facing`, `mode`, `modeStart`, `connected` and `slide` (its slide move or null), and the ending (`outcome`, `endTick`, `caughtBy`, `netPos`) so the phone can show the same catch cam or dance (§6.9, §6.10).
 - **Encoding:** `encodeSnapshot` turns it into a compact JSON array with positions rounded to the centimeter (`SnapshotWire`), `decodeSnapshot` checks and rebuilds it (null for anything malformed). Budget: `SNAPSHOT_BUDGET_BYTES` = 2048 bytes of JSON with 4 keepers (the relay's limit is 16 KB). CTM2 implements the codec.
 - **Rate:** `BALANCE.snapshotHz` (20 Hz), **latest-only**: the host sends the newest state at each send time and never queues; the phone drops snapshots older than its newest and any from another `roundId`.
 - **Interpolation** (`InterpBuffer`): keepers and every other character on the phone are drawn `BALANCE.interpDelayMs` (100 ms, two snapshots) in the past, between the two snapshots around that time. `push(snapshot)` stamps arrival with the buffer's own clock; `sample(now)` returns the pair and the blend.
-- **Prediction** (`Predictor`, decision #34): only the monkey is predicted. Each local input gets a `seq` and is applied at once by the same sim code the host runs, against static geometry plus the keepers at their **latest** snapshot positions (not the interpolated ones). On each snapshot, `reconcile` takes the host's monkey state, drops every input up to `ack`, replays the rest on top of it, and compares the result with what it showed: an error under `BALANCE.predictSnapM` (1.5 m) is eased out at `BALANCE.predictCorrectRate` (10/s, exponential), a larger one snaps. `error()` reports the correction left (the spike's debug overlay). Climbs and swings are committed (§6.8), so a CLIMB press is predicted too; if the host disagrees, the next snapshot corrects it.
+- **Prediction** (`Predictor`, decision #34): only the monkey is predicted. Each local input gets a `seq` and is applied at once by the same sim code the host runs, against static geometry plus the keepers at their **latest** snapshot positions (not the interpolated ones). On each snapshot, `reconcile` takes the host's monkey state, drops every input up to `ack`, replays the rest on top of it, and compares the result with what it showed: an error under `BALANCE.predictSnapM` (1.5 m) is eased out at `BALANCE.predictCorrectRate` (10/s, exponential), a larger one snaps. `error()` reports the correction left (the spike's debug overlay). Slides are committed (§6.5), so the phone predicts the monkey's slide too; if the host disagrees, the next snapshot corrects it.
 - **The host decides every catch** (§2). The phone never judges a catch; it shows the host's.
-- **As built (CTM2):** the codec is a 13-slot array with positions and velocities in integer centimeters and angles in integer milliradians (~130 bytes with 3 keepers); the host applies the newest monkey input it has each tick and acks its `seq`; predicted keepers stand still and never dive; a gap over 500 ms between snapshots or frames snaps instead of easing (a phone back from the background); the interpolation clock follows the host's tick timeline through a smoothed arrival offset. Simulated (60 ± 30 ms each way, 5% loss) the prediction error stays near 0.17 m p95. Quality knobs on the monkey's phone: `?dpr=&shadows=&far=&fps=` (checkpoint C1 picks the defaults).
+- **As built (CTM2; wire v2 at CTMR0):** the codec is a 12-slot array (13 before CTMR0 dropped the door; keepers 7 entries each with the slide) with positions and velocities in integer centimeters and angles in integer milliradians (~130 bytes with 3 keepers); the host applies the newest monkey input it has each tick and acks its `seq`; predicted keepers stand still and never dive; a gap over 500 ms between snapshots or frames snaps instead of easing (a phone back from the background); the interpolation clock follows the host's tick timeline through a smoothed arrival offset. Simulated (60 ± 30 ms each way, 5% loss) the prediction error stays near 0.17 m p95. Quality knobs on the monkey's phone: `?dpr=&shadows=&far=&fps=` (checkpoint C1 picks the defaults).
 
 ### 12.6 Input frames
 
-- **The tuple** is `[x, y, buttons, seq]` (`InputTuple`): x and y integers in ±`STICK_SCALE` (100, the controller-kit joystick's output scale), y growing downward like the screen; `buttons` bits `BTN_DIVE` (1) and `BTN_CLIMB` (2); `seq` the monkey's input counter (keepers send 0). Sent by controller-kit's `createInputSender` at its default rates; the button is an edge and goes out at once.
+- **The tuple** is `[x, y, buttons, seq]` (`InputTuple`): x and y integers in ±`STICK_SCALE` (100, the controller-kit joystick's output scale), y growing downward like the screen; `buttons` bit `BTN_DIVE` (1) (bit 2 was `BTN_CLIMB` until CTMR0 and is unused); `seq` the monkey's input counter (keepers send 0). Sent by controller-kit's `createInputSender` at its default rates; the button is an edge and goes out at once.
 - **Keeper sticks are screen-relative.** "Up" means away from that keeper's camera. The host converts each keeper's stick to world space with that keeper's current camera yaw (one `Steering` per keeper from `src/shared/input/steering.ts`), so the frame matches the quadrant the player is watching.
 - **The monkey's stick is converted on its phone** to world space (x east, y south = the sim's +z) the same way, with the phone's follow-camera yaw, before it is sent, because the monkey's camera lives on the phone; the host applies it as is.
 - **Steering (settled at C2, 2026-12-14):** `steering.ts` is pure TS (no DOM, three.js or game imports), so the host and the monkey's phone run the same code: a screen stick plus a camera yaw → a world direction. Three modes:
@@ -675,47 +691,23 @@ Types in `src/shared/viewer/types.ts` (frozen at CTM0, no game imports; a test k
 - **Equal top speed is the sim's job:** the sim clamps every stick to length 1 (`clampStick`), so no client can run faster by sending a longer vector (decision #3).
 - Stale input: a keeper whose input stops is treated as idle after the platform's 250 ms rule; the monkey's silence is the stall rule (`BALANCE.monkeyStallMs`, §12.3, BUILD_PLAN §8).
 
-### 12.7 Maps: format and validator
+### 12.7 Maps: format and checks
 
-Format in `src/content/maps/types.ts` (frozen at CTM0). A `MapDef` is fixed, hand-built data:
+Format in `src/content/maps/types.ts` (`MapDef` v2, frozen at CTMR0). A `MapDef` is fixed data with no random part (#79). Coordinates are meters, x east and z south, the map inside `[0, across]²` with the plaza at `center`.
 
-- `id`, `keepers` (the count it is built for: 2, 3 or 4), `boundary` (`width` × `depth`, a hedge nobody leaves, north at z = 0);
-- `landmarks`: `{ id, kind, name, shape }`, the named structures players call out ("by the gift shop!"), each a blocker with its own silhouette; `props`: unnamed blockers (trees, planters, rocks);
-- `lines`: interior walls, fences and hedges, never climbable (#31);
-- `gates`: `{ id, center, axis }`, **every gate placed by hand** (#55); `closedGates: [min, max]`: how many are closed each round;
-- `vineSlots` (`{ id, over, a, b, trunkSide }`) and `vines: [min, max]`: how many slots each round fills; trunks are solid (#56);
-- `enclosure`: `area`, `door`, `doorAxis`, `keeperSpawns` inside; `monkeySpawn` just outside the door; optional `waypoints` for bots.
+- `id`, `rings` (`{ index, radius, height }`, centerline radius and ground height), `across` (flat-to-flat of the octagon wall, #83), `center`;
+- `biomes` (`{ id, corner, region }`, one per corner) and `blocks` (`{ id, biome, row, kind: solid | court, outline, floorHeight, name, kiosks }`): every block is a named landmark players call out; a court's `kiosks` are its solid obstacles;
+- `paths` (`{ id, kind: ring | cross | avenue, centerline, closed, width }`), `plaza` (`{ center, radius, height, fountainRadius }`), `water` (outlines);
+- `ramps` (`{ id, region, from, to }`, each end `{ at, h }`), `ledges` (`{ id, line, lowH, highH }`), `slides` (`{ id, top, lane, bottom, fromH, toH, kind: plaza | court, width }`);
+- `wall` (`{ outline, thickness }`, the octagon nobody leaves), `keeperSpawns` and `monkeySpawn` on the plaza, `heightField` (`{ base, regions }`, flat regions in painter's order), optional `waypoints` for bots.
 
-`RoundLayout` is a round's random part: every gate's state, the filled vine slot ids, the seed and the rolls it took. Runtime modules read the compiled `ZooMap` (`toZooMap(def)`: boundary hedges spelled out, landmarks merged into the props, the `closedGates` and `vines` ranges carried over), which stays the sim's and renderer's map type.
+Runtime modules read the compiled `ZooMap` (`toZooMap(def)`): solid blocks, kiosks, the fountain, water, ledges and the wall as static colliders (polygons and a circle), plus the height source and the slides. `heightAt(map, x, z)` (`geom.ts`) reads either form.
 
-**Registry** (`src/content/maps/index.ts`, append-only): `MAPS` keyed by keeper count with a list per count (§9 "more maps"), `mapsFor(n)`, `mapById(id)`. Each count has one zoo: `zoo2` (2 keepers), `zoo3` (3), `zoo4` (4). The spike's test zoo (`test-zoo-4`) is no longer in the registry: it is a debug map in `DEBUG_MAPS`, reached by `mapById('test')` (`?map=test`), never picked by the round machine.
+**Registry** (`src/content/maps/index.ts`, append-only): `MAPS` keyed by keeper count with a list per count (§9 "more maps"), `mapsFor(n)`, `mapById(id)`, and `DEBUG_MAPS` reachable only by id. Until CTMR1's generated zoos land, the **v2 fixture** (`fixture.ts`, `?map=fixture`) fills every count: a 54 m map with a flat plaza and fountain, ring 1 on the ground, one ring one step up behind a ledge, a ramp, a slide and two blocks (one solid, one court). It is a test map, not a design.
 
-**The three zoos** (CTM8, drafts until C3 approves them; `src/content/maps/zoo{2,3,4}.ts`, helpers in `kit.ts`). North is z = 0. Every zoo is an open plaza dotted with structures, with a fenced aviary yard (and in `zoo3`/`zoo4` a fenced penguin yard) whose gates sit in its fences, a divider spur with a gate, and trees as tight loops.
+**Map checks** (unit tests, CTMR1): no dead ends without slides, junction spacing, matching biomes, everything reachable, run once per map (§6.6).
 
-| Map | Size | Gates | Closed / round | Vine slots (obstacles) | Vines / round | Landmarks |
-|---|---|---|---|---|---|---|
-| `zoo2` | 44 × 34 m | 5 | 2 | 4 (pond, aviary yard, divider) | 2 | 7 |
-| `zoo3` | 54 × 40 m | 7 | 2–3 | 5 (pond, penguin yard, aviary yard, fountain) | 2–3 | 8 |
-| `zoo4` | 66 × 50 m | 8 | 3–4 | 6 (pond, lily pond, penguin yard, aviary yard, fountain) | 3–4 | 10 |
-
-**Landmark lists** (names are the callouts; `kind` is the stand-in the 3D spike draws until the art pass, which may re-kind them; shapes are all distinct). Draft for C3:
-
-- `zoo2`: Gift Shop (NW, wide box), Snack Stand (NE, small box), Fountain (center, ring), Aviary (SW yard, dome), Duck Pond (SE, big round pond), Big Rock (west, rock), Flower Beds (east of the enclosure, planter).
-- `zoo3`: Gift Shop (NW), Snack Stand (NE), Fountain (south of the door), Aviary (SW yard), Duck Pond (SE), Penguin Pool (E yard), Big Rock (north-west, by the shop), Flower Beds (west).
-- `zoo4`: Gift Shop (NW), Snack Stand (NE), Fountain (south of the door), Aviary (SW yard), Duck Pond (SE), Penguin Pool (E yard), Lily Pond (west of the enclosure), Reptile House (west, long box), Big Rock (south-east of the fountain), Flower Beds (south).
-
-**Map checks** (unit tests, `src/content/maps/__tests__/layout.test.ts`, helpers in `src/content/maps/analysis.ts`): every map × 500 seeds passes the validator within 20 rolls; gate positions never change and counts stay in range; every structure 2 m or wider (landmarks, props, the enclosure) has a walkable loop around it within 4 m of its edge (all gates open); no walkable point is farther than `BALANCE.maxRunToLoopM` (12 m, by path) from such a loop; map area grows with keeper count. "Small loops" are blocked islands (8-connected on the keeper walk grid) that do not touch the map edge. Walk grid: a keeper's body, enclosure door shut.
-
-**Map viewer** (`/mapview`, `src/mapview/`): top-down canvas (walkable space, blocked shapes, gates by state, vine slots and the round's vines with trunks, landmarks with names, enclosure and door, spawns), a seed stepper with the roll's gates, vines, validator verdict and re-roll count, a per-structure loop table, a walk mode (WASD, or drag on a touch screen; Space or the Climb button hops a closed gate or swings a vine end), and `?3d=1` for the 3D zoo from the art boundary. `window.__pcg` exposes `seed`, `gateStates()`, `gatePositions()`, `vines()`, `validation()`, `next()`, `prev()`, `setSeed()` for e2e.
-
-**Validator rules** (run after each seeded roll; re-roll on failure, deterministic per seed):
-
-1. **No true dead ends on foot** (#27): on the region graph (walkable areas with every gate and the enclosure door shut and the round's vine trunks standing; open gates and the door are edges), no open gate is a bridge, so every area keeps a second way out. Closed gates count as blocked, vines as not a path, vine trunks as solid (#56). **The monkey enclosure is exempt** (#57): the door is the one edge allowed to be a bridge.
-2. **Every open area is reachable on foot** from the enclosure door.
-3. **The enclosure door is never blocked:** walkable ground on both sides of it, and no gate or vine end within 4 m of it.
-4. **Counts in range:** every fixed gate has a state, closed gates within the map's `closedGates`, vines within its `vines` (never two over one obstacle), at least one gate open and one closed.
-
-The roll (CTM1) sets every fixed gate: a seeded count of closed gates within `closedGates`, shuffled over the map's gates; then a count of vines within `vines`, one per obstacle. `BALANCE.gatesPerRound` is no longer read.
+**Map viewer** (`/mapview`, `src/mapview/`; CTMR7 rebuilds it): top-down canvas (biome tints, paths, blocks with names, colliders, ramps, ledges, slides with arrows, plaza, spawns), a block table, a walk mode (WASD, or drag on a touch screen), and `?3d=1` for the zoo from the art boundary. No seed stepper. `window.__pcg` exposes `mapId`, `frames`, `threeFrames` and `walking()` for e2e.
 
 ### 12.8 Rendering
 

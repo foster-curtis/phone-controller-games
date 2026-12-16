@@ -37,11 +37,7 @@ export interface SimOptions {
   roundS?: number;
 }
 
-export function createSim(
-  map: ZooMap,
-  keeperCount: number,
-  opts: SimOptions = {},
-): Sim {
+export function createSim(map: ZooMap, keeperCount: number, opts: SimOptions = {}): Sim {
   const n = Math.max(1, Math.min(keeperCount, map.spawns.keepers.length));
   const state: SimState = {
     tick: 0,

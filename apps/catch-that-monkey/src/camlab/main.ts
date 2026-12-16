@@ -2,7 +2,7 @@
 // §12.11): a local sim on the test zoo with bot opponents and one follow camera, to try the steering
 // and occlusion modes by feel. `?view=tv` is one keeper's quadrant at the real split-screen aspect
 // (keyboard or gamepad); `?view=phone` is the monkey's full-screen view at phone aspect with the touch
-// joystick and CLIMB. `?steer=live|frozen|fixed`, `?occlusion=both|pull|fade|off` (the first of each is the game's, C2), `?keepers=2|3|4`,
+// joystick. `?steer=live|frozen|fixed`, `?occlusion=both|pull|fade|off` (the first of each is the game's, C2), `?keepers=2|3|4`,
 // `?bots=0`, `?seed=`. No relay, no round machine: a round restarts a few seconds after it ends.
 // `window.__camlab` exposes counters for e2e.
 import { createFixedStep } from '@pcg/game-kit';
@@ -89,7 +89,7 @@ hud.innerHTML = [
   `<div class="camlab-help">${
     isTv
       ? 'WASD / arrows or a gamepad stick to run, Space / A to dive'
-      : 'Joystick (or WASD) to run, CLIMB (or Space) by a closed gate or vine'
+      : 'Joystick (or WASD) to run'
   }</div>`,
   `<div class="camlab-stats" data-stats></div>`,
 ].join('');

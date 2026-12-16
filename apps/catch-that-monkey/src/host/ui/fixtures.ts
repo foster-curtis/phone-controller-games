@@ -107,7 +107,7 @@ export function record(outcome: 'caught' | 'timeUp', keepers: number): RoundReco
   });
   return {
     roundId: 1,
-    mapId: 'test-zoo-4',
+    mapId: 'fixture',
     monkeyId: monkey.id,
     outcome,
     survivalMs: outcome === 'caught' ? 63_000 : BALANCE.roundS * 1000,

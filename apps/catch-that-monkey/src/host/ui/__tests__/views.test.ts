@@ -13,7 +13,7 @@ const ALL_KINDS: TvKind[] = [
   'pick',
   'intro',
   'headStart',
-  'gateOpen',
+  'go',
   'chase',
   'caught',
   'timeUp',
@@ -106,7 +106,7 @@ describe('TV views', () => {
     const overlays = [...document.body.querySelectorAll('[data-role=overlay]')];
     expect(overlays).toHaveLength(4);
     for (const o of overlays) expect(o.textContent).toBe('Find the spare keys…7');
-    ui.show({ kind: 'gateOpen' }, { hud: hudModel(4) });
+    ui.show({ kind: 'go' }, { hud: hudModel(4) });
     for (const o of document.body.querySelectorAll('[data-role=overlay]'))
       expect(o.textContent).toBe('GO!');
     ui.show({ kind: 'chase' }, { hud: hudModel(4) });

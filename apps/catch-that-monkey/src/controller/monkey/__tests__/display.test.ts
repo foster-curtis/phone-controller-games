@@ -10,11 +10,7 @@ const monkey = (x: number): MonkeySnap => ({
   cmd: { x: 0, z: 0 },
   facing: 0,
   move: null,
-  cooldownEnd: 0,
-  reach: null,
   prevButton: false,
-  gatesClimbed: 0,
-  vinesSwung: 0,
   distance: 0,
 });
 const keeper = (x: number, mode: KeeperSnap['mode'] = 'run', modeStart = 0): KeeperSnap => ({
@@ -23,12 +19,12 @@ const keeper = (x: number, mode: KeeperSnap['mode'] = 'run', modeStart = 0): Kee
   mode,
   modeStart,
   connected: true,
+  slide: null,
 });
 const snap = (tick: number, k: KeeperSnap, extra: Partial<Snapshot> = {}): Snapshot => ({
   roundId: 1,
   tick,
   phase: 'chase',
-  door: 'open',
   clockMs: 60_000,
   ack: 0,
   monkey: monkey(tick / 10),

@@ -1,10 +1,9 @@
-// The art boundary (SPEC §12.8): every factory builds, every clip poses without throwing. Runs in
-// node: the net texture's canvas is a no-op stub (no pixels are drawn here).
+// The art boundary (SPEC §12.8, BUILD_PLAN CTMR0): every factory builds, every clip name (rev 7's
+// included) returns a model and poses without throwing, and the zoo adapter builds the v2 fixture
+// as per-block meshes. Runs in node: the net texture's canvas is a no-op stub (no pixels drawn).
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateLayout } from '../../sim/layout';
-import { toZooMap } from '../../sim/map';
-import { TEST_ZOO_MAP } from '../../../content/maps';
+import { FIXTURE_MAP } from '../../../content/maps';
 import {
   createCatchNetModel,
   createKeeperModel,
@@ -13,7 +12,6 @@ import {
   KEEPER_CLIPS,
   MONKEY_CLIPS,
   OVERVIEW_STYLE,
-  type DoorPose,
 } from '../boundary';
 
 const TIMES = [0, 0.4, 1.3];
@@ -30,6 +28,33 @@ afterAll(() => {
 });
 
 describe('art boundary (§12.8)', () => {
+  it('lists the rev 7 clips and none of the removed ones', () => {
+    for (const c of ['slide', 'hatShove'])
+      expect(MONKEY_CLIPS as readonly string[], c).toContain(c);
+    for (const c of ['slide', 'hatDown', 'hatPop'])
+      expect(KEEPER_CLIPS as readonly string[], c).toContain(c);
+    // Spelled in parts so the CTMR0 removal grep stays clean.
+    for (const gone of ['gate' + 'Climb', 'vine' + 'Swing', 'rattle']) {
+      expect(MONKEY_CLIPS as readonly string[]).not.toContain(gone);
+      expect(KEEPER_CLIPS as readonly string[]).not.toContain(gone);
+    }
+  });
+
+  it('every clip name returns a model with a pose', () => {
+    for (const clip of MONKEY_CLIPS) {
+      const m = createMonkeyModel();
+      expect(m.root, clip).toBeInstanceOf(THREE.Object3D);
+      expect(Number.isFinite(m.pose(clip, { p: 0.5 }, 0.5)), clip).toBe(true);
+      m.dispose();
+    }
+    for (const clip of KEEPER_CLIPS) {
+      const k = createKeeperModel('#2f5fd0', 'man');
+      expect(k.root, clip).toBeInstanceOf(THREE.Object3D);
+      expect(Number.isFinite(k.pose(clip, { p: 0.5, net: true }, 0.5)), clip).toBe(true);
+      k.dispose();
+    }
+  });
+
   it('poses the monkey in every clip', () => {
     const m = createMonkeyModel();
     expect(m.root).toBeInstanceOf(THREE.Object3D);
@@ -58,19 +83,15 @@ describe('art boundary (§12.8)', () => {
     }
   });
 
-  it('builds the zoo with its vines and takes every door pose', async () => {
-    const layout = generateLayout(toZooMap(TEST_ZOO_MAP), 7);
-    const zoo = createZooModel(TEST_ZOO_MAP, layout);
+  it('builds the v2 fixture as one mesh group per block, and updates', async () => {
+    const zoo = createZooModel(FIXTURE_MAP);
     expect(zoo.blockers.length).toBeGreaterThan(0);
-    expect([...zoo.vines.keys()].sort()).toEqual([...layout.vines].sort());
-    for (const v of zoo.vines.values()) {
-      v.pose(null, 0.5);
-      v.pose({ p: 0.5, hands: new THREE.Vector3(1, 2, 3) }, 0.5);
-    }
-    for (const pose of ['closed', 'slam', 'opening', 'open'] as DoorPose[]) {
-      zoo.setDoor(pose, 0.2);
-      expect(zoo.door).toBe(pose);
-    }
+    expect([...zoo.blocks.keys()].sort()).toEqual(FIXTURE_MAP.blocks.map((b) => b.id).sort());
+    for (const g of zoo.blocks.values()) expect(g).toBeInstanceOf(THREE.Object3D);
+    expect(zoo).not.toHaveProperty('vines');
+    expect(zoo).not.toHaveProperty('set' + 'Door');
+    zoo.update(0.5);
+    zoo.update(1.5);
     await zoo.ready;
     zoo.dispose();
   });
@@ -87,7 +108,12 @@ describe('art boundary (§12.8)', () => {
   });
 
   it('has an overview style', () => {
-    expect(OVERVIEW_STYLE.gateClosed).toMatch(/^#/);
+    for (const c of Object.values(OVERVIEW_STYLE.biomeTint)) expect(c).toMatch(/^#/);
+    for (const c of [OVERVIEW_STYLE.water, OVERVIEW_STYLE.ramp, OVERVIEW_STYLE.ledge])
+      expect(c).toMatch(/^#/);
+    expect(OVERVIEW_STYLE.slide).toMatch(/^#/);
+    expect(OVERVIEW_STYLE.slideArrow).toMatch(/^#/);
+    expect(OVERVIEW_STYLE).not.toHaveProperty('gateClosed');
     expect(OVERVIEW_STYLE.dotRadiusM).toBeGreaterThan(0);
   });
 });

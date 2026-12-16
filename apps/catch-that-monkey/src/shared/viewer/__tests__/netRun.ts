@@ -5,8 +5,7 @@
 // The viewer modules stay game-free; this test helper brings the game's sim.
 import { createMonkeyPredictor } from '../../../controller/monkey/predict';
 import { BALANCE } from '../../../content/balance';
-import { TEST_ZOO_MAP } from '../../../content/maps';
-import { generateLayout } from '../../sim/layout';
+import { FIXTURE_MAP } from '../../../content/maps';
 import { toZooMap } from '../../sim/map';
 import { createSim, IDLE } from '../../sim/sim';
 import type { Sim, StickInput } from '../../sim/types';
@@ -56,15 +55,13 @@ export interface RunOptions {
 }
 
 export function makeSetup(seed = 7): { setup: RoundSetup; host: Sim } {
-  const map = toZooMap(TEST_ZOO_MAP);
-  const layout = generateLayout(map, seed);
-  const host = createSim(map, layout, 4);
-  // Straight into the chase (the round machine's gate-open beat, §6.2): the door opens at once.
-  host.openDoor();
+  const map = toZooMap(FIXTURE_MAP);
+  const host = createSim(map, 4);
+  // Straight into the chase (the round machine's "GO!", §6.2): the chase starts at once.
+  host.startChase();
   const setup: RoundSetup = {
     roundId: 1,
-    mapId: TEST_ZOO_MAP.id,
-    layout: { seed: layout.seed, gates: layout.gates, vines: layout.vines },
+    mapId: FIXTURE_MAP.id,
     keepers: [0, 1, 2, 3].map(() => ({ name: 'k', color: 'cobalt', look: 'man' as const })),
     seed,
     roundTicks: host.state.roundTicks,

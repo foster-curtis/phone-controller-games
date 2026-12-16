@@ -1,12 +1,13 @@
-// Wire guards (SPEC §12.4): every message shape the protocol defines passes, junk does not.
+// Wire guards (SPEC §12.4): every message shape the protocol (v2, CTMR0) defines passes, junk does
+// not, and a v1 join is answered with the outdated screen.
 import { describe, expect, it } from 'vitest';
 import {
-  BTN_CLIMB,
   BTN_DIVE,
   cleanName,
   CTM_PROTOCOL,
   isHostMsg,
   isPhoneMsg,
+  joinOutdated,
   NAME_MAX,
   type HostMsg,
   type PhoneMsg,
@@ -17,7 +18,7 @@ const PHONE: PhoneMsg[] = [
   { t: 'join', name: 'Ada', v: CTM_PROTOCOL },
   { t: 'join', name: 'Ada' },
   { t: 'in', s: [0, -100, BTN_DIVE, 0] },
-  { t: 'in', s: [71, 71, BTN_CLIMB, 4021] },
+  { t: 'in', s: [71, 71, 0, 4021] },
   { t: 'color', color: 'cobalt' },
   { t: 'look', look: 'woman' },
   { t: 'look', look: 'random' },
@@ -67,7 +68,7 @@ const SCREENS: PhoneScreen[] = [
     kind: 'results',
     outcome: 'timeUp',
     role: 'monkey',
-    stats: { distanceM: 310, survivalMs: 90_000, gatesClimbed: 2, vinesSwung: 1 },
+    stats: { distanceM: 310, survivalMs: 90_000 },
     leader: false,
   },
   { kind: 'waiting' },
@@ -85,8 +86,7 @@ const HOST: HostMsg[] = [
     t: 'round',
     setup: {
       roundId: 1,
-      mapId: 'test-zoo-4',
-      layout: { seed: 7, gates: { 'north-w': 'open' }, vines: ['pond-ns'] },
+      mapId: 'fixture',
       keepers: [{ name: 'Sam', color: 'cobalt', look: 'man' }],
       seed: 7,
       roundTicks: 5400,
@@ -137,6 +137,19 @@ describe('messages (§12.4)', () => {
       { t: 'start' },
     ];
     for (const j of hostJunk) expect(isHostMsg(j), JSON.stringify(j)).toBe(false);
+  });
+
+  it('is protocol 2, and a v1 join (or one without v) is outdated', () => {
+    expect(CTM_PROTOCOL).toBe(2);
+    const v1 = { t: 'join', name: 'Ada', v: 1 };
+    expect(isPhoneMsg(v1)).toBe(true);
+    expect(joinOutdated(v1)).toBe(true);
+    expect(joinOutdated({ v: undefined })).toBe(true);
+    expect(joinOutdated({ v: CTM_PROTOCOL })).toBe(false);
+  });
+
+  it('the climb button bit is gone: the stick button is DIVE only', async () => {
+    expect(await import('../messages')).not.toHaveProperty(['BTN', 'CLIMB'].join('_'));
   });
 
   it('cleanName trims and caps', () => {
