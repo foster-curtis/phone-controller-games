@@ -1514,7 +1514,7 @@ Rules:
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR7**
   - [x] `/mapview` v2 (top-down, `?3d=1`, walk mode, checks panel) + e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR8**
   - [ ] SPEC §12 refreshed, rev 7 note removed; full CTM e2e green
   - [ ] Merged to `catch-that-monkey` and pushed
