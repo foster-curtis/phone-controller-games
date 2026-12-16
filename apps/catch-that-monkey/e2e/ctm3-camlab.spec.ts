@@ -42,6 +42,7 @@ for (const view of ['tv', 'phone'] as const) {
     expect(h.blocks).toBeGreaterThan(0);
     expect(h.blocksDrawn).toBeLessThanOrEqual(h.blocks);
     expect(h.camClearance).toBeGreaterThan(0.5);
+    await page.screenshot({ path: `e2e/__screens__/ctmr4-camlab-${view}.png` });
     console.log(
       `camlab ${view} on ${h.map}: ${h.calls} draw calls, ${h.triangles} triangles, ` +
         `blocks ${h.blocksDrawn}/${h.blocks}`,

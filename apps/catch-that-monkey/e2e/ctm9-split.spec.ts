@@ -55,6 +55,7 @@ for (const keepers of [2, 3, 4]) {
     expect(Math.abs(box.y + box.height / 2 - TV_VIEWPORT.height / 2)).toBeLessThan(2);
     expect(box.height / TV_VIEWPORT.height).toBeGreaterThanOrEqual(0.15);
     expect(box.height / TV_VIEWPORT.height).toBeLessThanOrEqual(0.2);
+    await page.screenshot({ path: `e2e/__screens__/ctmr4-view3d-${keepers}.png` });
     expect(errors).toEqual([]);
   });
 }

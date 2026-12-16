@@ -80,6 +80,8 @@ export interface TerrainStats {
 export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
   const list = surfaces(map);
   const plaza = circlePts(map.plaza.center, map.plaza.radius, 40);
+  // Every corner of a height shape: where a step along a piece's edge can begin or end.
+  const corners = list.flatMap((s) => s.outline);
   let pieces = 0;
   let ledgeFaces = 0;
   for (let k = 0; k < list.length; k++) {
@@ -104,7 +106,7 @@ export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
     for (const { piece, color } of colored) {
       pieces++;
       b.convex(piece, s.h, color);
-      ledgeFaces += stepFaces(map, piece, s.h, b);
+      ledgeFaces += stepFaces(map, piece, s.h, corners, b);
     }
   }
   for (const l of map.ledges) addCoping(map, l.line, l.highH, b);
@@ -114,9 +116,16 @@ export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
 /**
  * Ledge faces for one piece: along every edge where the ground just outside is lower than this
  * piece, a vertical face from that ground up to this piece's edge (the higher side draws it, so
- * each step is drawn once).
+ * each step is drawn once). An edge can run on past the corner of the shape that made it, so it is
+ * first cut at every shape corner lying on it: the step is then the same along each part.
  */
-function stepFaces(map: MapDef, piece: Vec2[], h: (p: Vec2) => number, b: GeoBuilder): number {
+function stepFaces(
+  map: MapDef,
+  piece: Vec2[],
+  h: (p: Vec2) => number,
+  corners: readonly Vec2[],
+  b: GeoBuilder,
+): number {
   const c = centroid(piece);
   let n = 0;
   for (let i = 0; i < piece.length; i++) {
@@ -126,26 +135,39 @@ function stepFaces(map: MapDef, piece: Vec2[], h: (p: Vec2) => number, b: GeoBui
     const dz = e.z - a.z;
     const len = Math.hypot(dx, dz);
     if (len < 1e-4) continue;
+    const ux = dx / len;
+    const uz = dz / len;
     // Outward normal: away from the (convex) piece's centroid.
-    let nx = -dz / len;
-    let nz = dx / len;
-    const mx = (a.x + e.x) / 2;
-    const mz = (a.z + e.z) / 2;
-    if ((mx - c.x) * nx + (mz - c.z) * nz < 0) {
+    let nx = -uz;
+    let nz = ux;
+    if (((a.x + e.x) / 2 - c.x) * nx + ((a.z + e.z) / 2 - c.z) * nz < 0) {
       nx = -nx;
       nz = -nz;
     }
-    const off = 0.01;
-    const inset = Math.min(0.01, len * 0.01);
-    const pa = { x: a.x + (dx / len) * inset, z: a.z + (dz / len) * inset };
-    const pe = { x: e.x - (dx / len) * inset, z: e.z - (dz / len) * inset };
-    const oa = heightAt(map, pa.x + nx * off, pa.z + nz * off);
-    const oe = heightAt(map, pe.x + nx * off, pe.z + nz * off);
-    const ha = h(a);
-    const he = h(e);
-    if (ha - oa < STEP_MIN && he - oe < STEP_MIN) continue;
-    b.wall(a, e, Math.min(oa, ha), Math.min(oe, he), ha, he, FEATURE_COLORS.ledge);
-    n++;
+    const cuts = [0, 1];
+    for (const q of corners) {
+      const t = ((q.x - a.x) * ux + (q.z - a.z) * uz) / len;
+      if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+      if (Math.abs((q.x - a.x) * nx + (q.z - a.z) * nz) < 1e-5) cuts.push(t);
+    }
+    cuts.sort((x, y) => x - y);
+    for (let k = 1; k < cuts.length; k++) {
+      const t0 = cuts[k - 1]!;
+      const t1 = cuts[k]!;
+      const seg = (t1 - t0) * len;
+      if (seg < 1e-4) continue;
+      const p0 = { x: a.x + dx * t0, z: a.z + dz * t0 };
+      const p1 = { x: a.x + dx * t1, z: a.z + dz * t1 };
+      const inset = Math.min(0.01, seg * 0.01);
+      const off = 0.01;
+      const o0 = heightAt(map, p0.x + ux * inset + nx * off, p0.z + uz * inset + nz * off);
+      const o1 = heightAt(map, p1.x - ux * inset + nx * off, p1.z - uz * inset + nz * off);
+      const h0 = h(p0);
+      const h1 = h(p1);
+      if (h0 - o0 < STEP_MIN && h1 - o1 < STEP_MIN) continue;
+      b.wall(p0, p1, Math.min(o0, h0), Math.min(o1, h1), h0, h1, FEATURE_COLORS.ledge);
+      n++;
+    }
   }
   return n;
 }

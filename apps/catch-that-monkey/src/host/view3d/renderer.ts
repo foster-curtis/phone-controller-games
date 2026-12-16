@@ -135,6 +135,8 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
   // The sun's shadow map is the same for every view: render it once a frame, not once per view.
   renderer.shadowMap.autoUpdate = false;
   renderer.setScissorTest(true);
+  // Several renders a frame: count them all (render() resets the counters once per frame).
+  renderer.info.autoReset = false;
 
   // One follow camera per keeper, all testing the same static blocker index; each its own cull layer.
   const index = new BlockerIndex(world.zoo.blockers, world.ground);
