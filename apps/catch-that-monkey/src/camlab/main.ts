@@ -3,20 +3,24 @@
 // and occlusion modes by feel. `?view=tv` is one keeper's quadrant at the real split-screen aspect
 // (keyboard or gamepad); `?view=phone` is the monkey's full-screen view at phone aspect with the touch
 // joystick. `?steer=live|frozen|fixed`, `?occlusion=both|pull|fade|off` (the first of each is the game's, C2), `?keepers=2|3|4`,
-// `?bots=0`, `?seed=`. No relay, no round machine: a round restarts a few seconds after it ends.
+// `?bots=0`, `?seed=`, `?map=<registry id>` (CTMR4: default `zoo-r4` once registered, the v2
+// fixture before; the camera clamps to the terrain and blocks are culled per camera). No relay, no round machine: a round restarts a few seconds after it ends.
 // `window.__camlab` exposes counters for e2e.
 import { createFixedStep } from '@pcg/game-kit';
 import * as THREE from 'three';
 import { BALANCE } from '../content/balance';
+import { allMaps, DEBUG_MAPS } from '../content/maps';
 import { createSteering } from '../shared/input/steering';
+import { BlockCuller } from '../shared/render/blockout';
 import { BlockerIndex, FollowCam, Occlusion, PHONE_RIG, TV_RIG } from '../shared/render/cameras';
 import { World } from '../shared/render/world';
 import { createBots, type Bots } from '../shared/sim/bots';
 import { IDLE, createSim, snapshot, type Sim, type SimState } from '../shared/sim/sim';
-import { FIXTURE_ZOO } from '../shared/sim/zoo';
+import { toZooMap } from '../shared/sim/map';
 import '../styles/brand.css';
 import './camlab.css';
 import {
+  camlabMap,
   camlabSearch,
   parseCamlabParams,
   phoneViewSize,
@@ -36,8 +40,16 @@ export interface CamlabHooks {
   /** Last frame's renderer counters. */
   calls: number;
   triangles: number;
-  /** The player's character on the ground. */
-  player: { x: number; z: number };
+  /** The map in play. */
+  map: string;
+  /** The player's character on the ground (`y`: its height). */
+  player: { x: number; z: number; y: number };
+  /** Camera height over the ground under it, and the terrain clamp's lift (m). */
+  camClearance: number;
+  clampLift: number;
+  /** Blocks drawn this frame, of all of them (per-camera culling). */
+  blocksDrawn: number;
+  blocks: number;
   /** Camera distance from the pivot now, and what the rig wants. */
   camDistance: number;
   rigDistance: number;
@@ -69,6 +81,11 @@ const hud = document.createElement('div');
 hud.className = 'camlab-hud';
 root.append(hud);
 
+function allMapIds(): string[] {
+  const ids = [...allMaps(), ...DEBUG_MAPS].map((m) => m.id);
+  return [...new Set(ids)];
+}
+
 function modeLinks(label: string, key: keyof CamlabParams, options: readonly string[]): string {
   const links = options
     .map((o) => {
@@ -86,6 +103,7 @@ hud.innerHTML = [
   modeLinks('steer', 'steer', ['live', 'frozen', 'fixed']),
   modeLinks('occlusion', 'occlusion', ['both', 'pull', 'fade', 'off']),
   isTv ? modeLinks('keepers', 'keepers', ['2', '3', '4']) : '',
+  modeLinks('map', 'map', allMapIds()),
   `<div class="camlab-help">${
     isTv
       ? 'WASD / arrows or a gamepad stick to run, Space / A to dive'
@@ -124,17 +142,21 @@ if (!isTv) {
   input = mergeInputs(input, createTouchInput(zone));
 }
 
-// The world: the v2 fixture map; the player is keeper 0 (TV) or the monkey (phone).
+// The world: the `?map=` zoo; the player is keeper 0 (TV) or the monkey (phone).
+const zooMap = toZooMap(camlabMap(params));
 const keeperCount = isTv ? params.keepers : 4;
 const far = isTv ? TV_FAR : BALANCE.phoneDrawDistanceM;
-const world = new World(FIXTURE_ZOO, keeperCount, { shadows, far, seed: params.seed });
+const world = new World(zooMap, keeperCount, { shadows, far, seed: params.seed });
 const fixedCam = params.steer === 'fixed';
 const rig = isTv ? TV_RIG : PHONE_RIG;
 const cam = new FollowCam(rig, fixedCam, far, 0);
-cam.occlusion = new Occlusion(new BlockerIndex(world.zoo.blockers), {
+cam.ground = world.ground;
+cam.occlusion = new Occlusion(new BlockerIndex(world.zoo.blockers, world.ground), {
   mode: params.occlusion,
   minDist: rig.minDist,
 });
+const culler = new BlockCuller(world.zoo.blocks.values());
+BlockCuller.setupCamera(cam.camera, 0);
 const steering = createSteering(cam.yaw, { mode: params.steer });
 
 let sim: Sim;
@@ -144,7 +166,7 @@ let rounds = 0;
 let endedAt = -1;
 
 function newRound(): void {
-  sim = createSim(FIXTURE_ZOO, keeperCount);
+  sim = createSim(zooMap, keeperCount);
   // No round machine here: the chase starts at once.
   sim.startChase();
   bots = params.bots
@@ -159,7 +181,7 @@ function newRound(): void {
   rounds++;
   endedAt = -1;
   const me = isTv ? sim.state.keepers[0]! : sim.state.monkey;
-  const target = new THREE.Vector3(me.pos.x, 0, me.pos.z);
+  const target = new THREE.Vector3(me.pos.x, world.ground(me.pos.x, me.pos.z), me.pos.z);
   cam.snapTo(target, fixedCam ? Math.PI : me.facing);
   steering.reset(cam.yaw);
 }
@@ -188,7 +210,12 @@ const hooks: CamlabHooks = {
   frames: 0,
   calls: 0,
   triangles: 0,
-  player: { x: 0, z: 0 },
+  map: zooMap.id,
+  player: { x: 0, z: 0, y: 0 },
+  camClearance: 0,
+  clampLift: 0,
+  blocksDrawn: 0,
+  blocks: culler.count,
   camDistance: 0,
   rigDistance: 0,
   faded: 0,
@@ -229,6 +256,7 @@ function frameLoop(now: number): void {
   tmp.copy(view.pos);
   cam.update(tmp, view.facing, view.speed, dt);
   cam.occlusion?.prepareRender(cam.camera);
+  const blocksDrawn = culler.update(0, cam.camera.position, far);
   renderer.render(world.scene, cam.camera);
 
   if (sim.state.phase !== 'chase') {
@@ -240,7 +268,11 @@ function frameLoop(now: number): void {
   hooks.frames++;
   hooks.calls = renderer.info.render.calls;
   hooks.triangles = renderer.info.render.triangles;
-  hooks.player = { x: view.pos.x, z: view.pos.z };
+  hooks.player = { x: view.pos.x, z: view.pos.z, y: view.pos.y };
+  const cp = cam.camera.position;
+  hooks.camClearance = cp.y - world.ground(cp.x, cp.z);
+  hooks.clampLift = cam.clampLift;
+  hooks.blocksDrawn = blocksDrawn;
   hooks.camDistance = occ.distance;
   hooks.rigDistance = occ.rigDistance;
   hooks.faded = occ.faded.size;
@@ -252,6 +284,7 @@ function frameLoop(now: number): void {
     const deg = (r: number) => Math.round((r * 180) / Math.PI);
     statsEl.textContent =
       `${hooks.calls} draw calls · ${(hooks.triangles / 1000).toFixed(1)}k tris · ` +
+      `blocks ${hooks.blocksDrawn}/${hooks.blocks} · ` +
       `cam ${occ.distance.toFixed(1)}/${occ.rigDistance.toFixed(1)} m · faded ${hooks.faded} · ` +
       `yaw ${deg(cam.yaw)}° basis ${deg(steering.state.basis)}°` +
       (steering.state.held ? ' (held)' : '');

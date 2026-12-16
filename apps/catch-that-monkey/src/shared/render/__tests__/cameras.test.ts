@@ -1,9 +1,21 @@
 // Follow-camera occlusion (SPEC §12.1 known issues, §12.8; BUILD_PLAN CTM3 acceptance), three.js in
 // node with no renderer: a blocker between camera and target pulls the camera in or marks the blocker
-// faded; with no blocker the camera returns to the rig distance.
+// faded; with no blocker the camera returns to the rig distance. CTMR4: the terrain clamp on a ramp
+// and along a ledge, and occlusion on the block-out's per-block meshes.
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BlockerIndex, FollowCam, Occlusion, TV_RIG, type OcclusionMode } from '../cameras';
+import { FIXTURE_MAP } from '../../../content/maps';
+import { heightAt, type HeightSource } from '../../sim/geom';
+import { buildBlockout } from '../blockout';
+import {
+  BlockerIndex,
+  CAMERA_CLEARANCE_M,
+  FollowCam,
+  Occlusion,
+  PHONE_RIG,
+  TV_RIG,
+  type OcclusionMode,
+} from '../cameras';
 
 const DT = 1 / 60;
 
@@ -161,5 +173,155 @@ describe('FollowCam', () => {
     cam.snapTo(target, 0);
     for (let i = 0; i < 30; i++) cam.update(target, 0, 0, DT);
     expect(cam.camera.position.z).toBeGreaterThan(-2.8);
+  });
+});
+
+// ---- CTMR4: terrain-aware cameras on the block-out (SPEC §5 heights, §6.5 ramps and ledges) ----
+
+/** Low ground at 0; a ramp up +z from z = 0 to z = 20 (0 → 4 m); a 4 m ledge at z = 20 beyond it. */
+const HILL: HeightSource = {
+  heightField: {
+    base: 0,
+    regions: [
+      {
+        outline: [
+          { x: -50, z: 20 },
+          { x: 50, z: 20 },
+          { x: 50, z: 60 },
+          { x: -50, z: 60 },
+        ],
+        h: 4,
+      },
+    ],
+  },
+  ramps: [
+    {
+      region: [
+        { x: -5, z: 0 },
+        { x: 5, z: 0 },
+        { x: 5, z: 20 },
+        { x: -5, z: 20 },
+      ],
+      from: { at: { x: 0, z: 0 }, h: 0 },
+      to: { at: { x: 0, z: 20 }, h: 4 },
+    },
+  ],
+};
+const hillGround = (x: number, z: number) => heightAt(HILL, x, z);
+
+describe('terrain clamp (CTMR4)', () => {
+  /** Walks `steps` frames, checking the camera's height over the ground every frame. */
+  function walk(
+    cam: FollowCam,
+    path: (i: number) => { x: number; z: number },
+    facing: number,
+    steps: number,
+  ): number {
+    let worst = Infinity;
+    const target = new THREE.Vector3();
+    for (let i = 0; i < steps; i++) {
+      const p = path(i);
+      target.set(p.x, hillGround(p.x, p.z), p.z);
+      if (i === 0) cam.snapTo(target, facing);
+      else cam.update(target, facing, 5, DT);
+      const c = cam.camera.position;
+      worst = Math.min(worst, c.y - hillGround(c.x, c.z));
+    }
+    return worst;
+  }
+
+  for (const [name, rig] of [
+    ['TV', TV_RIG],
+    ['phone', PHONE_RIG],
+  ] as const) {
+    it(`${name}: down the ramp and along the foot of a ledge, never below heightAt + clearance`, () => {
+      const cam = new FollowCam(rig, false, 100, Math.PI);
+      cam.ground = hillGround;
+      cam.occlusion = new Occlusion(new BlockerIndex([], hillGround), { minDist: rig.minDist });
+      // Down the ramp facing −z: the camera is behind, uphill.
+      const ramp = walk(cam, (i) => ({ x: 0, z: 19 - i * 0.08 }), Math.PI, 230);
+      expect(ramp).toBeGreaterThanOrEqual(CAMERA_CLEARANCE_M - 1e-6);
+      // Along the foot of the 4 m ledge (z = 19), facing away from it: the camera is over the top.
+      const ledge = walk(cam, (i) => ({ x: 8 + i * 0.08, z: 19 }), Math.PI, 300);
+      expect(ledge).toBeGreaterThanOrEqual(CAMERA_CLEARANCE_M - 1e-6);
+      // The phone rig sits low enough that the clamp really works here (the TV rig clears 4 m).
+      if (rig === PHONE_RIG) expect(cam.clampLift).toBeGreaterThan(0);
+    });
+  }
+
+  it('without the clamp the same walk would put the phone camera in the hill', () => {
+    const cam = new FollowCam(PHONE_RIG, false, 100, Math.PI);
+    let worst = Infinity;
+    const target = new THREE.Vector3();
+    for (let i = 0; i < 200; i++) {
+      target.set(8 + i * 0.08, 0, 19);
+      if (i === 0) cam.snapTo(target, Math.PI);
+      else cam.update(target, Math.PI, 5, DT);
+      const c = cam.camera.position;
+      worst = Math.min(worst, c.y - hillGround(c.x, c.z));
+    }
+    expect(worst).toBeLessThan(CAMERA_CLEARANCE_M);
+  });
+
+  it('lets go smoothly once the ground falls away', () => {
+    const cam = new FollowCam(PHONE_RIG, false, 100, Math.PI);
+    cam.ground = hillGround;
+    const target = new THREE.Vector3(10, 0, 19);
+    cam.snapTo(target, Math.PI);
+    for (let i = 0; i < 30; i++) cam.update(target, Math.PI, 0, DT);
+    const lifted = cam.clampLift;
+    expect(lifted).toBeGreaterThan(0.5);
+    // Step away from the ledge: the ground behind is flat now.
+    target.set(10, 0, 5);
+    cam.snapTo(target, Math.PI);
+    cam.ground = () => 0;
+    cam.update(target, Math.PI, 0, DT);
+    expect(cam.clampLift).toBe(0);
+  });
+});
+
+describe('occlusion on per-block meshes (CTMR4)', () => {
+  const zoo = buildBlockout(FIXTURE_MAP);
+  zoo.root.updateMatrixWorld(true);
+  const ground = (x: number, z: number) => heightAt(FIXTURE_MAP, x, z);
+  const solid = FIXTURE_MAP.blocks.find((b) => b.kind === 'solid')!;
+  const court = FIXTURE_MAP.blocks.find((b) => b.kind === 'court')!;
+  const C = FIXTURE_MAP.center;
+  // The keeper on ring 1 west of the plaza; its camera wants to sit out west, behind the solid block.
+  const piv = new THREE.Vector3(C.x - 11, 1, C.z);
+  const want = new THREE.Vector3(C.x - 17, 2.5, C.z);
+
+  function solveFor(mode: OcclusionMode, minDist: number): Occlusion {
+    const occ = new Occlusion(new BlockerIndex(zoo.blockers, ground), { mode, minDist });
+    const out = new THREE.Vector3();
+    for (let i = 0; i < 60; i++) occ.solve(piv, want, DT, out);
+    return occ;
+  }
+
+  it('`fade` fades the block in the way, and only that block', () => {
+    const occ = solveFor('fade', 2);
+    expect([...occ.faded.keys()]).toEqual([zoo.blocks.get(solid.id)]);
+    expect(occ.fadeOf(zoo.blocks.get(court.id)!)).toBe(0);
+  });
+
+  it('`pull` brings the camera in front of that block; `both` fades it where the pull stops', () => {
+    const pull = solveFor('pull', 1);
+    expect(pull.distance).toBeLessThan(want.distanceTo(piv) - 1);
+    expect(pull.faded.size).toBe(0);
+    const both = solveFor('both', 5.5);
+    expect([...both.faded.keys()]).toEqual([zoo.blocks.get(solid.id)]);
+  });
+
+  it('the blocker index leaves out what lies on the ground under it (raised court floors)', () => {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2));
+    floor.position.set(0, 1.03, 0);
+    const kiosk = new THREE.Mesh(new THREE.BoxGeometry(1, 1.4, 1));
+    kiosk.position.set(0, 1.7, 0);
+    for (const m of [floor, kiosk]) m.updateMatrixWorld(true);
+    const flat = new BlockerIndex([floor, kiosk]);
+    const raised = new BlockerIndex([floor, kiosk], () => 1);
+    // The kiosk's sides and top stay (its bottom face is on the floor too); the floor goes.
+    expect(raised.triangleCount).toBe(10);
+    expect(flat.triangleCount).toBe(14);
   });
 });

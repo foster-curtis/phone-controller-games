@@ -2,6 +2,7 @@
 // The TV's overview never shows the monkey (SPEC §6.7; BUILD_PLAN CTM9 acceptance): it is
 // constructed with `showMonkey: false` on every TV path, and over a 10 s bot-driven sim on the v2
 // fixture map the 2D canvas context sees no monkey-icon draws and nothing in a monkey color.
+// CTMR4 (overview v2): the map draws its biome tints, ramps, ledges and slides with arrows.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -12,6 +13,7 @@ import { FIXTURE_ZOO } from '../../../shared/sim/zoo';
 import { drawMonkeyFace, OverviewMap, type OverviewOptions } from '../../../shared/render/overview';
 import { PLAYER_COLORS } from '../../../shared/render/kit';
 import { theme } from '../../../shared/theme';
+import { OVERVIEW_STYLE } from '../../../shared/render/boundary';
 import type * as OverviewModule from '../../../shared/render/overview';
 
 const built: OverviewOptions[] = [];
@@ -114,5 +116,31 @@ describe('TV overview', () => {
     expect(joined.match(/new OverviewMap\(/g)).toHaveLength(1);
     expect(joined).not.toMatch(/showMonkey:\s*true/);
     expect(joined).toMatch(/showMonkey:\s*false/);
+  });
+
+  it('v2: biome tints, ramps, ledges, and an arrow on every slide (TV and phone)', async () => {
+    const { createTvOverview } = await import('../overview');
+    for (const make of [
+      () => createTvOverview(FIXTURE_ZOO, 200),
+      () => new OverviewMap(FIXTURE_ZOO, { showMonkey: true, height: 200, translucent: false }),
+    ]) {
+      calls = [];
+      built.length = 0;
+      make();
+      const fills = calls.filter((c) => c.op === 'fill').map((c) => c.fill);
+      for (const tint of Object.values(OVERVIEW_STYLE.biomeTint)) expect(fills).toContain(tint);
+      expect(fills).toContain(OVERVIEW_STYLE.ramp);
+      const arrows = fills.filter((f) => f === OVERVIEW_STYLE.slideArrow).length;
+      expect(arrows).toBeGreaterThanOrEqual(FIXTURE_ZOO.slides.length);
+      const strokes = calls.filter((c) => c.op === 'stroke').map((c) => c.stroke);
+      expect(strokes).toContain(OVERVIEW_STYLE.ledge);
+      expect(strokes).toContain(OVERVIEW_STYLE.slide);
+    }
+    const map2d = new OverviewMap(FIXTURE_ZOO, {
+      showMonkey: false,
+      height: 100,
+      translucent: true,
+    });
+    expect(map2d.slideArrows).toBeGreaterThanOrEqual(FIXTURE_ZOO.slides.length);
   });
 });

@@ -1,5 +1,9 @@
 // Camera lab URL params (BUILD_PLAN CTM3, SPEC §12.11 `/camlab`, checkpoint C2): which view, which
-// steering and occlusion mode, how many keepers (the TV quadrant's aspect), bots, seed. Pure.
+// steering and occlusion mode, how many keepers (the TV quadrant's aspect), bots, seed, and (CTMR4)
+// which map from the registry: `?map=<id>`, default `zoo-r4` once CTMR1 registers it, the v2 fixture
+// before. Pure.
+import { FIXTURE_MAP, mapById } from '../content/maps';
+import type { MapDef } from '../content/maps/types';
 import {
   DEFAULT_OCCLUSION_MODE,
   OCCLUSION_MODES,
@@ -19,6 +23,16 @@ export interface CamlabParams {
   /** Bot opponents on (default) or everyone else standing still. */
   bots: boolean;
   seed: number;
+  /** A registry map id (`?map=`); unknown ids fall back to the default map. */
+  map: string;
+}
+
+/** The lab's default map: the 4-keeper zoo (CTMR1), or the v2 fixture until it is registered. */
+export const CAMLAB_DEFAULT_MAP = mapById('zoo-r4') ? 'zoo-r4' : FIXTURE_MAP.id;
+
+/** The map for `params.map`, from the registry (debug maps included), else the default. */
+export function camlabMap(params: CamlabParams): MapDef {
+  return mapById(params.map) ?? mapById(CAMLAB_DEFAULT_MAP) ?? FIXTURE_MAP;
 }
 
 export const CAMLAB_DEFAULTS: CamlabParams = {
@@ -29,6 +43,7 @@ export const CAMLAB_DEFAULTS: CamlabParams = {
   keepers: 4,
   bots: true,
   seed: 1,
+  map: CAMLAB_DEFAULT_MAP,
 };
 
 function pick<T extends string>(value: string | null, options: readonly T[], fallback: T): T {
@@ -46,6 +61,7 @@ export function parseCamlabParams(search: string): CamlabParams {
     keepers: keepers === 2 || keepers === 3 || keepers === 4 ? keepers : CAMLAB_DEFAULTS.keepers,
     bots: q.get('bots') !== '0',
     seed: Number.isInteger(seed) && q.has('seed') ? seed : CAMLAB_DEFAULTS.seed,
+    map: mapById(q.get('map') ?? '') ? q.get('map')! : CAMLAB_DEFAULTS.map,
   };
 }
 
@@ -59,6 +75,7 @@ export function camlabSearch(params: CamlabParams, change: Partial<CamlabParams>
     keepers: String(p.keepers),
     bots: p.bots ? '1' : '0',
     seed: String(p.seed),
+    map: p.map,
   });
   return `?${q.toString()}`;
 }

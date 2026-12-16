@@ -9,6 +9,11 @@
 // instance, in a disc around the character and only in front of it (the ground and everything behind
 // stay); `both` pulls first and fades only where the pull-in stops at `minDist`. Both are smoothed:
 // in fast, out slow. Fading adds no draw calls (the material is cloned, not the mesh).
+//
+// Terrain (CTMR4, SPEC §5 heights, §6.5 ledges and ramps): with a `ground` lookup (`heightAt`) a
+// follow camera never sits below the ground between its character and itself plus `clearance` (the
+// terrain clamp), the blocker index leaves out triangles at the ground under them (court floors,
+// block bases), and fading only touches fragments above the character's own ground.
 import * as THREE from 'three';
 import { wrapAngle } from '../input/steering';
 
@@ -61,11 +66,27 @@ export const PHONE_RIG: FollowRig = {
 /** The occlusion rays start this high above the character's feet (chest height). */
 export const PIVOT_Y = 1.0;
 
+/** Ground height at a map point (`heightAt(map, x, z)` from `../sim/geom`). */
+export type GroundFn = (x: number, z: number) => number;
+
+/** The terrain clamp keeps a follow camera at least this far above the ground (m). */
+export const CAMERA_CLEARANCE_M = 0.8;
+/** Where the clamp samples the ground: fractions of the way from the character to the camera. */
+const CLAMP_SAMPLES = [0.25, 0.5, 0.75, 1] as const;
+/** How fast a clamp lift lets go once the ground falls away (1/s); it rises at once. */
+const CLAMP_RELEASE_RATE = 3;
+
 export class FollowCam {
   readonly camera: THREE.PerspectiveCamera;
   yaw: number;
   /** Optional occlusion handling (CTM3); null: the camera sits where the rig says. */
   occlusion: Occlusion | null = null;
+  /** Ground lookup for the terrain clamp (CTMR4); null: flat ground, no clamp. */
+  ground: GroundFn | null = null;
+  /** Minimum height over the ground behind the character (m). */
+  clearance = CAMERA_CLEARANCE_M;
+  /** The clamp's current lift above the solved position (m). */
+  private lift = 0;
   private readonly pos = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
   private readonly desiredPos = new THREE.Vector3();
@@ -129,12 +150,37 @@ export class FollowCam {
       ? this.occlusion.solve(this.pivot, this.pos, dt, this.solved)
       : this.pos;
     this.camera.position.copy(at);
+    if (this.ground) this.clamp(target, dt);
     this.camera.lookAt(this.look);
     this.camera.updateMatrixWorld();
   }
 
+  /**
+   * The terrain clamp: lifts the camera to `clearance` over the highest ground sampled between the
+   * character and the camera. Rises at once, lets go smoothly, never below the floor.
+   */
+  private clamp(target: THREE.Vector3, dt: number): void {
+    const cam = this.camera.position;
+    let floor = -Infinity;
+    for (const k of CLAMP_SAMPLES) {
+      const x = target.x + (cam.x - target.x) * k;
+      const z = target.z + (cam.z - target.z) * k;
+      floor = Math.max(floor, this.ground!(x, z));
+    }
+    const need = Math.max(0, floor + this.clearance - cam.y);
+    const eased = dt > 0 ? this.lift * Math.exp(-CLAMP_RELEASE_RATE * dt) : 0;
+    this.lift = Math.max(need, eased);
+    cam.y += this.lift;
+  }
+
+  /** The terrain clamp's lift this frame (m). */
+  get clampLift(): number {
+    return this.lift;
+  }
+
   snapTo(target: THREE.Vector3, facing: number): void {
     this.primed = false;
+    this.lift = 0;
     if (!this.fixed) this.yaw = facing;
     this.occlusion?.reset();
     this.update(target, facing, 0, 0);
@@ -188,7 +234,7 @@ export const OCCLUSION_DEFAULTS: Omit<OcclusionConfig, 'minDist'> = {
   probes: [-0.45, 0.45],
 };
 
-/** Triangles below this world height (the ground) never block a camera and are left out. */
+/** Triangles lower than this over the ground under them never block a camera and are left out. */
 const FLOOR_Y = 0.12;
 const CELL_M = 2;
 
@@ -219,7 +265,11 @@ export class BlockerIndex {
   private readonly c = new THREE.Vector3();
   private readonly hit = new THREE.Vector3();
 
-  constructor(private readonly blockers: readonly THREE.Object3D[]) {
+  constructor(
+    private readonly blockers: readonly THREE.Object3D[],
+    /** Ground lookup (CTMR4): "low" is measured from the ground under each triangle. */
+    private readonly ground: GroundFn | null = null,
+  ) {
     this.rebuild();
   }
 
@@ -251,7 +301,13 @@ export class BlockerIndex {
             corner.push(v.x, v.y, v.z);
             maxY = Math.max(maxY, v.y);
           }
-          if (maxY < FLOOR_Y) continue;
+          const floor = this.ground
+            ? this.ground(
+                (corner[0]! + corner[3]! + corner[6]!) / 3,
+                (corner[2]! + corner[5]! + corner[8]!) / 3,
+              )
+            : 0;
+          if (maxY < floor + FLOOR_Y) continue;
           tris.push(...corner);
           owner.push(mi);
         }
@@ -340,6 +396,8 @@ export class BlockerIndex {
 
 interface FadeUniforms {
   uCtmFade: { value: number };
+  /** World height below which nothing fades: the faded character's ground plus FLOOR_Y. */
+  uCtmFloor: { value: number };
   uCtmTarget: { value: THREE.Vector3 };
   uCtmRadius: { value: number };
 }
@@ -357,6 +415,7 @@ export function prepareFade(mesh: THREE.Mesh): FadeUniforms {
   if (existing) return existing;
   const u: FadeUniforms = {
     uCtmFade: { value: 0 },
+    uCtmFloor: { value: FLOOR_Y },
     uCtmTarget: { value: new THREE.Vector3(0, 0, -1) },
     uCtmRadius: { value: 1 },
   };
@@ -373,11 +432,12 @@ export function prepareFade(mesh: THREE.Mesh): FadeUniforms {
         );
       shader.fragmentShader =
         'varying vec3 vCtmView;\nvarying float vCtmWorldY;\nuniform float uCtmFade;\n' +
+        'uniform float uCtmFloor;\n' +
         'uniform vec3 uCtmTarget;\nuniform float uCtmRadius;\n' +
         shader.fragmentShader.replace(
           '#include <clipping_planes_fragment>',
           `#include <clipping_planes_fragment>
-  if (uCtmFade > 0.0 && vCtmWorldY > ${FLOOR_Y.toFixed(2)}) {
+  if (uCtmFade > 0.0 && vCtmWorldY > uCtmFloor) {
     float tz = -uCtmTarget.z;
     float fz = -vCtmView.z;
     if (fz > 0.05 && fz < tz - 0.4) {
@@ -503,6 +563,7 @@ export class Occlusion {
     for (const [m, a] of this.faded) {
       const u = prepareFade(m);
       u.uCtmFade.value = a;
+      u.uCtmFloor.value = this.pivot.y - PIVOT_Y + FLOOR_Y;
       u.uCtmTarget.value.copy(this.view);
       u.uCtmRadius.value = this.config.fadeRadius;
     }
@@ -519,6 +580,8 @@ export interface Shot {
 }
 
 const raycaster = new THREE.Raycaster();
+// Block meshes live on per-view layers (blockout/cull.ts): the catch cam tests them all.
+raycaster.layers.enableAll();
 
 /**
  * Catch cam / victory dance angle (§6.9, §6.10): preset angles around the monkey, starting side-on

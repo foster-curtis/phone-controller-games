@@ -3,14 +3,14 @@
 // Game code builds and poses art only through this file. The character adapters sit over the
 // spike's rigs (`MonkeyRig`, `KeeperRig`, `CatchNet`); the clips the rigs lack (`keySwipe`,
 // `hatShove`, `slide`, `hatDown`, `hatPop`, `huh`) map to the nearest existing pose as placeholders
-// until the art pass (CTM17). `createZooModel(map)` draws a rev 7 map as flat grey blocks, one
-// mesh per block, until the block-out renderer (CTMR4) replaces the body.
+// until the art pass (CTM17). `createZooModel(map)` draws the block-out (`./blockout`, CTMR4), one
+// mesh per block.
 import * as THREE from 'three';
 import type { MapDef } from '../../content/maps/types';
 import type { KeeperLook } from '../messages';
 import { theme } from '../theme';
-import type { Vec2 } from '../sim/geom';
 import { CatchNet, KeeperRig, MonkeyRig, type KeeperPose, type MonkeyPose } from './characters';
+import { buildBlockout } from './blockout';
 import { flatMaterial } from './kit';
 
 export type MonkeyClip = 'idle' | 'run' | 'caught' | 'dance' | 'keySwipe' | 'slide' | 'hatShove';
@@ -168,105 +168,20 @@ export interface ZooModel {
   dispose(): void;
 }
 
-const GREY = theme.color.mapBlocked.num;
-const GREY_LIGHT = theme.color.mapWalk.num;
-/** Placeholder heights (CTMR4's block-out replaces them): a solid block's core, a kiosk, the wall. */
-const SOLID_H = 2.6;
-const KIOSK_H = 1.4;
-const WALL_H = 2;
-
-/** An outline extruded upward from `y0` by `h` (three.js extrudes along +z; turned to +y). */
-function prism(outline: readonly Vec2[], y0: number, h: number, color: number): THREE.Mesh {
-  const shape = new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x, -p.z)));
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, y0, 0);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }));
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-/** The zoo for one map (SPEC §6.5: one source of truth; no per-round part, #79). */
+/**
+ * The zoo for one map (SPEC §6.5: one source of truth; no per-round part, #79): the block-out
+ * (`./blockout`, CTMR4) until the art pass dresses it (CTM17). One mesh per block in `blocks`.
+ */
 export function createZooModel(map: MapDef): ZooModel {
-  const root = new THREE.Group();
-  const blockers: THREE.Object3D[] = [];
-  const blocks = new Map<string, THREE.Object3D>();
-  const { across, center } = map;
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(across + 120, across + 120),
-    new THREE.MeshLambertMaterial({ color: GREY_LIGHT }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(center.x, -0.01, center.z);
-  ground.receiveShadow = true;
-  ground.name = 'zoo-ground';
-  root.add(ground);
-  for (const b of map.blocks) {
-    const g = new THREE.Group();
-    g.name = `block-${b.id}`;
-    if (b.kind === 'solid') g.add(prism(b.outline, 0, b.floorHeight + SOLID_H, GREY));
-    else {
-      if (b.floorHeight > 0) g.add(prism(b.outline, 0, b.floorHeight, GREY_LIGHT));
-      for (const k of b.kiosks) g.add(prism(k, b.floorHeight, KIOSK_H, GREY));
-    }
-    root.add(g);
-    blocks.set(b.id, g);
-    blockers.push(g);
-  }
-  const plaza = prism(
-    circlePts(map.plaza.center, map.plaza.radius, 24),
-    0,
-    Math.max(0.02, map.plaza.height),
-    GREY_LIGHT,
-  );
-  root.add(plaza);
-  const fountain = prism(
-    circlePts(map.plaza.center, map.plaza.fountainRadius, 12),
-    map.plaza.height,
-    1,
-    GREY,
-  );
-  root.add(fountain);
-  blockers.push(fountain);
-  const w = map.wall.outline;
-  for (let i = 0; i < w.length; i++) {
-    const a = w[i]!;
-    const b = w[(i + 1) % w.length]!;
-    const seg = prism(slab(a, b, map.wall.thickness), 0, WALL_H, GREY);
-    root.add(seg);
-    blockers.push(seg);
-  }
+  const zoo = buildBlockout(map);
   return {
-    root,
-    blockers,
-    blocks,
+    root: zoo.root,
+    blockers: zoo.blockers,
+    blocks: zoo.blocks,
     update() {},
     ready: Promise.resolve(),
-    dispose: () => disposeTree(root),
+    dispose: () => zoo.dispose(),
   };
-}
-
-function circlePts(c: Vec2, r: number, n: number): Vec2[] {
-  return Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
-    return { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
-  });
-}
-
-/** A wall piece a→b as a quad `t` thick. */
-function slab(a: Vec2, b: Vec2, t: number): Vec2[] {
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const l = Math.hypot(dx, dz) || 1;
-  const nx = (-dz / l) * (t / 2);
-  const nz = (dx / l) * (t / 2);
-  return [
-    { x: a.x + nx, z: a.z + nz },
-    { x: b.x + nx, z: b.z + nz },
-    { x: b.x - nx, z: b.z - nz },
-    { x: a.x - nx, z: a.z - nz },
-  ];
 }
 
 /** The net over a caught monkey (§6.9, decision #66). */
@@ -299,6 +214,8 @@ export interface OverviewStyle {
   /** Pale ground tint per biome (SPEC §6.7), drawn under everything. */
   biomeTint: { jungle: string; arctic: string; desert: string; savannah: string };
   water: string;
+  /** The plaza's floor (CTMR4, additive). */
+  plaza?: string;
   ramp: string;
   ledge: string;
   slide: string;
@@ -320,17 +237,18 @@ export interface OverviewStyle {
 export const OVERVIEW_STYLE: OverviewStyle = {
   background: { tv: 'rgba(235,235,230,0.55)', phone: 'rgba(250,246,236,0.92)' },
   blocked: { tv: 'rgba(90,90,90,0.75)', phone: '#8b8b8b' },
-  // Placeholders from the existing zoo tokens until the brand kit's biome tokens (§9 step 5b).
+  // The brand kit's biome and map-feature tokens (§9 step 5b; CTMR4).
   biomeTint: {
-    jungle: theme.zoo.grass.hex,
-    arctic: theme.zoo.sky.hex,
-    desert: theme.zoo.roof.hex,
-    savannah: theme.zoo.sand.hex,
+    jungle: theme.zoo.jungleGround.hex,
+    arctic: theme.zoo.arcticGround.hex,
+    desert: theme.zoo.desertGround.hex,
+    savannah: theme.zoo.savannahGround.hex,
   },
-  water: theme.zoo.water.hex,
-  ramp: theme.zoo.path.hex,
-  ledge: theme.color.mapGate.hex,
-  slide: theme.zoo.aviary.hex,
+  water: theme.zoo.pool.hex,
+  plaza: theme.zoo.plaza.hex,
+  ramp: theme.zoo.ramp.hex,
+  ledge: theme.zoo.ledge.hex,
+  slide: theme.zoo.slide.hex,
   slideArrow: theme.color.mapEdge.hex,
   ledgeWidthM: 0.35,
   minLineWidthM: 0.45,

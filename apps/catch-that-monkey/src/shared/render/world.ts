@@ -1,9 +1,13 @@
 // The 3D world both pages render: the zoo, the characters and the lights, posed each frame from
-// two sim snapshots and the loop's alpha (rendering only reads snapshots, SPEC §5).
+// two sim snapshots and the loop's alpha (rendering only reads snapshots, SPEC §5). Characters stand
+// on the map's ground (`heightAt` + the pose's lift, CTMR4); a body on a slide rides its lane.
 import { lerp, lerpAngle } from '@pcg/game-kit';
 import * as THREE from 'three';
 import { BALANCE, ticks } from '../../content/balance';
+import type { Slide } from '../../content/maps/types';
+import { heightAt, type Vec2 } from '../sim/geom';
 import type { ZooMap } from '../sim/map';
+import type { Move } from '../sim/types';
 import type { SimState } from '../sim/sim';
 import {
   CATCH_GETUP_S,
@@ -18,6 +22,8 @@ import {
   type MonkeyPose,
 } from './characters';
 import { createZooModel, type ZooModel } from './boundary';
+import { lanePoint } from './blockout';
+import { FEATURE_SIZES } from './blockout/features';
 import { PALETTE, PLAYER_COLORS, blobShadow } from './kit';
 
 export interface WorldOptions {
@@ -57,8 +63,18 @@ export class World {
   private readonly tmp2 = new THREE.Vector3();
   private readonly catcherLie = new THREE.Vector3();
   private readonly gloatAt = new THREE.Vector3();
+  private readonly slides: ReadonlyMap<string, Slide>;
+  private readonly onLane = { x: 0, z: 0, y: 0 };
+  /** Ground height at a map point (`heightAt`): cameras clamp to it, characters stand on it. */
+  readonly ground: (x: number, z: number) => number;
 
-  constructor(map: ZooMap, keeperCount: number, opts: WorldOptions) {
+  constructor(
+    readonly map: ZooMap,
+    keeperCount: number,
+    opts: WorldOptions,
+  ) {
+    this.ground = (x, z) => heightAt(map, x, z);
+    this.slides = new Map(map.slides.map((sl) => [sl.id, sl]));
     const s = this.scene;
     s.background = new THREE.Color(PALETTE.sky);
     s.fog = new THREE.Fog(PALETTE.sky, opts.far * 0.55, opts.far);
@@ -69,6 +85,8 @@ export class World {
     this.sun.position.set(cx - 22, 40, cz + 18);
     this.sun.target.position.set(cx, 0, cz);
     s.add(this.sun, this.sun.target);
+    // Blocks sit on per-view layers (blockout/cull.ts); the one shadow map serves every view.
+    this.sun.shadow.camera.layers.enableAll();
     if (opts.shadows) {
       this.sun.castShadow = true;
       const c = this.sun.shadow.camera;
@@ -134,10 +152,10 @@ export class World {
     if (cur.phase === 'caught') pose = { kind: 'caught', t: since(cur.endTick) };
     else if (cur.phase === 'timeup') pose = { kind: 'dance', t: since(cur.endTick) };
     else if (move) {
-      const p = Math.min(1, Math.max(0, (tick - move.start) / (move.end - move.start)));
-      px = lerp(move.from.x, move.to.x, p);
-      pz = lerp(move.from.z, move.to.z, p);
       // A slide (CTMR2 commits it; the art pass adds the clip): standing, carried along the lane.
+      const lane = this.alongSlide(move, tick);
+      px = lane.x;
+      pz = lane.z;
       pose = { kind: 'idle' };
       mv.facing = Math.atan2(move.to.x - move.from.x, move.to.z - move.from.z);
       mv.speed = 0;
@@ -147,10 +165,11 @@ export class World {
     } else pose = { kind: 'idle' };
     if (cur.phase !== 'chase' && this.endFacing !== null) mv.facing = this.endFacing;
     this.monkey.root.rotation.y = mv.facing;
-    this.monkey.root.position.set(px, 0, pz);
+    const mGround = move && cur.phase === 'chase' ? this.onLane.y : this.ground(px, pz);
+    this.monkey.root.position.set(px, mGround, pz);
     const lift = this.monkey.pose(pose, time);
-    this.monkey.root.position.y = lift;
-    mv.pos.set(px, lift, pz);
+    this.monkey.root.position.y = mGround + lift;
+    mv.pos.set(px, mGround + lift, pz);
     this.zoo.update(time);
 
     // Keepers.
@@ -160,7 +179,15 @@ export class World {
       const view = this.keeperViews[i]!;
       view.facing = lerpAngle(k0.facing, k1.facing, alpha);
       view.speed = Math.hypot(k1.vel.x, k1.vel.z);
-      view.pos.set(lerp(k0.pos.x, k1.pos.x, alpha), 0, lerp(k0.pos.z, k1.pos.z, alpha));
+      if (k1.slide && cur.phase === 'chase') {
+        const lane = this.alongSlide(k1.slide, tick);
+        view.pos.set(lane.x, lane.y, lane.z);
+        view.facing = Math.atan2(k1.slide.to.x - k1.slide.from.x, k1.slide.to.z - k1.slide.from.z);
+      } else {
+        const x = lerp(k0.pos.x, k1.pos.x, alpha);
+        const z = lerp(k0.pos.z, k1.pos.z, alpha);
+        view.pos.set(x, this.ground(x, z), z);
+      }
       let kp: KeeperPose;
       if (cur.phase === 'caught' && i === cur.caughtBy && since(cur.endTick) < SLAM_S) {
         // Finish the swing: the net comes down over the monkey (THWOMP).
@@ -189,7 +216,7 @@ export class World {
       } else kp = { kind: 'idle' };
       rig.root.rotation.y = view.facing;
       rig.root.position.copy(view.pos);
-      rig.root.position.y = rig.pose(kp, time + i);
+      rig.root.position.y = view.pos.y + rig.pose(kp, time + i);
       if (cur.phase === 'caught' && i === cur.caughtBy && cur.netPos) {
         const dx = view.pos.x - cur.netPos.x;
         const dz = view.pos.z - cur.netPos.z;
@@ -215,7 +242,8 @@ export class World {
           rig.root.position.x = lerp(this.catcherLie.x, this.gloatAt.x, k);
           rig.root.position.z = lerp(this.catcherLie.z, this.gloatAt.z, k);
           rig.root.rotation.y = lerpAngle(view.facing, yaw, k);
-          rig.root.position.y = rig.pose(kp, time + i);
+          rig.root.position.y =
+            this.ground(rig.root.position.x, rig.root.position.z) + rig.pose(kp, time + i);
         }
       }
     });
@@ -225,23 +253,48 @@ export class World {
     if (cur.phase === 'caught' && cur.netPos && since(cur.endTick) >= SLAM_S) {
       const catcher = this.keepers[cur.caughtBy];
       const k = cur.keepers[cur.caughtBy];
-      if (catcher && k)
+      if (catcher && k) {
         this.catchNet.update(
           new THREE.Vector3(cur.netPos.x, 0, cur.netPos.z),
           since(cur.endTick) - SLAM_S + 0.12,
           this.tmp.set(k.pos.x, 0, k.pos.z),
         );
+        // The art's net drops to y = 0: stand it on the ground there.
+        this.catchNet.root.position.y += this.ground(cur.netPos.x, cur.netPos.z);
+      }
     } else this.catchNet.hide();
 
     // Blob shadows (phone).
     if (this.blobs.length) {
-      this.blobs[0]!.position.set(mv.pos.x, 0.03, mv.pos.z);
-      this.blobs[0]!.scale.setScalar(1 / (1 + mv.pos.y * 0.4));
-      this.keeperViews.forEach((v, i) => this.blobs[i + 1]?.position.set(v.pos.x, 0.03, v.pos.z));
+      this.blobs[0]!.position.set(mv.pos.x, mGround + 0.03, mv.pos.z);
+      this.blobs[0]!.scale.setScalar(1 / (1 + lift * 0.4));
+      this.keeperViews.forEach((v, i) =>
+        this.blobs[i + 1]?.position.set(v.pos.x, v.pos.y + 0.03, v.pos.z),
+      );
     }
   }
 
-  /** Reference yaw for the ending shot: toward the catcher, else the monkey's facing. */
+  /**
+   * A body on a committed slide: its point along the lane by the move's progress, at the lane's
+   * height (kept in `onLane`). Without a known lane, a straight line from `from` to `to`.
+   */
+  private alongSlide(move: Move, tick: number): { x: number; z: number; y: number } {
+    const p = Math.min(1, Math.max(0, (tick - move.start) / Math.max(1, move.end - move.start)));
+    const sl = this.slides.get(move.id);
+    const o = this.onLane;
+    if (sl) {
+      const at: Vec2 = lanePoint(sl, p).p;
+      o.x = at.x;
+      o.z = at.z;
+      o.y = lerp(sl.fromH, sl.toH, p) + FEATURE_SIZES.laneLiftM;
+    } else {
+      o.x = lerp(move.from.x, move.to.x, p);
+      o.z = lerp(move.from.z, move.to.z, p);
+      o.y = this.ground(o.x, o.z);
+    }
+    return o;
+  }
+
   /** Where the catcher ends up gloating (catch cam frames the monkey and this spot). */
   catchSubject(cur: SimState): THREE.Vector3 | null {
     const k = cur.keepers[cur.caughtBy];
@@ -252,6 +305,7 @@ export class World {
     return this.gloatAt.clone();
   }
 
+  /** Reference yaw for the ending shot: toward the catcher, else the monkey's facing. */
   shotYaw(cur: SimState): number {
     const k = cur.keepers[cur.caughtBy];
     if (cur.phase === 'caught' && k)

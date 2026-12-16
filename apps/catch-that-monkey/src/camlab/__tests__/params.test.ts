@@ -1,7 +1,9 @@
 // Camera lab params (BUILD_PLAN CTM3): defaults, every mode, bad values fall back, view sizes.
 import { describe, expect, it } from 'vitest';
+import { FIXTURE_MAP, mapById } from '../../content/maps';
 import {
   CAMLAB_DEFAULTS,
+  camlabMap,
   camlabSearch,
   parseCamlabParams,
   phoneViewSize,
@@ -29,6 +31,7 @@ describe('parseCamlabParams', () => {
       keepers: 2,
       bots: false,
       seed: 7,
+      map: CAMLAB_DEFAULTS.map,
     });
     for (const steer of ['frozen', 'live', 'fixed'] as const)
       expect(parseCamlabParams(`?steer=${steer}`).steer).toBe(steer);
@@ -40,6 +43,15 @@ describe('parseCamlabParams', () => {
     expect(parseCamlabParams('?view=watch&steer=x&occlusion=y&keepers=9&seed=1.5')).toEqual(
       CAMLAB_DEFAULTS,
     );
+  });
+
+  it('takes ?map= from the registry: zoo-r4 by default once registered, else the fixture', () => {
+    const def = mapById('zoo-r4') ? 'zoo-r4' : FIXTURE_MAP.id;
+    expect(CAMLAB_DEFAULTS.map).toBe(def);
+    expect(parseCamlabParams('?map=fixture').map).toBe('fixture');
+    expect(camlabMap(parseCamlabParams('?map=fixture'))).toBe(FIXTURE_MAP);
+    expect(parseCamlabParams('?map=no-such-zoo').map).toBe(def);
+    expect(camlabMap(parseCamlabParams('?map=no-such-zoo')).id).toBe(def);
   });
 
   it('round-trips through camlabSearch', () => {

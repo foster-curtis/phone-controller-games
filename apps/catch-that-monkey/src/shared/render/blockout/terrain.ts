@@ -1,0 +1,174 @@
+// Block-out terrain (SPEC §5 "height is looked up", §6.5 heights, ledges and ramps, §12.8; BUILD_PLAN
+// CTMR4): one vertex-colored mesh built from the map's height field. Each flat region and ramp shows
+// only where it wins in `heightAt`'s order (ramps first, then the last region holding a point, then
+// the base), cut into convex pieces along the other shapes' edges; wherever two neighbors differ in
+// height a vertical ledge face fills the step, and a coping strip marks each ledge's top edge. Ground
+// is the pale biome tint; the plaza and ramps take their feature colors.
+import type { BiomeId, MapDef } from '../../../content/maps/types';
+import { heightAt, pointInPoly, type Vec2 } from '../../sim/geom';
+import { BIOME_COLORS, FEATURE_COLORS } from './colors';
+import type { GeoBuilder } from './mesh';
+import { band, centroid, circlePts, isInside, refine, subtract, triangulate } from './poly';
+
+/** Ground drawn this far past the map square, so views over the wall see land (m). */
+export const TERRAIN_MARGIN_M = 30;
+/** Height steps smaller than this get no ledge face (m). */
+const STEP_MIN = 0.02;
+/** The ledge coping: a strip this wide along the top of each ledge, on the high side (m). */
+const COPING_M = 0.35;
+
+interface Surface {
+  outline: Vec2[];
+  kind: 'ramp' | 'flat';
+  h: (p: Vec2) => number;
+}
+
+function rampHeight(r: MapDef['ramps'][number]): (p: Vec2) => number {
+  const ax = r.to.at.x - r.from.at.x;
+  const az = r.to.at.z - r.from.at.z;
+  const l2 = ax * ax + az * az;
+  return (p) => {
+    const t =
+      l2 > 1e-12
+        ? Math.min(1, Math.max(0, ((p.x - r.from.at.x) * ax + (p.z - r.from.at.z) * az) / l2))
+        : 0;
+    return r.from.h + (r.to.h - r.from.h) * t;
+  };
+}
+
+/** Surfaces in `heightAt`'s priority: ramps in order, then regions last to first, then the base. */
+function surfaces(map: MapDef): Surface[] {
+  const out: Surface[] = map.ramps.map((r) => ({
+    outline: r.region,
+    kind: 'ramp' as const,
+    h: rampHeight(r),
+  }));
+  const regions = map.heightField.regions;
+  for (let i = regions.length - 1; i >= 0; i--) {
+    const g = regions[i]!;
+    out.push({ outline: g.outline, kind: 'flat', h: () => g.h });
+  }
+  const m = TERRAIN_MARGIN_M;
+  const a = map.across;
+  const base = map.heightField.base;
+  out.push({
+    outline: [
+      { x: -m, z: -m },
+      { x: a + m, z: -m },
+      { x: a + m, z: a + m },
+      { x: -m, z: a + m },
+    ],
+    kind: 'flat',
+    h: () => base,
+  });
+  return out;
+}
+
+/** The biome a ground point belongs to: its region, else the corner it lies toward. */
+export function biomeAt(map: MapDef, p: Vec2): BiomeId {
+  for (const b of map.biomes) if (pointInPoly(p, b.region)) return b.id;
+  const corner = `${p.z < map.center.z ? 'n' : 's'}${p.x < map.center.x ? 'w' : 'e'}`;
+  return map.biomes.find((b) => b.corner === corner)?.id ?? 'jungle';
+}
+
+export interface TerrainStats {
+  pieces: number;
+  ledgeFaces: number;
+}
+
+/** Adds the terrain of `map` to `b`. */
+export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
+  const list = surfaces(map);
+  const plaza = circlePts(map.plaza.center, map.plaza.radius, 40);
+  let pieces = 0;
+  let ledgeFaces = 0;
+  for (let k = 0; k < list.length; k++) {
+    const s = list[k]!;
+    let parts = triangulate(s.outline);
+    for (let j = 0; j < k; j++) parts = subtract(parts, list[j]!.outline);
+    if (!parts.length) continue;
+    // Color: ramps in the ramp color; flat ground split at the plaza's edge and the biome borders.
+    const colored: { piece: Vec2[]; color: number }[] = [];
+    if (s.kind === 'ramp')
+      for (const p of parts) colored.push({ piece: p, color: FEATURE_COLORS.ramp });
+    else {
+      let cut = refine(parts, plaza);
+      for (const bio of map.biomes) cut = refine(cut, bio.region);
+      for (const p of cut) {
+        const color = isInside(p, plaza)
+          ? FEATURE_COLORS.plaza
+          : BIOME_COLORS[biomeAt(map, centroid(p))].ground;
+        colored.push({ piece: p, color });
+      }
+    }
+    for (const { piece, color } of colored) {
+      pieces++;
+      b.convex(piece, s.h, color);
+      ledgeFaces += stepFaces(map, piece, s.h, b);
+    }
+  }
+  for (const l of map.ledges) addCoping(map, l.line, l.highH, b);
+  return { pieces, ledgeFaces };
+}
+
+/**
+ * Ledge faces for one piece: along every edge where the ground just outside is lower than this
+ * piece, a vertical face from that ground up to this piece's edge (the higher side draws it, so
+ * each step is drawn once).
+ */
+function stepFaces(map: MapDef, piece: Vec2[], h: (p: Vec2) => number, b: GeoBuilder): number {
+  const c = centroid(piece);
+  let n = 0;
+  for (let i = 0; i < piece.length; i++) {
+    const a = piece[i]!;
+    const e = piece[(i + 1) % piece.length]!;
+    const dx = e.x - a.x;
+    const dz = e.z - a.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) continue;
+    // Outward normal: away from the (convex) piece's centroid.
+    let nx = -dz / len;
+    let nz = dx / len;
+    const mx = (a.x + e.x) / 2;
+    const mz = (a.z + e.z) / 2;
+    if ((mx - c.x) * nx + (mz - c.z) * nz < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    const off = 0.01;
+    const inset = Math.min(0.01, len * 0.01);
+    const pa = { x: a.x + (dx / len) * inset, z: a.z + (dz / len) * inset };
+    const pe = { x: e.x - (dx / len) * inset, z: e.z - (dz / len) * inset };
+    const oa = heightAt(map, pa.x + nx * off, pa.z + nz * off);
+    const oe = heightAt(map, pe.x + nx * off, pe.z + nz * off);
+    const ha = h(a);
+    const he = h(e);
+    if (ha - oa < STEP_MIN && he - oe < STEP_MIN) continue;
+    b.wall(a, e, Math.min(oa, ha), Math.min(oe, he), ha, he, FEATURE_COLORS.ledge);
+    n++;
+  }
+  return n;
+}
+
+/** A strip along the ledge's top edge, on the high side, so ledges read from above. */
+function addCoping(map: MapDef, line: Vec2[], highH: number, b: GeoBuilder): void {
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const e = line[i]!;
+    const len = Math.hypot(e.x - a.x, e.z - a.z);
+    if (len < 1e-4) continue;
+    const nx = -(e.z - a.z) / len;
+    const nz = (e.x - a.x) / len;
+    const mx = (a.x + e.x) / 2;
+    const mz = (a.z + e.z) / 2;
+    const s =
+      heightAt(map, mx + nx * 0.5, mz + nz * 0.5) >= heightAt(map, mx - nx * 0.5, mz - nz * 0.5)
+        ? 1
+        : -1;
+    const shift = (p: Vec2): Vec2 => ({
+      x: p.x + nx * s * (COPING_M / 2),
+      z: p.z + nz * s * (COPING_M / 2),
+    });
+    b.convex(band(shift(a), shift(e), COPING_M), () => highH + 0.02, FEATURE_COLORS.ledge);
+  }
+}

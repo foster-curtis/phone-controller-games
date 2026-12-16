@@ -4,6 +4,11 @@
 // catch cam and dance (CTM12 picks the shot), the overview map where the views meet, shader warm-up
 // and `webglcontextlost` handling. It draws from sim snapshots only (rendering only reads snapshots)
 // and publishes the overlay rectangles for CTM6's HUD. Quality comes from `balance.ts`.
+//
+// CTMR4 (SPEC §6.2 step 5, §6.12, §6.17): during the head start every keeper view is covered by the
+// HUD's countdown, so the renderer draws no 3D for covered views (the overlays are DOM); cameras still
+// follow so they're settled at "GO!". Each view culls the blocks beyond its far plane on its own
+// layer (`BlockCuller`), and cameras clamp to the terrain (`World.ground`).
 import * as THREE from 'three';
 import { BALANCE } from '../../content/balance';
 import {
@@ -15,6 +20,7 @@ import {
   type OcclusionMode,
   type Shot,
 } from '../../shared/render/cameras';
+import { BlockCuller } from '../../shared/render/blockout';
 import { PALETTE } from '../../shared/render/kit';
 import type { World } from '../../shared/render/world';
 import type { Vec2 } from '../../shared/sim/geom';
@@ -60,6 +66,12 @@ export interface TvRendererStats {
   triangles: number;
   contextLosses: number;
   contextRestores: number;
+  /** 3D views drawn last frame (0 while every view is covered; CTMR4, additive). */
+  views: number;
+  /** Blocks drawn per view last frame, summed over the views (CTMR4, additive). */
+  blocksDrawn: number;
+  /** Every block in the zoo (CTMR4, additive). */
+  blocks: number;
 }
 
 export interface TvRenderer {
@@ -80,6 +92,13 @@ export interface TvRenderer {
   render(prev: SimState, cur: SimState, alpha: number, timeS: number, dtS: number): void;
   /** Puts every follow camera right behind its keeper (new round). */
   snapCameras(): void;
+  /**
+   * Covers the keeper views (no 3D drawn there; the HUD's countdown is on top): `true` or `false`
+   * to force it, `null` (default) to follow the sim, covered while its phase is `headStart`.
+   */
+  setCovered(covered: boolean | null): void;
+  /** Whether the views were covered last frame. */
+  readonly covered: boolean;
   /** One full-screen shot (catch cam, dance) or null for the split screen. `zoom` 0..1 eases in. */
   setShot(shot: Shot | null, zoom?: number): void;
   /** Compiles every material, hidden objects included (SPEC §5): call during the escape intro. */
@@ -117,17 +136,23 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
   renderer.shadowMap.autoUpdate = false;
   renderer.setScissorTest(true);
 
-  // One follow camera per keeper, all testing the same static blocker index.
-  const index = new BlockerIndex(world.zoo.blockers);
-  const cams = opts.keepers.map(() => {
+  // One follow camera per keeper, all testing the same static blocker index; each its own cull layer.
+  const index = new BlockerIndex(world.zoo.blockers, world.ground);
+  const culler = new BlockCuller(world.zoo.blocks.values());
+  const cams = opts.keepers.map((_, i) => {
     const cam = new FollowCam(TV_RIG, false, TV_FAR, 0);
+    cam.ground = world.ground;
     cam.occlusion = new Occlusion(index, {
       mode: opts.occlusion ?? DEFAULT_OCCLUSION_MODE,
       minDist: TV_RIG.minDist,
     });
+    BlockCuller.setupCamera(cam.camera, i);
     return cam;
   });
   const shotCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, TV_FAR);
+  // The full-screen shot culls on a view of its own, after the keepers'.
+  const SHOT_VIEW = opts.keepers.length;
+  BlockCuller.setupCamera(shotCam, SHOT_VIEW);
 
   // Overlays: the overview map where the views meet, and the context-loss notice.
   let overview: TvOverview | null = null;
@@ -157,7 +182,12 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
     triangles: 0,
     contextLosses: 0,
     contextRestores: 0,
+    views: 0,
+    blocksDrawn: 0,
+    blocks: culler.count,
   };
+  let coverOverride: boolean | null = null;
+  let covered = false;
   const listeners = new Set<(r: HudRects) => void>();
   let layout: TvLayout = computeLayout(1920, 1080, keepers);
   let shot: Shot | null = null;
@@ -267,7 +297,11 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
     updatePings(dt);
 
     renderer.info.reset();
-    renderer.shadowMap.needsUpdate = shadows;
+    covered = !shot && (coverOverride ?? cur.simPhase === 'headStart');
+    // Covered views draw nothing, so the shadow map needn't update either.
+    renderer.shadowMap.needsUpdate = shadows && !covered;
+    stats.views = 0;
+    stats.blocksDrawn = 0;
     const { width: W, height: H } = layout;
     // Clear everything first: the panel quadrant (3 keepers) has no 3D, the HUD fills it.
     renderer.setViewport(0, 0, W, H);
@@ -278,7 +312,9 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
       tmpShot.copy(shot.position).lerp(shot.target, 0.08 * shotZoom);
       shotCam.position.copy(tmpShot);
       shotCam.lookAt(shot.target);
+      stats.blocksDrawn += culler.update(SHOT_VIEW, shotCam.position, TV_FAR);
       renderer.render(world.scene, shotCam);
+      stats.views = 1;
       overviewHost.hidden = true;
     } else {
       overviewHost.hidden = false;
@@ -286,7 +322,11 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
         const view = world.keeperViews[v.keeper]!;
         const cam = cams[v.keeper]!;
         cam.update(view.pos, view.facing, view.speed, dt);
+        // Covered (head start): the camera keeps following, nothing is drawn under the cover.
+        if (covered) continue;
         cam.occlusion?.prepareRender(cam.camera);
+        stats.blocksDrawn += culler.update(v.keeper, cam.camera.position, TV_FAR);
+        stats.views++;
         const r = v.rect;
         const glY = H - r.y - r.h;
         renderer.setViewport(r.x, glY, r.w, r.h);
@@ -323,6 +363,12 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
     resize,
     render,
     snapCameras,
+    setCovered(c) {
+      coverOverride = c;
+    },
+    get covered() {
+      return covered;
+    },
     setShot(s, zoom = 0) {
       const changed = (s === null) !== (shot === null);
       shot = s;
