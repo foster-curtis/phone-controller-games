@@ -1501,8 +1501,8 @@ Rules:
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR4**
   - [x] Block-out renderer (per-block meshes, culling, biome tints)
-  - [x] Terrain-aware cameras and occlusion + tests; camlab on the new maps (done, checks pending CTMR1: `zoo-r4` not registered yet, the lab falls back to the fixture)
-  - [x] TV renderer: covered head start, overview v2 + e2e; draw calls logged (fixture; `zoo-r4` re-measure pending CTMR1)
+  - [x] Terrain-aware cameras and occlusion + tests; camlab on the new maps (`zoo-r4` default)
+  - [x] TV renderer: covered head start, overview v2 + e2e; draw calls logged (`zoo-r2`/`r3`/`r4`)
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR5**
   - [x] Round machine (map by count, `go`, survival from GO) + tests
@@ -1964,7 +1964,8 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR4] decision: the TV renderer covers the keeper views while the sim's phase is `headStart` (no 3D drawn there, no shadow-map update; cameras keep following so they're settled at "GO!"), with `setCovered(true | false | null)` and `covered` (additive) for the round wiring; the overview stays up (SPEC §6.12). `TvRendererStats` gains `views`, `blocks` and `blocksDrawn` (additive).
 - [CTMR4] decision: `renderer.info.autoReset = false` in the TV renderer (it already resets once per frame), because with auto-reset `stats.calls` only counted the last viewport; CTM9's numbers were one view's, not the frame's.
 - [CTMR4] decision: `/camlab?map=<registry id>` (default `zoo-r4` once registered, else the fixture; unknown ids fall back) and `/?gallery=1&view3d=1&map=<id>&headStart=1` (registry map, else the keeper count's first; `headStart=1` plays the covered head start, then GO) take maps from the registry, so CTMR1's maps work with no change; the camlab HUD lists every registry and debug map.
-- [CTMR4] decision: measured draw calls (SwiftShader, v2 fixture; shadows on for the TV, blob shadows on the phone; all views plus the one shadow pass): `/camlab` TV quadrant 123 calls / 20.4k triangles, phone view 50 calls / 8.1k triangles; TV split screen 2 keepers 142, 3 keepers 242, 4 keepers 329 per frame; a covered head start 0. The block-out itself is 4 shared draws (terrain, water + slides, wall, fountain) plus one per block in view; the rest is characters. Re-measure on `zoo-r4` (48 blocks) once CTMR1 merges (§6: done, checks pending CTMR1).
+- [CTMR4] decision: measured draw calls (SwiftShader; all views plus the one shadow pass; TV shadows on, phone blob shadows): `/camlab?map=zoo-r4` TV quadrant 197 calls / 65.0k triangles, phone view 63 calls / 25.7k triangles; TV split screen `zoo-r2` 2 keepers 150, `zoo-r3` 3 keepers 289, `zoo-r4` 4 keepers 445 per frame; a covered head start 0 (fixture: camlab TV 123, phone 50). The block-out is 4 shared draws (terrain, water + slides, wall, fountain) plus one per block in view; the rest is characters. At the camera far planes (TV 70 m, phone 60 m) culling keeps all 48 `zoo-r4` blocks from most spots, so a shorter block cull distance is a CTM16 quality knob if C3 finds the frame rate short.
+- [CTMR4] decision: each terrain shape is filled as its even-odd inside (`fillPieces`: its bounding box cut along its edges, pieces kept by `pointInPoly`) instead of earcut, and ramp pieces are cut where `heightAt`'s ramp blend clamps (the lines square to the axis through `from` and `to`), because some `zoo-r3`/`zoo-r4` ramp regions from CTMR1 cross themselves (earcut fills them wrong) and extend past their ends; the unit tests now check the terrain surface equals `heightAt` on every registry map. Building `zoo-r4`'s block-out takes ~0.5 s in node, once per page.
 
 ## 9. Final handoff (and early setup)
 
