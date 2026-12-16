@@ -1489,7 +1489,7 @@ Rules:
 - **CTMR1**
   - [x] Layout definition → `zoo-r2`, `zoo-r3`, `zoo-r4` (biomes, rows, ramps, ledges, slides, heights)
   - [x] Compile (polygon colliders, height field, slide lanes) + map-check tests; draft block names
-  - [ ] Registry swap: done, checks pending CTMR5 (`src/host/round/__tests__/phases.test.ts` expects `mapId: 'fixture'` from the default pick; now `zoo-r2`) and CTMR7 (`src/mapview/__tests__/mapview.test.ts` expects `viewerMapIds()` `['fixture']`; now `zoo-r2`, `zoo-r3`, `zoo-r4`, `fixture`). One line each, outside CTMR1's Owns; everything else in CTM checks and CTM e2e passes.
+  - [ ] Registry swap: done, checks pending a CTMR5 fix (CTMR5 merged first; `src/host/round/__tests__/phases.test.ts` expects `mapId: 'fixture'` from the default pick; now `zoo-r2`) and CTMR7 (`src/mapview/__tests__/mapview.test.ts` expects `viewerMapIds()` `['fixture']`; now `zoo-r2`, `zoo-r3`, `zoo-r4`, `fixture`). One line each, outside CTMR1's Owns; everything else in CTM checks and CTM e2e passes.
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR2**
   - [x] Slides for every body (never catchable), ledges, the ledge rule + tests
