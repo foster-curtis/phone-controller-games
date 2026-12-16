@@ -75,6 +75,23 @@
   --zoo-roof: #d9774a;
   --zoo-awning-stripe: #ffffff;
 
+  /* biomes (SPEC §6.5): a pale ground, and a strong accent for roofs, awnings, signs and plants.
+     Map features are the same in every biome. 3D scene and overview map share them all, and each one
+     stays clear of the five hat colors and leaf green (measured in brand/README.md). */
+  --zoo-jungle-ground: #d8ecc4;
+  --zoo-jungle-accent: #24661f;
+  --zoo-arctic-ground: #ebf6fd;
+  --zoo-arctic-accent: #0a90a4;
+  --zoo-desert-ground: #f7d6c4;
+  --zoo-desert-accent: #d4660f;
+  --zoo-savannah-ground: #f9e9a0;
+  --zoo-savannah-accent: #f2ce1e;
+  --zoo-ramp: #dcb78a;
+  --zoo-ledge: #857a6c;
+  --zoo-slide: #a072f4;
+  --zoo-pool: #74e6de;
+  --zoo-plaza: #dedad4;
+
   /* the monkey */
   --monkey-fur: #9a5a2c;
   --monkey-fur-dark: #7a4220;
