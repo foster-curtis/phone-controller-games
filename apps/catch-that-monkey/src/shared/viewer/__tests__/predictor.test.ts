@@ -1,5 +1,6 @@
 // The predictor (SPEC §2, §12.5) against a tiny injected sim: a point moving at the stick × 0.1 m per
-// tick. Checks the replay after an ack, the ease, the snap and the resync after a gap.
+// tick. Checks the replay after an ack, the ease, the snap, the resync after a gap, and the snap when
+// the two sides disagree on a slide (CTMR3).
 import { describe, expect, it } from 'vitest';
 import { createPredictor } from '../predictor';
 import type { MonkeySnap, Snapshot } from '../types';
@@ -129,5 +130,44 @@ describe('predictor (§12.5)', () => {
     // A late snapshot from the old round is ignored.
     p.reconcile(snap(10, 9, 3));
     expect(p.sample(110).pos.x).toBeCloseTo(5);
+  });
+
+  it('snaps, however small the gap, when the host disagrees about a slide (CTMR3)', () => {
+    // A point that "slides" (a committed move) when its button is down.
+    let now = 0;
+    const lane = { kind: 'slide' as const, id: 'lane', from: { x: 0, z: 0 }, to: { x: 9, z: 0 } };
+    const p = createPredictor<Point & { move: boolean }>({
+      restore: (s) => ({ x: s.monkey.pos.x, tick: s.tick, move: s.monkey.move !== null }),
+      step: (sim, input) => {
+        if (input.button) sim.move = true;
+        sim.x += input.x * 0.1;
+        sim.tick++;
+      },
+      monkey: (sim) => ({
+        ...monkeyAt(sim.x),
+        move: sim.move ? { ...lane, start: 0, end: 90 } : null,
+      }),
+      tick: (sim) => sim.tick,
+      correction: { snapM: 1.5, rate: 10 },
+      now: () => now,
+    });
+    p.reconcile(snap(0, 0, 0));
+    p.input({ x: 1, z: 0, button: true }, 1);
+    expect(p.sample(0).move?.id).toBe('lane');
+    now = 50;
+    // The host applied that input but never started the slide, 5 cm short of the phone.
+    p.reconcile(snap(1, 0.05, 1));
+    expect(p.error()).toBe(0);
+    expect(p.sample(50).move).toBeNull();
+    expect(p.sample(50).pos.x).toBeCloseTo(0.05);
+    expect(p.snaps).toBe(1);
+    // And the other way: the host is on it, the phone wasn't.
+    now = 100;
+    p.reconcile(
+      snap(2, 0.15, 1, { monkey: { ...monkeyAt(0.15), move: { ...lane, start: 1, end: 90 } } }),
+    );
+    expect(p.error()).toBe(0);
+    expect(p.sample(100).move?.id).toBe('lane');
+    expect(p.snaps).toBe(2);
   });
 });

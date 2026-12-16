@@ -6,6 +6,7 @@
 import { createMonkeyPredictor } from '../../../controller/monkey/predict';
 import { BALANCE } from '../../../content/balance';
 import { FIXTURE_MAP } from '../../../content/maps';
+import type { MapDef } from '../../../content/maps/types';
 import { toZooMap } from '../../sim/map';
 import { createSim, IDLE } from '../../sim/sim';
 import type { Sim, StickInput } from '../../sim/types';
@@ -26,6 +27,10 @@ export interface Frame {
   /** |Δshown − vel·tick| since the previous frame: how far the correction moved the monkey. */
   jump: number;
   hostTick: number;
+  /** The shown monkey's slide id (the predicted sim's), or null. */
+  slide: string | null;
+  /** The predictor's snap count so far. */
+  snaps: number;
 }
 
 export interface RunResult {
@@ -44,8 +49,16 @@ export interface RunResult {
 
 export interface RunOptions {
   durationMs: number;
-  /** The monkey's world stick at time t (ms). */
-  script(t: number): StickInput;
+  /** The monkey's world stick at time t (ms), from what the phone shows (`me`, null before the first snapshot). */
+  script(t: number, me: MonkeySnap | null): StickInput;
+  /** The map (default the fixture). */
+  map?: MapDef;
+  /** Host keepers' sticks this tick (default idle). */
+  keepers?(t: number, host: Sim): StickInput[];
+  /** Called once per phone frame after it reconciled and predicted (test hooks on the host). */
+  afterFrame?(t: number, host: Sim, phone: Sim | null): void;
+  /** Called with every snapshot the phone receives, after reconciling it. */
+  onSnapshot?(s: Snapshot, phone: Sim): void;
   up: NetSimOptions;
   down: NetSimOptions;
   /** Force a catch at this host time (ms). */
@@ -54,14 +67,14 @@ export interface RunOptions {
   phase?: number;
 }
 
-export function makeSetup(seed = 7): { setup: RoundSetup; host: Sim } {
-  const map = toZooMap(FIXTURE_MAP);
+export function makeSetup(seed = 7, def: MapDef = FIXTURE_MAP): { setup: RoundSetup; host: Sim } {
+  const map = toZooMap(def);
   const host = createSim(map, 4);
   // Straight into the chase (the round machine's "GO!", §6.2): the chase starts at once.
   host.startChase();
   const setup: RoundSetup = {
     roundId: 1,
-    mapId: FIXTURE_MAP.id,
+    mapId: def.id,
     keepers: [0, 1, 2, 3].map(() => ({ name: 'k', color: 'cobalt', look: 'man' as const })),
     seed,
     roundTicks: host.state.roundTicks,
@@ -70,7 +83,7 @@ export function makeSetup(seed = 7): { setup: RoundSetup; host: Sim } {
 }
 
 export function runNet(opts: RunOptions): RunResult {
-  const { setup, host } = makeSetup();
+  const { setup, host } = makeSetup(7, opts.map);
   const up = createNetSim<[number, number, number, number]>(opts.up);
   const down = createNetSim<SnapshotWire>(opts.down);
   let now = 0;
@@ -120,7 +133,7 @@ export function runNet(opts: RunOptions): RunResult {
       if (opts.catchAtMs !== undefined && !catchAt && now >= opts.catchAtMs) {
         host.forceCatch();
         catchAt = { t: now, tick: host.state.tick };
-      } else host.step({ monkey, keepers: [] });
+      } else host.step({ monkey, keepers: opts.keepers?.(now, host) ?? [] });
       stream.offer(now, () =>
         snapshotOf(host.state, { roundId: setup.roundId, ack, tickMs: TICK_MS }),
       );
@@ -133,6 +146,7 @@ export function runNet(opts: RunOptions): RunResult {
         received.push(s);
         predictor.reconcile(s);
         interp.push(s);
+        opts.onSnapshot?.(s, predictor.sim()!);
         if (catchAt && s.tick >= catchAt.tick && snapsToCatch === null) {
           afterCatch++;
           if (s.outcome === 'caught') snapsToCatch = afterCatch;
@@ -141,7 +155,8 @@ export function runNet(opts: RunOptions): RunResult {
       if (phoneCaughtAt === null && predictor.sim()?.state.outcome === 'caught')
         phoneCaughtAt = now;
       // One local tick per frame: read the stick, predict, send like the controller-kit sender.
-      const stick = opts.script(now);
+      const me = predictor.sim() ? predictor.sample(now) : null;
+      const stick = opts.script(now, me);
       seq++;
       predictor.input(stick, seq);
       curTuple = [Math.round(stick.x * 100), Math.round(stick.z * 100), stick.button ? 2 : 0, seq];
@@ -156,8 +171,17 @@ export function runNet(opts: RunOptions): RunResult {
           jump = Math.hypot(dx, dz);
         }
         prevShown = shown;
-        frames.push({ t: now, shown, error: predictor.error(), jump, hostTick: host.state.tick });
+        frames.push({
+          t: now,
+          shown,
+          error: predictor.error(),
+          jump,
+          hostTick: host.state.tick,
+          slide: predictor.sim()!.state.monkey.move?.id ?? null,
+          snaps: predictor.snaps,
+        });
       }
+      opts.afterFrame?.(now, host, predictor.sim());
     }
   }
   return {

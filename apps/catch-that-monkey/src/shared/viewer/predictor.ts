@@ -4,7 +4,9 @@
 // `ack` is dropped, the rest are replayed, and the gap between what was on screen and the new
 // prediction becomes a correction offset that decays exponentially (`rate` per second), or is
 // dropped at once (a snap) above `snapM`, at an ending, or after a gap longer than `gapMs` (a
-// backgrounded phone, SPEC BUILD_PLAN CTM2 risks). The host still decides every catch: the
+// backgrounded phone, SPEC BUILD_PLAN CTM2 risks), or when the shown and the new prediction disagree
+// on a committed move (a slide one side took and the other didn't: easing would drag the monkey off
+// the lane or through a ledge, so it snaps, SPEC §6.5, §12.5). The host still decides every catch: the
 // predictor never judges one, it shows the host's. No game imports: the sim comes in as functions.
 import type { MonkeySnap, PredictInput, Predictor, Snapshot, V2 } from './types';
 
@@ -74,6 +76,9 @@ export function createPredictor<S>(opts: PredictorOptions<S>): PredictorImpl<S> 
   let reconciles = 0;
   let snaps = 0;
 
+  /** The committed move the shown monkey is on (its id), or null. */
+  const moveId = (): string | null => (sim ? (opts.monkey(sim).move?.id ?? null) : null);
+
   const shownPos = (): V2 | null => {
     if (!sim) return null;
     const p = opts.monkey(sim).pos;
@@ -94,6 +99,7 @@ export function createPredictor<S>(opts: PredictorOptions<S>): PredictorImpl<S> 
       if (!newRound && s.tick <= lastTick) return;
       const now = clock();
       const shown = newRound ? null : shownPos();
+      const shownMove = moveId();
       const gap = now - lastReconcileAt > gapMs;
       roundId = s.roundId;
       lastTick = s.tick;
@@ -112,6 +118,7 @@ export function createPredictor<S>(opts: PredictorOptions<S>): PredictorImpl<S> 
         !shown ||
         gap ||
         s.outcome !== null ||
+        moveId() !== shownMove ||
         Math.hypot(corr.x, corr.z) > opts.correction.snapM
       ) {
         if (shown) snaps++;

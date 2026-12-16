@@ -3,11 +3,23 @@
 // snapshot pair, as one sim-shaped state for the shared World renderer (rendering only reads
 // snapshots, SPEC §5). Keeper mode timers are moved onto the monkey's (predicted) tick so dive and
 // get-up progress play at the right speed. After an ending everything comes from the newest
-// snapshot, so the catch looks the same as on the TV. Plain TS: no DOM, no three.js.
+// snapshot, so the catch looks the same as on the TV. A keeper on a slide follows the lane
+// (`slidePosAt` at the drawn tick, rev 7 answers Q6, decision #85): into the slide it runs to the
+// entry point, on it it rides the lane, off it it runs on from the bottom, never cutting a corner
+// between two snapshots. Plain TS: no DOM, no three.js.
 import { lerp, lerpAngle } from '@pcg/game-kit';
 import { BALANCE, ticks } from '../../content/balance';
+import type { ZooMap } from '../../shared/sim/map';
+import { slidePosAt } from '../../shared/sim/slides';
 import type { KeeperState, Phase, SimState } from '../../shared/sim/types';
-import type { InterpSample, KeeperSnap, MonkeySnap, Snapshot } from '../../shared/viewer/types';
+import type {
+  InterpSample,
+  KeeperSnap,
+  MonkeySnap,
+  MoveSnap,
+  Snapshot,
+  V2,
+} from '../../shared/viewer/types';
 
 const DOWN_TICKS = ticks(BALANCE.missRecoveryS);
 
@@ -20,6 +32,8 @@ export interface DisplayInput {
   renderTick: number;
   newest: Snapshot;
   roundTicks: number;
+  /** The round's map: keepers on a slide ride its lane (without it, a straight blend). */
+  map?: ZooMap;
 }
 
 function legacyPhase(s: Snapshot): Phase {
@@ -45,21 +59,78 @@ function keeperState(k: KeeperSnap, vel: { x: number; z: number }, shift: number
   };
 }
 
-/** The keepers between `a` and `b` at `alpha`, their timers moved by `shift` ticks. */
-export function interpKeepers(s: InterpSample, renderTick: number, shift: number): KeeperState[] {
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+const lerpV = (p: V2, q: V2, t: number): V2 => ({ x: lerp(p.x, q.x, t), z: lerp(p.z, q.z, t) });
+const shiftMove = (m: MoveSnap, shift: number): MoveSnap => ({
+  ...m,
+  from: { ...m.from },
+  to: { ...m.to },
+  start: m.start + shift,
+  end: m.end + shift,
+});
+
+const sameMove = (p: MoveSnap, q: MoveSnap | null): boolean =>
+  q !== null && p.id === q.id && p.start === q.start;
+
+/** Where a slider is at `tick` on the map's lane, or on the straight from→to line without a map. */
+function onSlide(map: ZooMap | undefined, m: MoveSnap, tick: number): V2 {
+  if (map) return slidePosAt(map, m, tick);
+  return lerpV(m.from, m.to, clamp01((tick - m.start) / Math.max(1, m.end - m.start)));
+}
+
+/**
+ * The keepers between `a` and `b` at `alpha` (drawn host tick `renderTick`), their timers moved by
+ * `shift` ticks onto the tick the World draws at (the predicted tick). Slides follow the lane.
+ */
+export function interpKeepers(
+  s: InterpSample,
+  renderTick: number,
+  shift: number,
+  map?: ZooMap,
+): KeeperState[] {
   const { a, b, alpha } = s;
   const dtS = Math.max(1, b.tick - a.tick) / BALANCE.tickHz;
+  const r = renderTick;
   return b.keepers.map((kb, i) => {
     const ka = a.keepers[i] ?? kb;
     // A new mode shows once the drawn time reaches its start (a dive never plays early).
-    const mode = renderTick >= kb.modeStart ? kb : ka;
+    const mode = r >= kb.modeStart ? kb : ka;
+    let pos = lerpV(ka.pos, kb.pos, alpha);
+    let vel = { x: (kb.pos.x - ka.pos.x) / dtS, z: (kb.pos.z - ka.pos.z) / dtS };
+    let slide: MoveSnap | null = null;
+    const riding = [kb.slide, ka.slide].find((m) => m && r >= m.start && r < m.end) ?? null;
+    if (riding) {
+      // On the lane at the drawn tick; the World carries it along with the shifted move.
+      slide = riding;
+      pos = onSlide(map, riding, r);
+      const next = onSlide(map, riding, r + 1);
+      vel = { x: (next.x - pos.x) * BALANCE.tickHz, z: (next.z - pos.z) * BALANCE.tickHz };
+    } else if (kb.slide && !sameMove(kb.slide, ka.slide) && r < kb.slide.start) {
+      // Running into the top: toward the entry point, reached at the slide's start tick.
+      pos = lerpV(
+        ka.pos,
+        kb.slide.from,
+        clamp01((r - a.tick) / Math.max(1, kb.slide.start - a.tick)),
+      );
+    } else if (ka.slide && !sameMove(ka.slide, kb.slide) && r >= ka.slide.end) {
+      // Off the bottom: from the landing spot on to where `b` has it.
+      pos = lerpV(
+        ka.slide.to,
+        kb.pos,
+        clamp01((r - ka.slide.end) / Math.max(1, b.tick - ka.slide.end)),
+      );
+    }
     const k: KeeperSnap = {
       ...mode,
-      pos: { x: lerp(ka.pos.x, kb.pos.x, alpha), z: lerp(ka.pos.z, kb.pos.z, alpha) },
+      mode: slide ? 'slide' : mode.mode === 'slide' ? 'run' : mode.mode,
+      modeStart: slide ? slide.start : mode.modeStart,
+      slide,
+      pos,
       facing: lerpAngle(ka.facing, kb.facing, alpha),
     };
-    const vel = { x: (kb.pos.x - ka.pos.x) / dtS, z: (kb.pos.z - ka.pos.z) / dtS };
-    return keeperState(k, vel, shift);
+    const out = keeperState(k, vel, shift);
+    if (slide) out.slide = shiftMove(slide, shift);
+    return out;
   });
 }
 
@@ -81,7 +152,7 @@ export function displayState(d: DisplayInput): SimState {
   const ended = n.outcome !== null;
   const keepers = ended
     ? n.keepers.map((k) => keeperState(k, { x: 0, z: 0 }, 0))
-    : interpKeepers(d.sample, d.renderTick, d.tick - d.renderTick);
+    : interpKeepers(d.sample, d.renderTick, d.tick - d.renderTick, d.map);
   return {
     tick: d.tick,
     phase: legacyPhase(n),

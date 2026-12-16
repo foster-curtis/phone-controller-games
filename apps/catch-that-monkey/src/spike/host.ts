@@ -1,5 +1,6 @@
-// Prediction spike, TV/laptop side (SPEC §2, §12.5; BUILD_PLAN CTM2): opens a room, runs the sim on
-// the v2 fixture map with the spike's bot keepers, takes the first phone as the monkey, sends it the round
+// Prediction spike, TV/laptop side (SPEC §2, §12.5; BUILD_PLAN CTM2, CTMR3): opens a room, runs the
+// sim on `zoo-r4` (`?map=` any registry or debug map id; `?keepers=` 1–4, default 4) with bot keepers
+// (the existing `createBots` API, `play` brains), takes the first phone as the monkey, sends it the round
 // setup and streams snapshots to it alone at BALANCE.snapshotHz. Each round opens with the head start
 // (keepers frozen on the plaza, BALANCE.headStartS), then the chase starts. Shows the code, a QR to the phone
 // page and the debug numbers, plus the overview map (with the monkey: this is a dev page). A new
@@ -7,7 +8,7 @@
 import { createFixedStep, installDebug, qrMatrix, relayUrl } from '@pcg/game-kit';
 import { createHostClient } from '@pcg/net-client';
 import { BALANCE, ticks } from '../content/balance';
-import { FIXTURE_MAP } from '../content/maps';
+import { mapById, ZOO_R4 } from '../content/maps';
 import {
   GAME_ID,
   MAX_PLAYERS,
@@ -30,7 +31,8 @@ import { wireBytes } from '../shared/viewer/codec';
 const TICK_MS = 1000 / BALANCE.tickHz;
 /** Hold an ending this long, then start a new round. */
 const NEXT_ROUND_MS = 4000;
-const MAP = toZooMap(FIXTURE_MAP);
+/** The C3 phone re-check runs the 4-keeper zoo unless `?map=` names another (unknown ids fall back). */
+export const SPIKE_DEFAULT_MAP = ZOO_R4.id;
 /** The head start (§6.2 step 5): the keepers stay frozen on the plaza, then the chase starts (no intro here). */
 const HEAD_START_TICKS = ticks(BALANCE.headStartS);
 
@@ -54,7 +56,8 @@ function qrSvg(text: string): SVGSVGElement {
 
 export function startHost(): void {
   const q = new URLSearchParams(location.search);
-  const keeperCount = Math.max(1, Math.min(4, Number(q.get('keepers')) || 3));
+  const keeperCount = Math.max(1, Math.min(4, Number(q.get('keepers')) || 4));
+  const map = toZooMap(mapById(q.get('map') ?? SPIKE_DEFAULT_MAP) ?? ZOO_R4);
   const baseSeed = Number(q.get('seed')) || 1;
 
   document.body.dataset.spike = 'host';
@@ -66,7 +69,7 @@ export function startHost(): void {
       <p class="spike-code" data-spike="code">····</p>
       <div class="spike-qr-box"></div>
       <p class="spike-link"></p>
-      <p class="spike-hint">Scan with the phone, turn it sideways and run. Add <code>&amp;predict=0</code> to compare without prediction, <code>&amp;lag=150</code> for extra round trip.</p>
+      <p class="spike-hint">Scan with the phone, turn it sideways and run. Add <code>&amp;predict=0</code> to compare without prediction, <code>&amp;lag=150</code> for extra round trip. On this page, <code>?map=zoo-r2|zoo-r3|zoo-r4|fixture</code> picks the zoo and <code>?keepers=1–4</code> the bots.</p>
     </section>
     <section class="spike-view"><div class="spike-map"></div><pre class="spike-numbers" data-spike="numbers"></pre></section>`;
   document.body.append(page);
@@ -104,11 +107,11 @@ export function startHost(): void {
   function newRound(): void {
     roundId++;
     const seed = baseSeed + roundId - 1;
-    sim = createSim(MAP, keeperCount);
+    sim = createSim(map, keeperCount);
     bots = createBots(sim, { script: 'play', humanMonkey: true, humanKeepers: [], seed });
     setup = {
       roundId,
-      mapId: MAP.id,
+      mapId: map.id,
       keepers: sim.state.keepers.map((_, i) => ({
         name: `Bot ${i + 1}`,
         color: PLAYER_COLOR_IDS[i % PLAYER_COLOR_IDS.length]!,
@@ -119,7 +122,7 @@ export function startHost(): void {
     };
     endedAt = -1;
     stream.reset();
-    overview = new OverviewMap(MAP, {
+    overview = new OverviewMap(map, {
       showMonkey: true,
       height: Math.round(Math.min(window.innerHeight * 0.6, 420)),
       translucent: false,
@@ -205,7 +208,7 @@ export function startHost(): void {
       `snapshots sent ${st.sent} · ${BALANCE.snapshotHz} Hz target · last ${st.bytes} B`,
       `round ${roundId} · tick ${s.tick} · ${s.simPhase}${s.outcome ? ` (${s.outcome})` : ''}`,
       `monkey ${s.monkey.pos.x.toFixed(2)}, ${s.monkey.pos.z.toFixed(2)}`,
-      `${keeperCount} bot keepers · seed ${setup.seed}`,
+      `map ${map.id} · ${keeperCount} bot keepers · seed ${setup.seed}`,
     ].join('\n');
   }
   requestAnimationFrame(frame);
@@ -218,6 +221,7 @@ export function startHost(): void {
       rttMs: client.getStats().rttMs,
       monkeyId,
       roundId,
+      mapId: map.id,
     };
   }
 

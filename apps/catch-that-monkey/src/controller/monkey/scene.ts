@@ -11,7 +11,15 @@ import { createFixedStep } from '@pcg/game-kit';
 import * as THREE from 'three';
 import { BALANCE } from '../../content/balance';
 import { isHostMsg, STICK_SCALE } from '../../shared/messages';
-import { FollowCam, PHONE_RIG, stickToWorld } from '../../shared/render/cameras';
+import { BlockCuller } from '../../shared/render/blockout';
+import {
+  BlockerIndex,
+  DEFAULT_OCCLUSION_MODE,
+  FollowCam,
+  Occlusion,
+  PHONE_RIG,
+  stickToWorld,
+} from '../../shared/render/cameras';
 import { OverviewMap } from '../../shared/render/overview';
 import { FrameMeter, gpuString } from '../../shared/render/perf';
 import { World } from '../../shared/render/world';
@@ -60,6 +68,16 @@ export interface MonkeySceneStats {
   seq: number;
   tick: number;
   monkey: { x: number; z: number };
+  /** The round's map id (§12.5 `RoundSetup.mapId`). */
+  mapId: string;
+  /** The drawn monkey's feet height (ground + lift) and the camera's height over the ground (m). */
+  monkeyY: number;
+  camClearance: number;
+  /** Blocks drawn this frame / in the zoo (per-block culling). */
+  blocksDrawn: number;
+  blocks: number;
+  /** The predicted monkey's slide id, or null. */
+  slide: string | null;
 }
 
 export interface MonkeyScene {
@@ -121,6 +139,15 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   }
   const world = new World(rw.map, keeperCount, { shadows: q.shadows, far: q.far });
   const cam = new FollowCam(PHONE_RIG, false, q.far);
+  // Terrain (CTMR4): the camera never dips under a ramp or a raised ring behind the monkey. Occlusion
+  // `both` and per-block culling as on the TV and in /camlab's phone view (§12.8, #20).
+  cam.ground = world.ground;
+  cam.occlusion = new Occlusion(new BlockerIndex(world.zoo.blockers, world.ground), {
+    mode: DEFAULT_OCCLUSION_MODE,
+    minDist: PHONE_RIG.minDist,
+  });
+  const culler = new BlockCuller(world.zoo.blocks.values());
+  BlockCuller.setupCamera(cam.camera, 0);
 
   // The scene as it stands before the first snapshot: everyone on their spawn.
   const initial: Snapshot = snapshotOf(
@@ -258,6 +285,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   let lastRender = -Infinity;
   let nextDebug = 0;
   let primed = false;
+  let blocksDrawn = 0;
   const loop = createFixedStep({ stepMs: TICK_MS, maxSteps: 8 });
   let raf = 0;
 
@@ -286,6 +314,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
       renderTick,
       newest,
       roundTicks: setup.roundTicks,
+      map: rw.map,
     });
     world.update(state, state, 1, now / 1000);
     const mv = world.monkeyView;
@@ -293,6 +322,8 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
       primed = true;
       cam.snapTo(mv.pos, mv.facing);
     } else cam.update(mv.pos, mv.facing, mv.speed, dt);
+    cam.occlusion?.prepareRender(cam.camera);
+    blocksDrawn = culler.update(0, cam.camera.position, q.far);
     renderer.render(world.scene, cam.camera);
     frames++;
     root.dataset.frames = String(frames);
@@ -337,7 +368,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
             ? `predict on · resyncs ${predictor!.snaps} · unacked ${predictor!.pending()}`
             : 'predict off',
           describeQuality(q, dpr),
-          `${renderer.info.render.calls} draw calls · ${(renderer.info.render.triangles / 1000).toFixed(1)}k tris`,
+          `${renderer.info.render.calls} draw calls · ${(renderer.info.render.triangles / 1000).toFixed(1)}k tris · blocks ${blocksDrawn}/${culler.count}`,
           `GPU ${gpuString(renderer)}`,
         ],
       });
@@ -371,6 +402,13 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
       seq,
       tick: predictor?.tick() ?? newest?.tick ?? 0,
       monkey: { x: pos.x, z: pos.z },
+      mapId: setup.mapId,
+      monkeyY: world.monkeyView.pos.y,
+      camClearance:
+        cam.camera.position.y - world.ground(cam.camera.position.x, cam.camera.position.z),
+      blocksDrawn,
+      blocks: culler.count,
+      slide: predictor?.sim()?.state.monkey.move?.id ?? null,
     };
   }
 
