@@ -1503,7 +1503,7 @@ Rules:
   - [x] Block-out renderer (per-block meshes, culling, biome tints)
   - [x] Terrain-aware cameras and occlusion + tests; camlab on the new maps (`zoo-r4` default)
   - [x] TV renderer: covered head start, overview v2 + e2e; draw calls logged (`zoo-r2`/`r3`/`r4`)
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR5**
   - [x] Round machine (map by count, `go`, survival from GO) + tests
   - [x] TV HUD (covered head start, meter off until GO) + phone screens + tests (checks pending CTMR1/CTMR4: title scene on `zoo-r3` shows the fixture until they merge)
