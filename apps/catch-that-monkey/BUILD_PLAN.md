@@ -1493,7 +1493,7 @@ Rules:
 - **CTMR2**
   - [x] Slides for every body (never catchable), ledges, the ledge rule + tests
   - [x] Frozen head start, `go`, events, stats + tests
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR3**
   - [ ] Codec v2, terrain height, keepers on slides, slide prediction + network-sim tests
   - [ ] `/spike` on `zoo-r4` + spike e2e
