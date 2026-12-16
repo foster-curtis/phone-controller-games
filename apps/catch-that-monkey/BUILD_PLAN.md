@@ -1512,8 +1512,8 @@ Rules:
   - [x] TV HUD (covered head start, meter off until GO) + phone screens + tests (checks pending CTMR1/CTMR4: title scene on `zoo-r3` shows the fixture until they merge)
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR6**
-  - [ ] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
-  - [ ] Harness on all sizes; `reports/balance-c3.md`
+  - [x] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
+  - [x] Harness on all sizes; `reports/balance-c3.md`
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR7**
   - [x] `/mapview` v2 (top-down, `?3d=1`, walk mode, checks panel) + e2e
