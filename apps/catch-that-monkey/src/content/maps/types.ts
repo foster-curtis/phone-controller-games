@@ -40,6 +40,12 @@ export interface Ring {
 export type BlockKind = 'solid' | 'court';
 
 /**
+ * What a block holds (SPEC §6.5 rows table; added at CTMR1): an animal enclosure or a natural
+ * landmark (both `solid`), or a shop court (`court`). The art pass dresses by it.
+ */
+export type LandmarkKind = 'enclosure' | 'natural' | 'court';
+
+/**
  * One block: a landmark area with paths all round it (SPEC §6.5). Solid blocks are colliders;
  * courts are walkable and hold kiosks. `name` is the callout ("by the penguins!").
  */
@@ -55,6 +61,10 @@ export interface Block {
   name: string;
   /** Court kiosks: small solid obstacles inside the court (empty for solid blocks). */
   kiosks: Vec2[][];
+  /** What the block holds (added at CTMR1; the generated zoos always set it). */
+  landmark?: LandmarkKind;
+  /** Draft silhouette kind for the art pass, distinct per block (added at CTMR1). */
+  silhouette?: string;
 }
 
 /** A walkable path: a ring, a cross path between rings, or an avenue from the plaza out. */

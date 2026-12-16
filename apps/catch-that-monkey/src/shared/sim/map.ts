@@ -1,7 +1,7 @@
 // The compiled zoo map (SPEC §6.5, §6.6, §12.7): a `MapDef` v2 turned into the shapes the sim, the
 // bots and the renderers read. No per-round part (decision #79): one `ZooMap` per map, built once.
-// This is the minimal compile CTMR0 needs for the fixture map; CTMR1 owns and extends it
-// (colliders for the real maps, slide lanes, plaza spawns).
+// Compiles the fixture and the generated zoos (CTMR1): polygon colliders, the height field behind
+// `heightAt`, slide lanes and the plaza spawns.
 import type { MapDef, Slide } from '../../content/maps/types';
 import { circle, poly, type HeightSource, type Shape, type Vec2 } from './geom';
 
@@ -22,6 +22,8 @@ export interface ZooMap extends HeightSource {
    */
   colliders: Shape[];
   slides: Slide[];
+  /** Each slide's lane as a polygon (`slides` order): the strip a sliding body follows. */
+  slideLanes: Vec2[][];
   spawns: { monkey: Vec2; keepers: Vec2[] };
   /** Loop points for the bots (dev only; never drawn). */
   waypoints: Vec2[];
@@ -43,6 +45,23 @@ export function segmentQuad(a: Vec2, b: Vec2, t: number): Vec2[] {
     { x: b.x - nx, z: b.z - nz },
     { x: a.x - nx, z: a.z - nz },
   ];
+}
+
+/** A slide's lane as one polygon `width` wide (out along the lane, back along its other side). */
+export function laneStrip(s: Slide): Vec2[] {
+  const left: Vec2[] = [];
+  const right: Vec2[] = [];
+  const pts = s.lane;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)]!;
+    const b = pts[Math.min(pts.length - 1, i + 1)]!;
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const nx = (-(b.z - a.z) / l) * (s.width / 2);
+    const nz = ((b.x - a.x) / l) * (s.width / 2);
+    left.push({ x: pts[i]!.x + nx, z: pts[i]!.z + nz });
+    right.push({ x: pts[i]!.x - nx, z: pts[i]!.z - nz });
+  }
+  return [...left, ...right.reverse()];
 }
 
 /** Compiles map data into the runtime map. */
@@ -70,6 +89,7 @@ export function toZooMap(def: MapDef): ZooMap {
     def,
     colliders,
     slides: def.slides,
+    slideLanes: def.slides.map(laneStrip),
     heightField: def.heightField,
     ramps: def.ramps,
     spawns: { monkey: def.monkeySpawn, keepers: def.keeperSpawns },

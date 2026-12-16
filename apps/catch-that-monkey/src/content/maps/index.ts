@@ -1,14 +1,23 @@
 // Map registry (SPEC §6.5, §9 "more maps per player count", §12.7): maps keyed by keeper count, a
 // list per count. Append-only (BUILD_PLAN §2): add maps, never reorder or remove. The round machine
-// picks from `mapsFor(keepers)`; `?map=<id>` (debug only, SPEC §12.11) picks by id. Until CTMR1's
-// `zoo-r2`/`zoo-r3`/`zoo-r4` land, the v2 fixture fills every keeper count (BUILD_PLAN CTMR0).
+// picks from `mapsFor(keepers)`; `?map=<id>` (debug only, SPEC §12.11) picks by id, so any ring count
+// plays with any keeper count (#71). The generated zoos `zoo-r2`/`zoo-r3`/`zoo-r4` (CTMR1) replace
+// the v2 fixture, which stays reachable by id.
+import { BALANCE } from '../balance';
 import { FIXTURE_MAP } from './fixture';
-import { KEEPER_COUNTS, type KeeperCount, type MapDef } from './types';
+import { generateZoo } from './generate';
+import { KEEPER_COUNTS, type KeeperCount, type MapDef, type RingCount } from './types';
+
+/** The three zoo sizes, built once at load from the layout definition and BALANCE (SPEC §6.5). */
+export const ZOO_R2: MapDef = generateZoo(2);
+export const ZOO_R3: MapDef = generateZoo(3);
+export const ZOO_R4: MapDef = generateZoo(4);
+const ZOOS: Readonly<Record<RingCount, MapDef>> = { 2: ZOO_R2, 3: ZOO_R3, 4: ZOO_R4 };
 
 export const MAPS: Readonly<Record<KeeperCount, readonly MapDef[]>> = {
-  2: [FIXTURE_MAP],
-  3: [FIXTURE_MAP],
-  4: [FIXTURE_MAP],
+  2: [ZOOS[BALANCE.ringsByKeepers[2]]],
+  3: [ZOOS[BALANCE.ringsByKeepers[3]]],
+  4: [ZOOS[BALANCE.ringsByKeepers[4]]],
 };
 
 /** Debug-only maps, never picked by the round machine (`?map=<id>`, SPEC §12.11). */
@@ -32,5 +41,6 @@ export function mapById(id: string): MapDef | undefined {
 }
 
 export { FIXTURE_MAP };
+export { generateZoo, balanceDims, type ZooDims } from './generate';
 export type * from './types';
 export { BIOME_IDS, KEEPER_COUNTS } from './types';
