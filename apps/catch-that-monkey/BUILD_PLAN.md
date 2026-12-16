@@ -1514,13 +1514,13 @@ Rules:
 - **CTMR6**
   - [x] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
   - [x] Harness on all sizes; `reports/balance-c3.md`
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR7**
   - [x] `/mapview` v2 (top-down, `?3d=1`, walk mode, checks panel) + e2e
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR8**
   - [x] SPEC §12 refreshed, rev 7 note removed; full CTM e2e green
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C3 (block-out maps + block names, balance report, camera and phone re-checks); phone numbers in SPEC §12.1
 - **CTM10**
   - [ ] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
