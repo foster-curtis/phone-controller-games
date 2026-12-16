@@ -101,14 +101,21 @@ describe('TV views', () => {
     expect(hint.textContent).toContain('START');
   });
 
-  it('head start shows "Find the spare keys… 7" in every quadrant, then GO!', () => {
+  it('head start covers every quadrant ("Hats off in… 7") with no meter, then GO!, then the meter', () => {
     ui.show({ kind: 'headStart', endsInMs: 6_400 }, { hud: hudModel(4) });
     const overlays = [...document.body.querySelectorAll('[data-role=overlay]')];
     expect(overlays).toHaveLength(4);
-    for (const o of overlays) expect(o.textContent).toBe('Find the spare keys…7');
+    for (const o of overlays) {
+      expect(o.textContent).toBe('Hats off in…7');
+      expect(o.classList.contains('tv-cover')).toBe(true);
+    }
+    const meters = () => [...document.body.querySelectorAll<HTMLElement>('.tv-meter')];
+    expect(meters()).toHaveLength(4);
+    for (const m of meters()) expect(m.hidden).toBe(true);
     ui.show({ kind: 'go' }, { hud: hudModel(4) });
     for (const o of document.body.querySelectorAll('[data-role=overlay]'))
       expect(o.textContent).toBe('GO!');
+    for (const m of meters()) expect(m.hidden).toBe(false);
     ui.show({ kind: 'chase' }, { hud: hudModel(4) });
     for (const o of document.body.querySelectorAll<HTMLElement>('[data-role=overlay]'))
       expect(o.hidden).toBe(true);
@@ -161,6 +168,11 @@ describe('TV views', () => {
     expect(quads[1]!.style.left).toBe('640px');
     expect(quads[1]!.style.width).toBe('640px');
     expect(quads[1]!.style.height).toBe('720px');
+  });
+
+  it('results carry no gate or vine stat (rev 7)', () => {
+    ui.show(resultsView('caught', 4), {});
+    expect(q('[data-tv=results]')!.textContent).not.toMatch(/gate|vine|climb|swing/i);
   });
 
   it('results: headline and the two sides', () => {

@@ -1,6 +1,6 @@
 // Keeper controller (SPEC §6.13, §12.6): a floating joystick on the left, a big amber DIVE on the
 // right, nothing else (keepers watch the TV). During the head start DIVE is disabled and shows the
-// countdown. Input is state, not commands: the stick vector and the DIVE bit go out through
+// countdown and the stick is inert, so it sends zero (#84). Input is state, not commands: the stick vector and the DIVE bit go out through
 // controller-kit's `createInputSender` as `{t:'in', s:[x, y, buttons, seq]}`. One view serves both the
 // `keeper` and `headStart` screens, so a held thumb survives the head start ending.
 import { createHoldButton, createJoystick } from '@pcg/controller-kit';
@@ -25,6 +25,11 @@ export function createKeeperView(screen: KeeperScreen, ctx: ScreenCtx): View<Pho
   let name = '';
   let canDive = false;
   let bannerEl: HTMLElement | null = null;
+  // The head start (#84): the thumb may move, but the host gets a still stick. The raw vector is
+  // kept so a thumb held through "GO!" takes effect when the stick wakes.
+  let inert = false;
+  let raw = { x: 0, y: 0 };
+  const pushStick = () => sender.update(inert ? { x: 0, y: 0 } : raw);
 
   const setEnabled = (on: boolean) => {
     canDive = on;
@@ -43,6 +48,9 @@ export function createKeeperView(screen: KeeperScreen, ctx: ScreenCtx): View<Pho
 
   function apply(s: KeeperScreen): void {
     root.dataset.screen = s.kind;
+    const wasInert = inert;
+    inert = s.kind === 'headStart';
+    if (inert !== wasInert) pushStick();
     if (s.kind === 'headStart') {
       setEnabled(false);
       // Keepers only: the monkey's head start is the monkey view's.
@@ -66,7 +74,10 @@ export function createKeeperView(screen: KeeperScreen, ctx: ScreenCtx): View<Pho
     max: STICK_SCALE,
     idleOpacity: 0.55,
     easeBackMs: 120,
-    onChange: (x, y) => sender.update({ x, y }),
+    onChange: (x, y) => {
+      raw = { x, y };
+      pushStick();
+    },
     onTouch: (down) => sender.touch('stick', down),
   });
   const hold = createHoldButton(dive, (down) => {

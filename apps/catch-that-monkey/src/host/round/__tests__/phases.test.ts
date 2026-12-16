@@ -239,6 +239,15 @@ describe('phase edges and timers (SPEC §6.2)', () => {
     expect(ofType(out, 'startTimer')[0]).toMatchObject({ ms: ms(BALANCE.escapeIntroS) / 10 });
   });
 
+  it('"GO!" starts the chase with the hats-up and sting cues, once', () => {
+    const d = driver();
+    d.lobby(3);
+    d.start();
+    d.timer('intro');
+    expect(ofType(d.timer('headStart'), 'sfx').map((e) => e.cue)).toEqual(['hatsUp', 'goSting']);
+    expect(ofType(d.timer('go'), 'sfx')).toEqual([]);
+  });
+
   it('music follows the phases', () => {
     const d = driver();
     d.lobby(3);

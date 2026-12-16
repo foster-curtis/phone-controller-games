@@ -212,6 +212,21 @@ describe('keeper controller', () => {
     expect(dive.textContent).toBe('DIVE');
   });
 
+  it('the stick sends zero during the head start and wakes at GO', () => {
+    vi.useFakeTimers();
+    h = mount();
+    h.show({ kind: 'headStart', role: 'keeper', endsInMs: 7000 });
+    const zone = h.screen('headStart')!.querySelector('[data-role=stick-zone]')!;
+    pointer(zone, 'pointerdown', 2, 100, 100);
+    pointer(zone, 'pointermove', 2, 100, 164);
+    vi.advanceTimersByTime(300);
+    expect(inputs(h).length).toBeGreaterThan(0);
+    expect(inputs(h).every((t) => t[0] === 0 && t[1] === 0)).toBe(true);
+    h.show({ kind: 'keeper', color: 'crimson', name: 'Sam', canDive: true });
+    vi.advanceTimersByTime(300);
+    expect(inputs(h).at(-1)![1]).toBe(100); // the held thumb counts from GO
+  });
+
   it('canDive false disables DIVE and drops a held bit', () => {
     h = mount();
     h.show({ kind: 'keeper', color: 'crimson', name: 'Sam', canDive: true });

@@ -1,4 +1,5 @@
-// HUD components (SPEC §6.9 distance meter #58, §6.12 TV presentation, §6.14 "Reconnecting…").
+// HUD components (SPEC §6.9 distance meter #58, §6.12 TV presentation incl. the covered head start
+// #78/#84, §6.14 "Reconnecting…").
 // Each component is a DOM element the host positions by a rectangle it is given (CTM9 supplies the
 // rectangles; BUILD_PLAN CTM6). Updates happen in place so a per-frame call leaves the DOM alone.
 // Quadrants get no borders: the keeper's color lives only in the name tag (§6.0, §6.12).
@@ -9,7 +10,8 @@ import { h, place, setText } from './dom';
 import { formatClock, formatMeters, meterState, type MeterState } from './format';
 import type { HudModel, QuadrantOverlay, QuadrantVM, Rect } from './types';
 
-export const COUNTDOWN_TEXT = 'Find the spare keys…';
+/** Head start (#78): the hats are over the keepers' eyes, so the quadrant is fully covered. */
+export const COUNTDOWN_TEXT = 'Hats off in…';
 export const GO_TEXT = 'GO!';
 export const RECONNECTING_TEXT = 'Reconnecting…';
 
@@ -66,7 +68,7 @@ export function createRoundTimer(): { el: HTMLElement; update(ms: number): void 
   return { el, update: (ms) => setText(el, formatClock(ms)) };
 }
 
-/** Head-start countdown and GO! over a quadrant (§6.12): "Find the spare keys… 7". */
+/** Head-start cover ("Hats off in… 7", full quadrant, no view) and the GO! banner (§6.12). */
 export function createQuadrantOverlay(): { el: HTMLElement; update(o: QuadrantOverlay): void } {
   const el = h('div', 'tv-overlay');
   el.dataset.role = 'overlay';
@@ -78,6 +80,7 @@ export function createQuadrantOverlay(): { el: HTMLElement; update(o: QuadrantOv
     update(o) {
       el.hidden = o.kind === 'none';
       el.dataset.overlay = o.kind;
+      el.classList.toggle('tv-cover', o.kind === 'countdown');
       setText(label, o.kind === 'countdown' ? COUNTDOWN_TEXT : '');
       setText(big, o.kind === 'countdown' ? String(o.seconds) : o.kind === 'go' ? GO_TEXT : '');
     },
@@ -103,6 +106,8 @@ export function createQuadrant(): {
       place(el, rect);
       tag.update(vm.name, vm.color);
       meter.update(vm.distanceM);
+      // The meter stays off until "GO!" (§6.9, #84): the head start shows only the cover.
+      meter.el.hidden = o.kind === 'countdown';
       overlay.update(o);
       reconnect.hidden = !vm.reconnecting;
     },

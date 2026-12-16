@@ -1504,8 +1504,8 @@ Rules:
   - [ ] TV renderer: covered head start, overview v2 + e2e; draw calls logged
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR5**
-  - [ ] Round machine (map by count, `go`, survival from GO) + tests
-  - [ ] TV HUD (covered head start, meter off until GO) + phone screens + tests
+  - [x] Round machine (map by count, `go`, survival from GO) + tests
+  - [x] TV HUD (covered head start, meter off until GO) + phone screens + tests (checks pending CTMR1/CTMR4: title scene on `zoo-r3` shows the fixture until they merge)
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR6**
   - [ ] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
@@ -1922,6 +1922,11 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR0] decision: `/mapview` is a stub on the fixture (top-down blocks, colliders, ramps, ledges, slides with arrows, block table, walk mode on static colliders, `?3d=1`; no seed stepper, no map checks) and `e2e/ctm8-mapview.spec.ts` checks only that, because CTMR7 rebuilds the viewer.
 - [CTMR0] decision: the test arena for sim tests is `openArena(across, …)` in `src/shared/sim/__tests__/fixtures.ts` (a v2 `MapDef`, walled, flat, nothing inside, the plaza far off the map), because the old pen and arena fixtures were rev 6 maps.
 - [CTMR0] decision: tests that check removed names (`BTN_CLIMB`, removed balance keys, `setDoor`) spell them in parts, because the acceptance grep must print nothing over `src/`.
+- [CTMR5] decision: most of the round machine, results and phone results were already rev 7 after CTMR0 (the `go` names, `startChase`, survival from the `go` tick, the registry pick by keeper count with no roll, no gate/vine stats), so CTMR5 added tests for them and only the `hatsUp` and `goSting` sfx effects at "GO!", because the plan names the cue effects and CTM12/CTM14 own the rest.
+- [CTMR5] decision: the meter stays off through the head start and appears with the "GO!" banner (the `go` view), because SPEC §6.9 shows it "from GO!".
+- [CTMR5] decision: the head-start cover is the quadrant's `.tv-cover` overlay (opaque `--surface-strong`, name tag stays on top), "Hats off in… N", because a view-less quadrant is what #78 describes; CTMR4's renderer need not hide the 3D view itself.
+- [CTMR5] decision: the keeper phone keeps the raw stick vector and sends zero while `headStart` shows, then sends it at once on `keeper` (a held thumb counts from GO), because the host's 250 ms staleness rule needs a steady stream and #84 makes the stick inert.
+- [CTMR5] decision: the title scene reads `mapById('zoo-r3') ?? FIXTURE_MAP`, staged from `plaza.center`, `fountainRadius` and `plaza.height`, because CTMR1 may not be merged yet; no contract changed.
 
 ## 9. Final handoff (and early setup)
 

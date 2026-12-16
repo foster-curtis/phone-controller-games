@@ -1,11 +1,13 @@
-// TV title / lobby backdrop (SPEC §6.12, §6.17): the v2 fixture map rendered live in three.js
-// behind the DOM lobby, with a slow orbiting camera, the monkey idling on the plaza south of the
-// fountain and two keepers idling nearby. A staged sim snapshot, never stepped: no game logic runs
-// here. CTMR0 placeholder; the rev 7 build swaps in the real maps and adds the escape intro.
+// TV title / lobby backdrop (SPEC §6.12, §6.17, §6.5): the plaza of `zoo-r3` rendered live in
+// three.js behind the DOM lobby (through the art boundary's `createZooModel`, inside `World`), with a
+// slow orbiting camera, the monkey idling on the plaza south of the fountain and two keepers idling
+// nearby. A staged sim snapshot, never stepped: no game logic runs here. Until CTMR1 lands the
+// registry has no `zoo-r3`, so the fixture stands in (grey blocks until CTMR4's block-out).
 import * as THREE from 'three';
+import { FIXTURE_MAP, mapById } from '../../content/maps';
 import { yawOf } from '../../shared/sim/geom';
+import { toZooMap } from '../../shared/sim/map';
 import { createSim, snapshot, type SimState } from '../../shared/sim/sim';
-import { FIXTURE_ZOO } from '../../shared/sim/zoo';
 import { World } from '../../shared/render/world';
 
 /** Orbit: one lap in this many seconds, around the characters on the plaza. */
@@ -28,18 +30,27 @@ export interface TitleScene {
   destroy(): void;
 }
 
-/** The plaza point the scene centres on: south of the fountain. */
-const SPOT = { x: FIXTURE_ZOO.def.plaza.center.x, z: FIXTURE_ZOO.def.plaza.center.z + 2.5 };
+/** The title map: `zoo-r3`'s plaza (§6.5), the fixture until the generated maps are registered. */
+const TITLE_MAP_ID = 'zoo-r3';
+const ZOO = toZooMap(mapById(TITLE_MAP_ID) ?? FIXTURE_MAP);
+
+const PLAZA_Y = ZOO.def.plaza.height;
+
+/** The plaza point the scene centres on: just south of the fountain. */
+const SPOT = {
+  x: ZOO.def.plaza.center.x,
+  z: ZOO.def.plaza.center.z + ZOO.def.plaza.fountainRadius + 1,
+};
 
 /** The monkey on the plaza, two keepers a few meters off, all facing it. */
 function stage(): SimState {
-  const state = snapshot(createSim(FIXTURE_ZOO, 2).state);
-  const monkey = { x: SPOT.x, z: SPOT.z + 2.2 };
+  const state = snapshot(createSim(ZOO, 2).state);
+  const monkey = { x: SPOT.x, z: SPOT.z + 1.6 };
   state.monkey.pos = monkey;
   state.monkey.facing = yawOf({ x: 0, z: 1 });
   const spots = [
-    { x: SPOT.x - 3.4, z: SPOT.z + 5.6 },
-    { x: SPOT.x + 3.8, z: SPOT.z + 5.2 },
+    { x: SPOT.x - 3.4, z: SPOT.z + 4.4 },
+    { x: SPOT.x + 3.8, z: SPOT.z + 4 },
   ];
   state.keepers.forEach((k, i) => {
     k.pos = spots[i]!;
@@ -62,11 +73,11 @@ export function createTitleScene(parent: HTMLElement): TitleScene {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   parent.append(canvas);
 
-  const world = new World(FIXTURE_ZOO, 2, { shadows: true, far: FAR, seed: SEED });
+  const world = new World(ZOO, 2, { shadows: true, far: FAR, seed: SEED });
   const state = stage();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.2, FAR);
-  const center = new THREE.Vector3(SPOT.x, 0, SPOT.z + 3.6);
-  const aim = center.clone().setY(AIM_HEIGHT);
+  const center = new THREE.Vector3(SPOT.x, PLAZA_Y, SPOT.z + 2.8);
+  const aim = center.clone().setY(PLAZA_Y + AIM_HEIGHT);
 
   let frames = 0;
   let raf = 0;
@@ -87,7 +98,7 @@ export function createTitleScene(parent: HTMLElement): TitleScene {
     const a = Math.PI * 0.3 + (t / ORBIT_S) * Math.PI * 2;
     camera.position.set(
       center.x + Math.cos(a) * ORBIT_RADIUS,
-      ORBIT_HEIGHT,
+      PLAZA_Y + ORBIT_HEIGHT,
       center.z + Math.sin(a) * ORBIT_RADIUS,
     );
     camera.lookAt(aim);

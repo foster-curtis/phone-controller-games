@@ -253,7 +253,13 @@ export function createRoom(opts: RoomOptions): RoomMachine {
       startTimer('headStart', PHASE_MS.headStart);
     } else if (id === 'headStart' && s.phase === 'headStart') {
       s.phase = 'go';
-      out.push({ type: 'startChase' }, { type: 'music', state: 'chase' });
+      // "GO!" (§6.16, #78): hats up, the sting, the chase loop. Other cues are CTM12/CTM14's.
+      out.push(
+        { type: 'startChase' },
+        { type: 'sfx', cue: 'hatsUp' },
+        { type: 'sfx', cue: 'goSting' },
+        { type: 'music', state: 'chase' },
+      );
       startTimer('go', PHASE_MS.go);
     } else if (id === 'go' && s.phase === 'go') {
       s.phase = 'chase'; // the sim's own round clock decides time up from here

@@ -328,6 +328,16 @@ body {
   text-align: center;
 }
 
+/* Head start (#78): the quadrant is fully covered, no view and no meter; the tag stays on top. */
+.tv-cover {
+  background: var(--surface-strong);
+  z-index: 1;
+}
+
+.tv-quad > .tv-tag {
+  z-index: 2;
+}
+
 .tv-overlay-label,
 .tv-overlay-big {
   margin: 0;
@@ -486,7 +496,7 @@ body {
 
 [data-gallery]:is(
   [data-view='headStart'],
-  [data-view='gateOpen'],
+  [data-view='go'],
   [data-view='chase'],
   [data-view='paused'],
   [data-view='resume']
