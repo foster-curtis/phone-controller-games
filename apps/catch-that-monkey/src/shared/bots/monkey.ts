@@ -1,11 +1,24 @@
-// Monkey brain (BUILD_PLAN CTM7; SPEC §6.5 loops round blocks). Calm (no keeper near): it runs
-// loops round the block beside it. Threatened: it flees by flow field, to the spot it reaches
-// before every keeper by the widest margin (a field from the keepers against a field from itself).
-// Through the head start (keepers frozen) it runs off and loops. One `InputSource`; it sees the
-// keepers `reactionTicks` late. CTMR0 removed the gate and vine shortcuts; CTMR6 adds slides.
+// Monkey brain (BUILD_PLAN CTM7, CTMR6; SPEC §6.5 loops round blocks, junctions, courts and
+// slides, §6.8). Head start (keepers frozen): it runs off to a far spot of the zoo, down a plaza slide
+// where that is the quick way. Calm (no keeper near): it runs loops round the block (or water piece)
+// beside it, turning the way the nearest keeper needs longer to reach. Threatened: it flees by flow
+// field to the spot it reaches before every keeper by the widest margin (a field from the keepers
+// against a field from itself, both over the nav with its one-way slides): that choice is its
+// junction choice, made again every few ticks. Shop courts score a little higher (kiosks to weave
+// round). A slide whose top it reaches first and whose bottom no keeper is near is an escape: it
+// can't be caught on it (#81) and nobody can follow it up. One `InputSource`; it sees the keepers
+// `reactionTicks` late.
 import { rngStream, type Rng } from '@pcg/game-kit';
-import { dist, type Vec2 } from '../sim/geom';
-import { cellCenter, cellIndex, distanceField, downhill, lineClear, nearestFree } from '../sim/nav';
+import { closestOnSegment, dist, type Vec2 } from '../sim/geom';
+import {
+  cellCenter,
+  cellIndex,
+  distanceField,
+  downhill,
+  lineClear,
+  nearestFree,
+  type NavLink,
+} from '../sim/nav';
 import type { InputSource, SimState } from '../sim/types';
 import { Delay, stick, type Skill } from './skill';
 import { edgeDistance, LOOP_GAP, type BotWorld, type Structure } from './world';
@@ -18,25 +31,38 @@ export interface MonkeyBrainOptions {
 /** Bot knobs, not gameplay tuning (bots are debug and harness only, SPEC §12.12 #9). */
 export const MONKEY_BOT = {
   /** Keepers nearer than this (meters, by skill 0 → 1) make the monkey flee. */
-  flee: [6, 11] as const,
+  flee: [9, 16] as const,
   /** Flee spots up to this far by path, meters. */
   fleeRange: 18,
   /** Flee spots nearer than this are no plan, meters. */
-  fleeMin: 3,
+  fleeMin: 5,
   /** Margins above this don't count for more (a far spot is not better for being far), meters. */
-  marginCap: 8,
+  marginCap: 6,
+  /** Weight and cap (meters) of a spot's distance from the nearest keeper by path. */
+  clearW: 0.6,
+  clearCap: 20,
   /** Within this of a keeper, turning off its line costs up to turnCost (meters of margin). */
   turnRange: 6,
   turnCost: 5,
   /** Score head start of the spot it is already running to (meters of margin). */
   commit: 3,
-  /** Spots this near the boundary hedge lose score (corners are traps), meters. */
-  edge: 4,
+  /** Spots this near the outer wall lose score (the outer ring has junctions on one side only). */
+  edge: 6,
+  /** Score lost per meter inside `edge`. */
+  edgeW: 0.8,
   /** Loop round structures whose edge is within this, meters. */
   loopRange: 12,
-  /** Moving less than stuckM meters in stuckTicks ticks (not climbing) counts as stuck. */
+  /** Moving less than stuckM meters in stuckTicks ticks (not sliding) counts as stuck. */
   stuckTicks: 90,
   stuckM: 2.5,
+  /** Score bonus of a spot inside a shop court (meters of margin). */
+  court: 1.5,
+  /** Score bonus of a slide escape (meters of margin): it can't be caught on it (#81). */
+  slide: 3,
+  /** A slide escape needs the top this many meters sooner than every keeper. */
+  slideLead: 1.5,
+  /** Head start: run to a spot at least this far (meters) from the plaza's center. */
+  headStartFar: 14,
 } as const;
 
 interface Goal {
@@ -57,15 +83,20 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
   let loop: { s: Structure; way: number } | null = null;
   const trail = new Delay<Vec2>(MONKEY_BOT.stuckTicks + 1);
   let forcedUntil = 0;
+  let leftPlaza = false;
   /** The monkey's velocity as of this read. */
   let vel: Vec2 = { x: 0, z: 0 };
 
-  // Per cell: a penalty near the map's edge (corners are traps).
+  // Per cell: a penalty near the outer wall.
   const cellPenalty = new Float32Array(cg.cols * cg.rows);
+  const wall = world.map.def.wall.outline;
   for (let i = 0; i < cellPenalty.length; i++) {
+    if (!cg.free[i]) continue;
     const c = cellCenter(cg, i);
-    const edge = Math.min(c.x, c.z, world.map.width - c.x, world.map.depth - c.z);
-    cellPenalty[i] = edge < MONKEY_BOT.edge ? MONKEY_BOT.edge - edge : 0;
+    let edge = Infinity;
+    for (let j = 0; j < wall.length; j++)
+      edge = Math.min(edge, dist(c, closestOnSegment(c, wall[j]!, wall[(j + 1) % wall.length]!)));
+    cellPenalty[i] = edge < MONKEY_BOT.edge ? (MONKEY_BOT.edge - edge) * MONKEY_BOT.edgeW : 0;
   }
 
   /**
@@ -119,12 +150,14 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
    */
   function fleeGoal(ks: readonly Vec2[], me: Vec2): Goal {
     const sources = ks.map(coarseCell).filter((i) => i >= 0);
-    const kf = distanceField(cg, sources);
-    const start = coarseCell(me);
-    const mf = distanceField(cg, start >= 0 ? [start] : []);
     const lo = MONKEY_BOT.fleeMin / cs;
     const hi = MONKEY_BOT.fleeRange / cs;
     const cap = MONKEY_BOT.marginCap / cs;
+    // Bounded: a keeper farther than the farthest spot plus the margin cap changes no score.
+    const clearCap = MONKEY_BOT.clearCap / cs;
+    const kf = distanceField(cg, sources, { maxCost: hi + Math.max(cap, clearCap) });
+    const start = coarseCell(me);
+    const mf = distanceField(cg, start >= 0 ? [start] : [], { maxCost: hi });
     // With a keeper close behind, every turn lets it gain: spots off the line it's running
     // cost more the sharper the turn.
     const near = nearestOf(ks, me);
@@ -134,7 +167,8 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
       const dm = mf[i]!;
       if (!(dm >= lo && dm <= hi)) return -Infinity;
       const margin = Math.min(kf[i]! - dm, cap);
-      let sc = (margin + 0.25 * Math.min(kf[i]!, 16 / cs)) * cs - cellPenalty[i]!;
+      let sc = (margin + MONKEY_BOT.clearW * Math.min(kf[i]!, clearCap)) * cs - cellPenalty[i]!;
+      if (world.courtCells[i]) sc += MONKEY_BOT.court;
       if (turnCost) {
         const c = cellCenter(cg, i);
         const d = dist(c, me) || 1;
@@ -161,8 +195,41 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
         best = i;
       }
     }
+    // Slide escapes: a top it reaches well before every keeper, scored at the landing.
+    let escape: Vec2 | null = null;
+    for (const l of cg.links ?? []) {
+      const dTop = mf[l.from]!;
+      if (!(dTop <= hi) || kf[l.from]! - dTop < MONKEY_BOT.slideLead / cs) continue;
+      const sc = scoreAt(l.to) + MONKEY_BOT.slide;
+      if (Number.isFinite(sc) && sc > bestScore) {
+        bestScore = sc;
+        escape = landing(l);
+      }
+    }
+    if (escape) return { at: escape, flee: true };
     if (best < 0) return { at: me, flee: true };
     return { at: world.walkable(cellCenter(cg, best)), flee: true };
+  }
+
+  /** A spot just past a slide's landing, so the run goes on after it. */
+  function landing(l: NavLink): Vec2 {
+    const sl = world.map.slides.find((x) => x.id === l.slide)!;
+    const prev = sl.lane[sl.lane.length - 2] ?? sl.top;
+    const d = dist(prev, sl.bottom) || 1;
+    const p = {
+      x: sl.bottom.x + ((sl.bottom.x - prev.x) / d) * 1.5,
+      z: sl.bottom.z + ((sl.bottom.z - prev.z) / d) * 1.5,
+    };
+    return lineClear(grid, sl.bottom, p) ? p : world.walkable(sl.bottom);
+  }
+
+  /** Head start: a far spot of the zoo (seeded), reached by flow field (slides included). */
+  function headStartGoal(): Goal {
+    const c = world.map.def.plaza.center;
+    const far = world.map.waypoints.filter((p) => dist(p, c) >= MONKEY_BOT.headStartFar);
+    const pool = far.length ? far : world.map.waypoints;
+    if (!pool.length) return { at: world.walkable(c), flee: false };
+    return walkTo(rng.pick(pool));
   }
 
   function loopGoal(ks: readonly Vec2[], me: Vec2): Goal {
@@ -209,7 +276,12 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
   function plan(state: Readonly<SimState>, ks: readonly Vec2[]): void {
     const me = state.monkey.pos;
     lastPlan = state.tick;
-    // Frozen keepers are no threat yet (§6.2 step 5).
+    // Frozen keepers are no threat yet (§6.2 step 5): run off, then loop.
+    if (state.simPhase === 'headStart' && !leftPlaza) {
+      goal = headStartGoal();
+      leftPlaza = true;
+      return;
+    }
     const near = state.simPhase === 'headStart' ? Infinity : nearestOf(ks, me);
     if (near < flee) {
       loop = null;
@@ -260,7 +332,13 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
       // A keeper closing in ends any forced run.
       if (arrived || near < flee) forcedUntil = 0;
       const every = goal?.flee ? fleeReplan : skill.replanTicks;
-      if (!goal || arrived || (state.tick >= forcedUntil && state.tick - lastPlan >= every))
+      // The head start's run-off holds until it gets there.
+      const hold = state.simPhase === 'headStart' && leftPlaza && !arrived;
+      if (
+        !goal ||
+        arrived ||
+        (!hold && state.tick >= forcedUntil && state.tick - lastPlan >= every)
+      )
         plan(state, ks);
 
       const dir = steer(m.pos, goal!);

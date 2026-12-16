@@ -1,4 +1,5 @@
-// Headless bot rounds and their numbers (BUILD_PLAN CTM7, CTM15; SPEC §6.2, §6.11, §7, §12.11):
+// Headless bot rounds and their numbers (BUILD_PLAN CTM7, CTMR6, CTM15; SPEC §6.2, §6.11, §7,
+// §10.5, §12.11):
 // a round runs the sim's real phases (the head start with the keepers frozen for
 // BALANCE.headStartS, then `startChase()` and the chase to a catch or time up) with bots on every body, seeded, and
 // records what the balance report needs. `scripts/harness.ts` parses the command line and writes
@@ -37,6 +38,10 @@ export interface RoundResult {
   spreadM: number;
   /** Share of chase ticks each keeper was the nearest keeper (sums to 1). */
   nearestShare: number[];
+  /** Slides the monkey took (`slideStart` events, BUILD_PLAN §8 CTMR2), head start included. */
+  monkeySlides: number;
+  /** Slides keepers took, all keepers together. */
+  keeperSlides: number;
 }
 
 export function runRound(spec: RoundSpec): RoundResult {
@@ -54,6 +59,8 @@ export function runRound(spec: RoundSpec): RoundResult {
     keepers: Array.from({ length: n }, () => ({ x: 0, z: 0, button: false })),
   };
   const missGaps: number[] = [];
+  let monkeySlides = 0;
+  let keeperSlides = 0;
   let spreadSum = 0;
   let spreadTicks = 0;
   const headStart = ticks(BALANCE.headStartS);
@@ -62,7 +69,14 @@ export function runRound(spec: RoundSpec): RoundResult {
   while (sim.state.simPhase !== 'frozen' && sim.state.tick < limit) {
     if (sim.state.simPhase === 'headStart' && sim.state.tick >= headStart) sim.startChase();
     fillBotInputs(bots, sim.state, inputs);
-    for (const e of sim.step(inputs)) if (e.type === 'miss') missGaps.push(e.netDistance);
+    for (const e of sim.step(inputs)) {
+      // A ledge-blocked miss isn't a near miss (rev 7 answers Q5).
+      if (e.type === 'miss' && !e.blocked) missGaps.push(e.netDistance);
+      if (e.type === 'slideStart') {
+        if (e.body < 0) monkeySlides++;
+        else keeperSlides++;
+      }
+    }
     if (sim.state.simPhase === 'chase' && n > 1) {
       const ks = sim.state.keepers;
       let sum = 0;
@@ -89,6 +103,8 @@ export function runRound(spec: RoundSpec): RoundResult {
     missGaps,
     spreadM: spreadTicks ? spreadSum / spreadTicks : 0,
     nearestShare: s.stats.nearestTicks.map((t) => t / nearestTotal),
+    monkeySlides,
+    keeperSlides,
   };
 }
 
@@ -98,6 +114,8 @@ export const NEAR_MISS_BINS = [0, 0.25, 0.5, 1, 2] as const;
 export interface Summary {
   mapId: string;
   keepers: number;
+  keeperSkill: number;
+  monkeySkill: number;
   rounds: number;
   catchRate: number;
   survivalS: { p25: number; median: number; p75: number };
@@ -106,6 +124,13 @@ export interface Summary {
   /** Per round. */
   dives: number;
   misses: number;
+  /** All dives over all catches (Infinity-free: 0 with no catch). */
+  divesPerCatch: number;
+  /** Per round: slides by the monkey, by all keepers. */
+  monkeySlides: number;
+  keeperSlides: number;
+  /** Share of rounds the monkey took at least one slide. */
+  monkeySlideRounds: number;
   /** Mean pairwise keeper distance through the chase, meters (mean over rounds). */
   spreadM: number;
   /**
@@ -127,7 +152,10 @@ export function quantile(sorted: readonly number[], q: number): number {
 const mean = (xs: readonly number[]): number =>
   xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 
-export function summarize(results: readonly RoundResult[]): Summary {
+export function summarize(
+  results: readonly RoundResult[],
+  skills: { keeperSkill: number; monkeySkill: number } = { keeperSkill: 0, monkeySkill: 0 },
+): Summary {
   const surv = results.map((r) => r.survivalS).sort((a, b) => a - b);
   const nearMiss = NEAR_MISS_BINS.map(() => 0);
   for (const r of results)
@@ -141,6 +169,8 @@ export function summarize(results: readonly RoundResult[]): Summary {
   return {
     mapId: results[0]?.mapId ?? '',
     keepers: results[0]?.keepers ?? 0,
+    keeperSkill: skills.keeperSkill,
+    monkeySkill: skills.monkeySkill,
     rounds: results.length,
     catchRate: share((r) => r.outcome === 'caught'),
     survivalS: {
@@ -151,6 +181,13 @@ export function summarize(results: readonly RoundResult[]): Summary {
     nearMiss,
     dives: mean(results.map((r) => r.dives)),
     misses: mean(results.map((r) => r.misses)),
+    divesPerCatch: (() => {
+      const caught = results.filter((r) => r.outcome === 'caught').length;
+      return caught ? results.reduce((a, r) => a + r.dives, 0) / caught : 0;
+    })(),
+    monkeySlides: mean(results.map((r) => r.monkeySlides)),
+    keeperSlides: mean(results.map((r) => r.keeperSlides)),
+    monkeySlideRounds: share((r) => r.monkeySlides > 0),
     spreadM: mean(results.map((r) => r.spreadM)),
     nearestSpread: mean(
       results.map((r) =>
@@ -175,7 +212,16 @@ export interface SuiteOptions {
 }
 
 export interface SuiteResult {
-  cells: { summary: Summary; results: RoundResult[] }[];
+  /** `runS`: wall-clock seconds the cell took (the harness script sets it; never compared). */
+  cells: { summary: Summary; results: RoundResult[]; runS?: number }[];
+}
+
+/**
+ * The keeper counts a map is tested at (SPEC §10.5 "test each keeper count on the neighboring ring
+ * counts too"): of `keepers`, its own count (`home`) and the counts one either side.
+ */
+export function neighbourCounts(home: number, keepers: readonly number[]): number[] {
+  return keepers.filter((k) => Math.abs(k - home) <= 1);
 }
 
 export function runSuite(opts: SuiteOptions): SuiteResult {
@@ -194,7 +240,7 @@ export function runSuite(opts: SuiteOptions): SuiteResult {
           monkeyBrain: opts.monkeyBrain,
         }),
       );
-    const summary = summarize(results);
+    const summary = summarize(results, opts);
     opts.onCell?.(summary);
     cells.push({ summary, results });
   }

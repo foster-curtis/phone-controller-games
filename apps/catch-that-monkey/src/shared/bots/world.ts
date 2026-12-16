@@ -1,12 +1,14 @@
-// What the bots know about the zoo (BUILD_PLAN CTM7; SPEC §6.5): the walk grid, cached flow
-// fields and the structures a chase loops around (§6.5 "the loop around a single block"). Built
-// once per round from the map; never from the sim's internals. Plain TS and deterministic. CTMR0
-// removed the gate and vine shortcuts and the enclosure; CTMR6 rebuilds the bots for rev 7.
+// What the bots know about the zoo (BUILD_PLAN CTM7, CTMR6; SPEC §6.5): the nav over the compiled
+// map (walk grid with heights, ledges as walls, ramps walkable, slides as one-way links), cached
+// flow fields, and the structures a chase loops round (§6.5 "the loop around a single block"):
+// every block (solid ones and shop courts) and the water pieces round the plaza. Built once per
+// map and shared by every round on it (a pure function of the map, so seeds still replay). Plain
+// TS and deterministic.
 import { BALANCE } from '../../content/balance';
-import { dist, type Vec2 } from '../sim/geom';
-import { staticColliders, type ZooMap } from '../sim/map';
+import { closestOnSegment, dist, pointInPoly, type Vec2 } from '../sim/geom';
+import type { ZooMap } from '../sim/map';
 import {
-  buildGrid,
+  buildNav,
   cellCenter,
   cellIndex,
   createFieldCache,
@@ -16,26 +18,33 @@ import {
   type NavGrid,
 } from '../sim/nav';
 
-/** Something to run round: a solid block or the fountain (center plus an outline). */
+export type StructureKind = 'solid' | 'court' | 'water' | 'fountain';
+
+/** Something to run round: a block, a water piece or the fountain (its outline and centroid). */
 export interface Structure {
+  id: string;
+  kind: StructureKind;
   center: Vec2;
-  /** Circle radius, or the rect's half extents (hx, hz) with r = 0. */
-  r: number;
-  hx: number;
-  hz: number;
+  outline: readonly Vec2[];
+  /** Mean distance from the center to the outline, meters (how big a loop it makes). */
+  size: number;
+  /** Farthest outline point from the center, meters. */
+  reach: number;
 }
 
 export interface BotWorld {
   readonly map: ZooMap;
-  /** The walk grid (0.5 m cells) every bot steers on. */
+  /** The walk grid (0.5 m cells) every bot steers on, with the slide links. */
   readonly grid: NavGrid;
-  /** A 1 m copy for whole-map sweeps (the monkey's flee scoring): a quarter of the cells. */
+  /** A 1 m copy for whole-map sweeps (the monkey's flee scoring), with the slide links. */
   readonly coarse: NavGrid;
-  /** Cached flow fields on `grid`. */
+  /** Cached flow fields on `grid` (toward a point; slides taken where they're the way). */
   readonly fields: FieldCache;
   readonly structures: readonly Structure[];
-  /** Structures big enough to loop round (§6.5): a tree is too small to hide behind. */
+  /** Structures big enough to loop round (§6.5): a kiosk is too small to hide behind. */
   readonly loops: readonly Structure[];
+  /** 1 on coarse cells inside a shop court (the monkey weaves its kiosks, §6.5). */
+  readonly courtCells: Uint8Array;
   /** Path meters from p to q (via the cached field toward q), Infinity if unreachable. */
   path(p: Vec2, q: Vec2): number;
   /** p if it is walkable, else the nearest walkable point (or p if none is near). */
@@ -52,37 +61,100 @@ export const COARSE_CELL = 1;
 /** Ring clearance round a structure for pincer targets and flee spots (meters off its edge). */
 export const RING_GAP = 1.3;
 /** The monkey's loop hugs the structure closer, so a chaser has no inside track (meters). */
-export const LOOP_GAP = 0.8;
-/** Smallest structure worth a loop: radius, or the smaller half extent of a rect (meters). */
+export const LOOP_GAP = 1;
+/** Smallest structure worth a loop: its mean center-to-edge distance (meters). */
 export const LOOP_MIN_SIZE = 1.5;
 
-export function createBotWorld(map: ZooMap): BotWorld {
-  // One grid for everyone at the larger radius: a path a keeper fits through fits the monkey too.
-  const colliders = staticColliders(map);
-  const grid = buildGrid(map.width, map.depth, colliders, BALANCE.keeperRadius);
-  // 1 m cells: a 4 m path still opens, at a quarter of the cost per field.
-  const coarse = buildGrid(map.width, map.depth, colliders, BALANCE.keeperRadius, COARSE_CELL);
-  const fields = createFieldCache(grid, 2);
+const worlds = new WeakMap<ZooMap, BotWorld>();
 
-  // Solid blocks (by their bounding box) and the fountain: what a chase loops round (§6.5).
-  const structures: Structure[] = [];
-  for (const b of map.def.blocks) {
-    if (b.kind !== 'solid') continue;
-    const bb = bounds(b.outline);
-    structures.push({
-      center: { x: (bb.x0 + bb.x1) / 2, z: (bb.z0 + bb.z1) / 2 },
-      r: 0,
-      hx: (bb.x1 - bb.x0) / 2,
-      hz: (bb.z1 - bb.z0) / 2,
-    });
+/** The bots' world for a map (built on first use, then shared). */
+export function createBotWorld(map: ZooMap): BotWorld {
+  let w = worlds.get(map);
+  if (!w) worlds.set(map, (w = buildWorld(map)));
+  return w;
+}
+
+function centroid(pts: readonly Vec2[]): Vec2 {
+  let a = 0;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!;
+    const q = pts[(i + 1) % pts.length]!;
+    const cr = p.x * q.z - q.x * p.z;
+    a += cr;
+    cx += (p.x + q.x) * cr;
+    cz += (p.z + q.z) * cr;
   }
+  if (Math.abs(a) < 1e-9) {
+    const n = pts.length || 1;
+    return {
+      x: pts.reduce((s, p) => s + p.x, 0) / n,
+      z: pts.reduce((s, p) => s + p.z, 0) / n,
+    };
+  }
+  return { x: cx / (3 * a), z: cz / (3 * a) };
+}
+
+function structureOf(id: string, kind: StructureKind, outline: readonly Vec2[]): Structure {
+  const center = centroid(outline);
+  const size = outline.reduce((s, p) => s + dist(p, center), 0) / (outline.length || 1);
+  const reach = outline.reduce((m, p) => Math.max(m, dist(p, center)), 0);
+  return { id, kind, center, outline, size, reach };
+}
+
+function buildWorld(map: ZooMap): BotWorld {
+  // One grid for everyone at the larger radius: a path a keeper fits through fits the monkey too.
+  const grid = buildNav(map, BALANCE.keeperRadius);
+  // 1 m cells: a 4 m path still opens, at a quarter of the cost per field.
+  const coarse = buildNav(map, BALANCE.keeperRadius, COARSE_CELL);
+  const fields = createFieldCache(grid, 2, 640);
+
+  const structures: Structure[] = [];
+  for (const b of map.def.blocks)
+    structures.push(structureOf(b.id, b.kind === 'court' ? 'court' : 'solid', b.outline));
+  map.def.water.forEach((w, i) => structures.push(structureOf(`water${i}`, 'water', w)));
   const pz = map.def.plaza;
-  structures.push({ center: { ...pz.center }, r: pz.fountainRadius, hx: 0, hz: 0 });
+  const fountain = Array.from({ length: 16 }, (_, i) => ({
+    x: pz.center.x + Math.cos((i / 16) * 2 * Math.PI) * pz.fountainRadius,
+    z: pz.center.z + Math.sin((i / 16) * 2 * Math.PI) * pz.fountainRadius,
+  }));
+  structures.push(structureOf('fountain', 'fountain', fountain));
+
+  const courtCells = new Uint8Array(coarse.cols * coarse.rows);
+  const courts = map.def.blocks.filter((b) => b.kind === 'court');
+  for (let i = 0; i < courtCells.length; i++) {
+    if (!coarse.free[i]) continue;
+    const c = cellCenter(coarse, i);
+    if (courts.some((b) => pointInPoly(c, b.outline))) courtCells[i] = 1;
+  }
 
   function walkable(p: Vec2): Vec2 {
     const i = nearestFree(grid, p, 6);
     if (i < 0) return p;
     return i === cellIndex(grid, p) ? p : cellCenter(grid, i);
+  }
+
+  function ring(s: Structure, ang: number, gap: number): Vec2 {
+    const c = Math.cos(ang);
+    const sn = Math.sin(ang);
+    // The farthest crossing of the ray with the outline, then `gap` beyond it.
+    let t = 0;
+    const o = s.outline;
+    for (let i = 0; i < o.length; i++) {
+      const a = o[i]!;
+      const b = o[(i + 1) % o.length]!;
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const den = c * ez - sn * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const ax = a.x - s.center.x;
+      const az = a.z - s.center.z;
+      const tt = (ax * ez - az * ex) / den;
+      const u = (ax * sn - az * c) / den;
+      if (tt > t && u >= 0 && u <= 1) t = tt;
+    }
+    return { x: s.center.x + c * (t + gap), z: s.center.z + sn * (t + gap) };
   }
 
   return {
@@ -91,7 +163,8 @@ export function createBotWorld(map: ZooMap): BotWorld {
     coarse,
     fields,
     structures,
-    loops: structures.filter((st) => (st.r > 0 ? st.r : Math.min(st.hx, st.hz)) >= LOOP_MIN_SIZE),
+    loops: structures.filter((st) => st.size >= LOOP_MIN_SIZE && st.kind !== 'fountain'),
+    courtCells,
     path(p, q) {
       if (dist(p, q) < 0.01) return 0;
       const f = fields.to(q);
@@ -100,65 +173,23 @@ export function createBotWorld(map: ZooMap): BotWorld {
     walkable,
     around(st, gap, n) {
       const out: Vec2[] = [];
-      if (st.r > 0) {
-        for (let i = 0; i < n; i++) {
-          const ang = (i / n) * 2 * Math.PI;
-          out.push(
-            walkable({
-              x: st.center.x + Math.cos(ang) * (st.r + gap),
-              z: st.center.z + Math.sin(ang) * (st.r + gap),
-            }),
-          );
-        }
-        return out;
-      }
-      // Rect: evenly by length along the grown outline, clockwise from the north-west corner.
-      const x0 = st.center.x - st.hx - gap;
-      const x1 = st.center.x + st.hx + gap;
-      const z0 = st.center.z - st.hz - gap;
-      const z1 = st.center.z + st.hz + gap;
-      const w = x1 - x0;
-      const h = z1 - z0;
-      const per = 2 * (w + h);
-      for (let i = 0; i < n; i++) {
-        let t = (i / n) * per;
-        let p: Vec2;
-        if (t < w) p = { x: x0 + t, z: z0 };
-        else if ((t -= w) < h) p = { x: x1, z: z0 + t };
-        else if ((t -= h) < w) p = { x: x1 - t, z: z1 };
-        else p = { x: x0, z: z1 - (t - w) };
-        out.push(walkable(p));
-      }
+      for (let i = 0; i < n; i++) out.push(walkable(ring(st, (i / n) * 2 * Math.PI, gap)));
       return out;
     },
-    ring(s, ang, gap) {
-      const c = Math.cos(ang);
-      const sn = Math.sin(ang);
-      if (s.r > 0) return { x: s.center.x + c * (s.r + gap), z: s.center.z + sn * (s.r + gap) };
-      // Rect: walk out along the angle to the grown outline.
-      const hx = s.hx + gap;
-      const hz = s.hz + gap;
-      const t = Math.min(
-        Math.abs(c) > 1e-9 ? hx / Math.abs(c) : Infinity,
-        Math.abs(sn) > 1e-9 ? hz / Math.abs(sn) : Infinity,
-      );
-      return { x: s.center.x + c * t, z: s.center.z + sn * t };
-    },
+    ring,
   };
-}
-
-function bounds(pts: readonly Vec2[]): { x0: number; z0: number; x1: number; z1: number } {
-  const xs = pts.map((p) => p.x);
-  const zs = pts.map((p) => p.z);
-  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
 }
 
 /** Distance from p to a structure's edge (0 inside). */
 export function edgeDistance(s: Structure, p: Vec2): number {
-  if (s.r > 0) return Math.max(0, dist(p, s.center) - s.r);
-  const dx = Math.max(0, Math.abs(p.x - s.center.x) - s.hx);
-  const dz = Math.max(0, Math.abs(p.z - s.center.z) - s.hz);
-  return Math.hypot(dx, dz);
+  const o = s.outline;
+  if (pointInPoly(p, o as Vec2[])) return 0;
+  let best = Infinity;
+  for (let i = 0; i < o.length; i++) {
+    const q = closestOnSegment(p, o[i]!, o[(i + 1) % o.length]!);
+    best = Math.min(best, dist(p, q));
+  }
+  return best;
 }
 
 /** Angle of p round a center (radians, from +x toward +z). */
@@ -183,6 +214,8 @@ export function nearestStructure(
   let best: Structure | null = null;
   let bestD = max;
   for (const s of structures) {
+    // Cheap reject: an edge can't be nearer than (center distance − farthest outline point).
+    if (dist(s.center, p) - s.reach > bestD) continue;
     const d = edgeDistance(s, p);
     if (d < bestD) {
       bestD = d;

@@ -1,26 +1,37 @@
-// CTM7 acceptance for the bots and the harness (BUILD_PLAN CTM7; SPEC §7, §12.11), on the v2 fixture
-// map since CTMR0: same seed, same numbers; and no bot stick is ever longer than 1. (The legacy-spread
-// comparison and the gate/vine counts went with the old test zoo; CTMR6 rebuilds the bots for rev 7.)
-import { describe, expect, it } from 'vitest';
+// Bots and the harness on the rev 7 zoos (BUILD_PLAN CTM7, CTMR6; SPEC §6.5, §6.9, §7, §10.5,
+// §12.11): same seed, same numbers; no bot stick longer than 1; the keepers spread out on zoo-r3 and
+// the monkey takes slides; nobody walks up a slide or across a ledge; no dive at a sliding monkey.
+import { beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE, ticks } from '../../../content/balance';
+import { ZOO_R2, ZOO_R3, ZOO_R4 } from '../../../content/maps';
+import { ledgeBetween } from '../../sim/ledges';
+import { toZooMap, type ZooMap } from '../../sim/map';
 import { createSim } from '../../sim/sim';
 import type { Inputs, StickInput } from '../../sim/types';
-import { FIXTURE_ZOO } from '../../sim/zoo';
-import { runRound, runSuite, summarize } from '../harness';
+import { neighbourCounts, runRound, runSuite, summarize, type SuiteResult } from '../harness';
 import { createBotSet, fillBotInputs } from '../index';
-import { prettyJson, reportData, reportMarkdown } from '../report';
+import { flags, prettyJson, reportData, reportMarkdown } from '../report';
 import { Delay, skillOf, stick } from '../skill';
 
-const SLOW = 180_000;
+const SLOW = 300_000;
+const R2 = toZooMap(ZOO_R2);
+const R3 = toZooMap(ZOO_R3);
+const R4 = toZooMap(ZOO_R4);
 
-const suite = (brain: 'team' | 'legacy', keepers: number, rounds: number, seed = 1) =>
+/**
+ * Mean pairwise keeper spread floor for 3 keepers on zoo-r3 over 50 rounds at skill 0.7 (measured
+ * at CTMR6: 13.8 m; BUILD_PLAN §8). The legacy (spike) keepers spread 5.7 m there.
+ */
+const SPREAD_FLOOR_M = 10;
+
+const suite = (map: ZooMap, keepers: number, rounds: number, seed = 1, skill = 0.7) =>
   runSuite({
-    maps: [{ keepers, map: FIXTURE_ZOO }],
+    maps: [{ keepers, map }],
     rounds,
     seed,
-    keeperSkill: 0.7,
-    monkeySkill: 0.7,
-    brain,
+    keeperSkill: skill,
+    monkeySkill: skill,
+    brain: 'team',
   });
 
 describe('skill', () => {
@@ -53,10 +64,10 @@ describe('harness', () => {
   it(
     'gives the same numbers for the same seed',
     () => {
-      const a = suite('team', 3, 3, 7);
-      const b = suite('team', 3, 3, 7);
+      const a = suite(R2, 2, 3, 7);
+      const b = suite(R2, 2, 3, 7);
       expect(b).toEqual(a);
-      const c = suite('team', 3, 3, 8);
+      const c = suite(R2, 2, 3, 8);
       expect(c.cells[0]!.results).not.toEqual(a.cells[0]!.results);
     },
     SLOW,
@@ -66,7 +77,7 @@ describe('harness', () => {
     'runs the real head start: the round clock starts at GO!',
     () => {
       const r = runRound({
-        map: FIXTURE_ZOO,
+        map: R2,
         keepers: 2,
         seed: 3,
         keeperSkill: 0.7,
@@ -78,6 +89,12 @@ describe('harness', () => {
     },
     SLOW,
   );
+
+  it('tests each size at its own keeper count and the neighbours (SPEC §10.5)', () => {
+    expect(neighbourCounts(2, [2, 3, 4])).toEqual([2, 3]);
+    expect(neighbourCounts(3, [2, 3, 4])).toEqual([2, 3, 4]);
+    expect(neighbourCounts(4, [2, 3, 4])).toEqual([3, 4]);
+  });
 
   it('writes a report from a summary', () => {
     const results = [
@@ -92,9 +109,14 @@ describe('harness', () => {
         missGaps: [0.3],
         spreadM: 6,
         nearestShare: [0.5, 0.5],
+        monkeySlides: 1,
+        keeperSlides: 2,
       },
     ];
-    const s = { cells: [{ summary: summarize(results), results }] };
+    const summary = summarize(results, { keeperSkill: 0.5, monkeySkill: 0.5 });
+    expect(summary.divesPerCatch).toBe(2);
+    expect(summary.monkeySlideRounds).toBe(1);
+    const s: SuiteResult = { cells: [{ summary, results, runS: 1.5 }] };
     const meta = {
       date: '2026-01-01',
       command: 'harness',
@@ -102,13 +124,18 @@ describe('harness', () => {
       keepers: [2],
       rounds: 1,
       seed: 1,
-      keeperSkill: 0.7,
-      monkeySkill: 0.7,
-      brain: 'team' as const,
+      skills: [{ keeperSkill: 0.5, monkeySkill: 0.5 }],
+      brain: 'team',
+      homes: { m: 2 },
     };
-    expect(reportMarkdown(meta, s)).toContain('| m ');
-    const json = prettyJson(reportData(meta, s));
-    expect(JSON.parse(json).cells[0].summary.nearMiss).toEqual([0, 1, 0, 0, 0]);
+    const md = reportMarkdown(meta, s);
+    expect(md).toContain('Bot numbers, not tuning');
+    expect(md).toContain('## Headline');
+    expect(md).toContain('| 2       | 0.5   |');
+    expect(flags([summary], meta.homes).join('\n')).toContain('catch 100%');
+    const json = JSON.parse(prettyJson(reportData(meta, s)));
+    expect(json.cells[0].summary.nearMiss).toEqual([0, 1, 0, 0, 0]);
+    expect(json.cells[0].runS).toBe(1.5);
   });
 });
 
@@ -122,27 +149,100 @@ describe('bot sticks', () => {
         longest = Math.max(longest, Math.hypot(s.x, s.z));
         checked++;
       };
-      for (const brain of ['team', 'legacy'] as const)
-        for (const keepers of [1, 2, 4]) {
-          const seed = keepers * 10;
-          const sim = createSim(FIXTURE_ZOO, keepers);
-          const bots = createBotSet(sim, { brain, keeperSkill: 0.2, monkeySkill: 0.2, seed });
+      for (const map of [R2, R4])
+        for (const brain of ['team', 'legacy'] as const)
+          for (const keepers of [1, 2, 4]) {
+            const seed = keepers * 10;
+            const sim = createSim(map, keepers);
+            const bots = createBotSet(sim, { brain, keeperSkill: 0.2, monkeySkill: 0.2, seed });
+            const inputs: Inputs = {
+              monkey: { x: 0, z: 0, button: false },
+              keepers: sim.state.keepers.map(() => ({ x: 0, z: 0, button: false })),
+            };
+            const end = ticks(BALANCE.headStartS) + ticks(20);
+            while (sim.state.simPhase !== 'frozen' && sim.state.tick < end) {
+              if (sim.state.simPhase === 'headStart' && sim.state.tick >= ticks(BALANCE.headStartS))
+                sim.startChase();
+              fillBotInputs(bots, sim.state, inputs);
+              check(inputs.monkey);
+              inputs.keepers.forEach(check);
+              sim.step(inputs);
+            }
+          }
+      expect(checked).toBeGreaterThan(1000);
+      expect(longest).toBeLessThanOrEqual(1 + 1e-9);
+    },
+    SLOW,
+  );
+});
+
+describe('bots on zoo-r3 with 3 keepers, 50 rounds', () => {
+  let result: SuiteResult;
+  beforeAll(() => {
+    result = suite(R3, 3, 50, 1);
+  }, SLOW);
+
+  it('keep the keepers spread out (mean pairwise spread ≥ the floor)', () => {
+    const s = result.cells[0]!.summary;
+    expect(s.rounds).toBe(50);
+    expect(s.spreadM).toBeGreaterThanOrEqual(SPREAD_FLOOR_M);
+  });
+
+  it('have the monkey take a slide in at least 30% of rounds', () => {
+    expect(result.cells[0]!.summary.monkeySlideRounds).toBeGreaterThanOrEqual(0.3);
+  });
+});
+
+describe('bot routes in the sim', () => {
+  it(
+    'never cross a ledge or go up a slide, and never dive at a monkey well into a slide',
+    () => {
+      let steps = 0;
+      let slid = 0;
+      for (const [map, keepers] of [
+        [R3, 3],
+        [R4, 4],
+      ] as const)
+        for (let seed = 1; seed <= 4; seed++) {
+          const sim = createSim(map, keepers);
+          const bots = createBotSet(sim, { keeperSkill: 0.5, monkeySkill: 0.5, seed });
+          const reaction = skillOf(0.5).reactionTicks;
           const inputs: Inputs = {
             monkey: { x: 0, z: 0, button: false },
             keepers: sim.state.keepers.map(() => ({ x: 0, z: 0, button: false })),
           };
-          const end = ticks(BALANCE.headStartS) + ticks(30);
-          while (sim.state.simPhase !== 'frozen' && sim.state.tick < end) {
+          const bodies = () => [sim.state.monkey, ...sim.state.keepers];
+          const sliding = (b: (typeof sim.state.keepers)[number] | typeof sim.state.monkey) =>
+            'mode' in b ? b.slide : b.move;
+          let prev = bodies().map((b) => ({ ...b.pos }));
+          while (sim.state.simPhase !== 'frozen') {
             if (sim.state.simPhase === 'headStart' && sim.state.tick >= ticks(BALANCE.headStartS))
               sim.startChase();
             fillBotInputs(bots, sim.state, inputs);
-            check(inputs.monkey);
-            inputs.keepers.forEach(check);
-            sim.step(inputs);
+            const was = bodies().map((b) => sliding(b) !== null);
+            const monkeyMove = sim.state.monkey.move;
+            for (const e of sim.step(inputs)) {
+              if (e.type === 'slideStart') slid++;
+              if (e.type === 'diveStart' && monkeyMove)
+                expect(sim.state.tick - monkeyMove.start).toBeLessThanOrEqual(reaction + 2);
+            }
+            bodies().forEach((b, i) => {
+              const now = sliding(b);
+              if (now) {
+                // On a slide: always downhill along its lane.
+                const s = map.slides.find((x) => x.id === now.id)!;
+                expect(s.fromH).toBeGreaterThan(s.toH);
+              } else if (!was[i]) {
+                // Walking: never across a ledge.
+                expect(ledgeBetween(map, prev[i]!, b.pos)).toBe(false);
+                steps++;
+              }
+            });
+            prev = bodies().map((b) => ({ ...b.pos }));
           }
         }
-      expect(checked).toBeGreaterThan(1000);
-      expect(longest).toBeLessThanOrEqual(1 + 1e-9);
+      expect(steps).toBeGreaterThan(10_000);
+      expect(slid).toBeGreaterThan(0);
     },
     SLOW,
   );

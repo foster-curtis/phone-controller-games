@@ -1,7 +1,13 @@
 // Walkability grid over the zoo (SPEC §6.5): free cells are where a body's center may stand. Used
-// by the map checks (reachability, dead ends) and by the bots' flow fields (CTM7: a cache
-// of fields keyed by a coarse target cell, path lengths in meters, straight-line checks).
-import { distToShape, shapeBounds, type Shape, type Vec2 } from './geom';
+// by the bots' flow fields (CTM7: a cache of fields keyed by a coarse target cell, path lengths in
+// meters, straight-line checks). CTMR6 (SPEC §6.5 heights and slides): `buildNav` builds the grid
+// over the compiled rev 7 map with heights per cell; ledges are walls (they are colliders), ramps
+// are walkable ground, and each slide is a one-way link from the cells just uphill of its top to
+// its landing cell, so a field never routes anyone up a slide or over a ledge.
+import { BALANCE } from '../../content/balance';
+import { dist, distToShape, heightAt, shapeBounds, type Shape, type Vec2 } from './geom';
+import { staticColliders, type ZooMap } from './map';
+import { slideDir, slidePath, slideTopBarrier } from './slides';
 
 export const CELL = 0.5;
 
@@ -12,6 +18,99 @@ export interface NavGrid {
   cell?: number;
   /** 1 = a body of the grid's radius fits here. Row-major. */
   free: Uint8Array;
+  /** One-way links (slides, `buildNav`): walking is two-way, a link only from → to. */
+  links?: readonly NavLink[];
+  /** Links by their `from` cell. */
+  linksFrom?: ReadonlyMap<number, readonly NavLink[]>;
+  /** Links by their `to` cell. */
+  linksTo?: ReadonlyMap<number, readonly NavLink[]>;
+  /** Ground height at each cell's center, meters (`buildNav`). */
+  height?: Float32Array;
+}
+
+/**
+ * A one-way edge of the nav graph: a slide (SPEC §6.5 "one-way, always downhill"). `from` is a
+ * cell just uphill of the slide's top, inside its lane; `to` the landing cell.
+ */
+export interface NavLink {
+  from: number;
+  to: number;
+  /** Cost in cells of running at full speed (the slide is `slideSpeedMult` × faster). */
+  cost: number;
+  /** The slide's id. */
+  slide: string;
+  top: Vec2;
+  /** Downhill direction at the top (unit). */
+  dir: Vec2;
+}
+
+/** Entry cells reach this far uphill of a slide's top (meters). */
+export const SLIDE_ENTRY_M = 1.2;
+
+/**
+ * The bots' nav over a compiled map (SPEC §6.5): the walk grid at `radius` over the map's colliders
+ * plus the sim's slide-top barriers, heights per cell, and the slide links.
+ */
+export function buildNav(map: ZooMap, radius: number, cell: number = CELL): NavGrid {
+  const g = buildGrid(
+    map.width,
+    map.depth,
+    [...staticColliders(map), ...map.slides.map(slideTopBarrier)],
+    radius,
+    cell,
+  );
+  const height = new Float32Array(g.cols * g.rows);
+  for (let i = 0; i < height.length; i++) {
+    if (!g.free[i]) continue;
+    const c = cellCenter(g, i);
+    height[i] = heightAt(map, c.x, c.z);
+  }
+  const links: NavLink[] = [];
+  for (const s of map.slides) {
+    const d = slideDir(s);
+    const to = nearestFree(g, s.bottom, 4);
+    if (to < 0) continue;
+    const path = slidePath(s, s.top);
+    let laneM = 0;
+    for (let i = 1; i < path.length; i++) laneM += dist(path[i - 1]!, path[i]!);
+    // Every free cell whose center is just uphill of the top line and well inside the lane.
+    const reach = SLIDE_ENTRY_M + cell;
+    const c0 = Math.max(0, Math.floor((s.top.x - reach) / cell));
+    const c1 = Math.min(g.cols - 1, Math.floor((s.top.x + reach) / cell));
+    const r0 = Math.max(0, Math.floor((s.top.z - reach) / cell));
+    const r1 = Math.min(g.rows - 1, Math.floor((s.top.z + reach) / cell));
+    const before = links.length;
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const i = r * g.cols + c;
+        if (!g.free[i]) continue;
+        const p = cellCenter(g, i);
+        const along = (p.x - s.top.x) * d.x + (p.z - s.top.z) * d.z;
+        const lateral = -(p.x - s.top.x) * d.z + (p.z - s.top.z) * d.x;
+        if (along > 0 || along < -SLIDE_ENTRY_M || Math.abs(lateral) > s.width / 2 - 0.25) continue;
+        const cost = (-along + laneM / BALANCE.slideSpeedMult) / cell;
+        links.push({ from: i, to, cost, slide: s.id, top: s.top, dir: d });
+      }
+    // A coarse grid may have no cell center inside the strip: the free cell nearest just uphill.
+    if (links.length === before) {
+      const i = nearestFree(g, { x: s.top.x - d.x * cell * 0.6, z: s.top.z - d.z * cell * 0.6 }, 1);
+      if (i >= 0) {
+        const cost = (dist(cellCenter(g, i), s.top) + laneM / BALANCE.slideSpeedMult) / cell;
+        links.push({ from: i, to, cost, slide: s.id, top: s.top, dir: d });
+      }
+    }
+  }
+  return withLinks({ ...g, height }, links);
+}
+
+function withLinks(g: NavGrid, links: NavLink[]): NavGrid {
+  const linksFrom = new Map<number, NavLink[]>();
+  const linksTo = new Map<number, NavLink[]>();
+  for (const l of links) {
+    linksFrom.set(l.from, [...(linksFrom.get(l.from) ?? []), l]);
+    linksTo.set(l.to, [...(linksTo.get(l.to) ?? []), l]);
+  }
+  return { ...g, links, linksFrom, linksTo };
 }
 
 export function buildGrid(
@@ -128,17 +227,36 @@ const DIRS = [
 const DIR_DC = Int8Array.from(DIRS, (d) => d[0]);
 const DIR_DR = Int8Array.from(DIRS, (d) => d[1]);
 
+export interface FieldOptions {
+  /**
+   * Distances *to* the sources (true: the flow-field case, links relaxed backwards) or *from* them
+   * (false, the default: how far each source's runner gets, links forwards). Walking is two-way,
+   * so the two differ only through the one-way links.
+   */
+  toSources?: boolean;
+  /** Stop past this many cells (cells beyond stay Infinity). */
+  maxCost?: number;
+}
+
 /**
- * Path distance field (in cells, 8-neighbour, no corner cutting) from the source cells.
- * Unreachable cells are Infinity.
+ * Path distance field (in cells, 8-neighbour, no corner cutting, plus the grid's one-way links)
+ * from or to the source cells. Unreachable cells are Infinity.
  */
-export function distanceField(g: NavGrid, sources: readonly number[]): Float32Array {
+export function distanceField(
+  g: NavGrid,
+  sources: readonly number[],
+  opts: FieldOptions = {},
+): Float32Array {
   const n = g.cols * g.rows;
   const INF = 0x7fffffff;
   const cost10 = new Int32Array(n).fill(INF);
-  // Dial's algorithm with integer costs 10 (straight) and 14 (diagonal), on a circular queue of
-  // 15 buckets (an edge never costs more than 14), reused stacks: no allocation per cost level.
-  const RING = 15;
+  const byCell = opts.toSources ? g.linksTo : g.linksFrom;
+  let maxEdge = 14;
+  for (const l of g.links ?? []) maxEdge = Math.max(maxEdge, Math.ceil(l.cost * 10));
+  const limit = opts.maxCost === undefined ? INF : Math.ceil(opts.maxCost * 10);
+  // Dial's algorithm with integer costs 10 (straight), 14 (diagonal) and the links', on a circular
+  // queue one bucket longer than the dearest edge, reused stacks: no allocation per cost level.
+  const RING = maxEdge + 1;
   const buckets: number[][] = Array.from({ length: RING }, () => []);
   let pending = 0;
   for (const s of sources) {
@@ -150,7 +268,7 @@ export function distanceField(g: NavGrid, sources: readonly number[]): Float32Ar
   const cols = g.cols;
   const rows = g.rows;
   const free = g.free;
-  for (let cost = 0; pending > 0; cost++) {
+  for (let cost = 0; pending > 0 && cost <= limit; cost++) {
     const bucket = buckets[cost % RING]!;
     // Pop until empty (entries pushed at this same cost never happen: edges cost ≥ 10).
     while (bucket.length) {
@@ -168,12 +286,23 @@ export function distanceField(g: NavGrid, sources: readonly number[]): Float32Ar
         const diag = d >= 4;
         if (diag && (!free[r * cols + nc] || !free[nr * cols + c])) continue;
         const nCost = cost + (diag ? 14 : 10);
-        if (nCost < cost10[k]!) {
+        if (nCost < cost10[k]! && nCost <= limit) {
           cost10[k] = nCost;
           buckets[nCost % RING]!.push(k);
           pending++;
         }
       }
+      const ls = byCell?.get(i);
+      if (ls)
+        for (const l of ls) {
+          const k = opts.toSources ? l.from : l.to;
+          const nCost = cost + Math.max(10, Math.ceil(l.cost * 10));
+          if (nCost < cost10[k]! && nCost <= limit) {
+            cost10[k] = nCost;
+            buckets[nCost % RING]!.push(k);
+            pending++;
+          }
+        }
     }
   }
   const d = new Float32Array(n);
@@ -182,10 +311,37 @@ export function distanceField(g: NavGrid, sources: readonly number[]): Float32Ar
 }
 
 /**
- * Steering direction down a distance field from p: toward the lowest-valued free cell within two
- * cells (smoother than one-cell steps). Null at the source or when unreachable.
+ * The slide a flow field (toward its source) routes a body at p onto, or null: p stands on one of
+ * the slide's entry cells and going down it is the shortest way.
+ */
+export function slideRoute(g: NavGrid, field: Float32Array, p: Vec2): NavLink | null {
+  if (!g.linksFrom) return null;
+  const i = nearestFree(g, p, 1);
+  const ls = i >= 0 ? g.linksFrom.get(i) : undefined;
+  if (!ls) return null;
+  for (const l of ls) {
+    const via = field[l.to]! + Math.max(10, Math.ceil(l.cost * 10)) / 10;
+    if (Number.isFinite(via) && via <= field[i]! + 0.05) return l;
+  }
+  return null;
+}
+
+/** The stick toward a slide's entry: at a point down the lane, so the body runs in downhill. */
+export function slideAim(l: NavLink, p: Vec2): Vec2 {
+  const q = { x: l.top.x + l.dir.x, z: l.top.z + l.dir.z };
+  const d = dist(p, q) || 1;
+  return { x: (q.x - p.x) / d, z: (q.z - p.z) / d };
+}
+
+/**
+ * Steering direction down a distance field (toward its source) from p: toward the lowest-valued free
+ * cell within two cells (smoother than one-cell steps), or into a slide when the field routes p down
+ * one. Null at the source or when unreachable.
  */
 export function downhill(g: NavGrid, field: Float32Array, p: Vec2): Vec2 | null {
+  // On a slide's entry with the slide the way: run in downhill (it starts by itself, §6.5).
+  const link = slideRoute(g, field, p);
+  if (link) return slideAim(link, p);
   const i0 = nearestFree(g, p);
   if (i0 < 0) return null;
   let best = i0;
@@ -252,6 +408,11 @@ export interface FieldCache {
   to(p: Vec2): Float32Array | null;
   /** Fields computed so far (for tests and the harness). */
   readonly computed: number;
+  /**
+   * Fields kept before the cache empties. The harness raises it (one process plays many rounds on
+   * one map, and a field never changes); pages keep the default.
+   */
+  max: number;
 }
 
 export function createFieldCache(g: NavGrid, quantum = 1, max = 512): FieldCache {
@@ -259,6 +420,7 @@ export function createFieldCache(g: NavGrid, quantum = 1, max = 512): FieldCache
   let computed = 0;
   return {
     grid: g,
+    max,
     get computed() {
       return computed;
     },
@@ -274,8 +436,8 @@ export function createFieldCache(g: NavGrid, quantum = 1, max = 512): FieldCache
       const i = iq >= 0 && lineClear(g, cellCenter(g, ip), cellCenter(g, iq)) ? iq : ip;
       const hit = cache.get(i);
       if (hit !== undefined) return hit;
-      if (cache.size >= max) cache.clear();
-      const f = distanceField(g, [i]);
+      if (cache.size >= this.max) cache.clear();
+      const f = distanceField(g, [i], { toSources: true });
       computed++;
       cache.set(i, f);
       return f;
