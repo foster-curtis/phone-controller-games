@@ -5,8 +5,9 @@ import { lerp, lerpAngle } from '@pcg/game-kit';
 import * as THREE from 'three';
 import { BALANCE, ticks } from '../../content/balance';
 import type { Slide } from '../../content/maps/types';
-import { heightAt, type Vec2 } from '../sim/geom';
+import { heightAt } from '../sim/geom';
 import type { ZooMap } from '../sim/map';
+import { slidePosAt } from '../sim/slides';
 import type { Move } from '../sim/types';
 import type { SimState } from '../sim/sim';
 import {
@@ -22,7 +23,6 @@ import {
   type MonkeyPose,
 } from './characters';
 import { createZooModel, type ZooModel } from './boundary';
-import { lanePoint } from './blockout';
 import { FEATURE_SIZES } from './blockout/features';
 import { PALETTE, PLAYER_COLORS, blobShadow } from './kit';
 
@@ -275,23 +275,19 @@ export class World {
   }
 
   /**
-   * A body on a committed slide: its point along the lane by the move's progress, at the lane's
-   * height (kept in `onLane`). Without a known lane, a straight line from `from` to `to`.
+   * A body on a committed slide: where the sim puts it (`slidePosAt`, fractional ticks), at the
+   * lane's height by the move's progress (kept in `onLane`). Without a known lane, on the ground.
    */
   private alongSlide(move: Move, tick: number): { x: number; z: number; y: number } {
-    const p = Math.min(1, Math.max(0, (tick - move.start) / Math.max(1, move.end - move.start)));
+    const at = slidePosAt(this.map, move, tick);
     const sl = this.slides.get(move.id);
     const o = this.onLane;
+    o.x = at.x;
+    o.z = at.z;
     if (sl) {
-      const at: Vec2 = lanePoint(sl, p).p;
-      o.x = at.x;
-      o.z = at.z;
-      o.y = lerp(sl.fromH, sl.toH, p) + FEATURE_SIZES.laneLiftM;
-    } else {
-      o.x = lerp(move.from.x, move.to.x, p);
-      o.z = lerp(move.from.z, move.to.z, p);
-      o.y = this.ground(o.x, o.z);
-    }
+      const p = Math.min(1, Math.max(0, (tick - move.start) / Math.max(1, move.end - move.start)));
+      o.y = Math.max(lerp(sl.fromH, sl.toH, p), this.ground(o.x, o.z)) + FEATURE_SIZES.laneLiftM;
+    } else o.y = this.ground(o.x, o.z);
     return o;
   }
 
