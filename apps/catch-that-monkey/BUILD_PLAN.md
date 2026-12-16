@@ -1501,7 +1501,7 @@ Rules:
 - **CTMR3**
   - [x] Codec v2, terrain height, keepers on slides, slide prediction + network-sim tests
   - [x] `/spike` on `zoo-r4` + spike e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR4**
   - [x] Block-out renderer (per-block meshes, culling, biome tints)
   - [x] Terrain-aware cameras and occlusion + tests; camlab on the new maps (`zoo-r4` default)
