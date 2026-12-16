@@ -16,6 +16,7 @@
 // carry ledges, its upper side stays open.
 import { BALANCE } from '../balance';
 import { heightAt, type HeightRegion, type Vec2 } from '../../shared/sim/geom';
+import { clockwise } from '../../shared/sim/map';
 import {
   PLAZA_HEIGHT_STEPS,
   ringHeightSteps,
@@ -157,10 +158,48 @@ interface ExactSides {
   right: boolean;
 }
 
+/** How far a row ramp's foot reaches into the lower ring past its edge, meters. */
+const RAMP_FOOT_TUCK_M = 0.25;
+/** Longest edge, in the normalized cell frame, of a block outline lying on an exact side. */
+const EXACT_EDGE_STEP = 1 / 16;
+
+/**
+ * Clips a closed outline in the normalized cell frame to the half-plane `axis` ≥ `at` (`keep` 1) or
+ * ≤ `at` (−1), Sutherland–Hodgman. Points made on the clip line sit on it exactly.
+ */
+function clipHalf(
+  pts: readonly [number, number][],
+  axis: 0 | 1,
+  at: number,
+  keep: 1 | -1,
+): [number, number][] {
+  const out: [number, number][] = [];
+  const inside = (p: readonly [number, number]): boolean => keep * (p[axis] - at) >= 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!;
+    const q = pts[(i + 1) % pts.length]!;
+    const pin = inside(p);
+    if (pin) out.push(p);
+    if (pin !== inside(q)) {
+      const t = (at - p[axis]) / (q[axis] - p[axis]);
+      const x: [number, number] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      x[axis] = at;
+      // A crossing right at p (p on the line) is p itself.
+      const last = out[out.length - 1];
+      if (!last || last[0] !== x[0] || last[1] !== x[1]) out.push(x);
+    }
+  }
+  return out;
+}
+
 /**
  * A block's outline in its cell's normalized frame (a: 0 on the plaza side → 1 outside; b: 0 on the
  * anticlockwise side → 1 clockwise): a squarish superellipse with a wavy inset on organic sides,
- * pushed past and clamped onto exact sides. `s1`, `s2` vary the waves per block.
+ * pushed past exact sides and clipped onto them (CTMR1-fix-1: clipped, not clamped point by point,
+ * which folded the outline back along the side). Stretches on an exact side get points at least
+ * every `EXACT_EDGE_STEP`, so they follow the ring or path edge once mapped to the world. `s1`, `s2`
+ * vary the waves per block. Simple: the raw curve is star-shaped round the cell's middle, and so is
+ * its clip to the cell.
  */
 function blobOutline(
   exact: ExactSides,
@@ -169,7 +208,7 @@ function blobOutline(
   s1: number,
   s2: number,
 ): [number, number][] {
-  const out: [number, number][] = [];
+  let raw: [number, number][] = [];
   const n = 96;
   const mid = (BLOCK_INSET_M[0] + BLOCK_INSET_M[1]) / 2;
   const amp = (BLOCK_INSET_M[1] - BLOCK_INSET_M[0]) / 2;
@@ -183,13 +222,33 @@ function blobOutline(
     const m = mid + amp * (0.65 * Math.sin(3 * phi + s1) + 0.35 * Math.sin(5 * phi + s2));
     const ha = (ex < 0 ? exact.inner : exact.outer) ? 0.5 + OVERSHOOT : 0.5 - m / depthM;
     const hb = (ey < 0 ? exact.left : exact.right) ? 0.5 + OVERSHOOT : 0.5 - m / widthM;
-    const p: [number, number] = [clamp01(0.5 + ex * ha), clamp01(0.5 + ey * hb)];
+    raw.push([0.5 + ex * ha, 0.5 + ey * hb]);
+  }
+  raw = clipHalf(raw, 0, 0, 1);
+  raw = clipHalf(raw, 0, 1, -1);
+  raw = clipHalf(raw, 1, 0, 1);
+  raw = clipHalf(raw, 1, 1, -1);
+  const onSide = (p: [number, number], q: [number, number]): boolean =>
+    (p[0] === q[0] && (p[0] === 0 || p[0] === 1)) || (p[1] === q[1] && (p[1] === 0 || p[1] === 1));
+  const out: [number, number][] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const p = raw[i]!;
+    const q = raw[(i + 1) % raw.length]!;
     const last = out[out.length - 1];
-    if (!last || last[0] !== p[0] || last[1] !== p[1]) out.push(p);
+    if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 1e-6) out.push(p);
+    if (!onSide(p, q)) continue;
+    const k = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / EXACT_EDGE_STEP);
+    for (let j = 1; j < k; j++) {
+      const x: [number, number] = [p[0] + ((q[0] - p[0]) * j) / k, p[1] + ((q[1] - p[1]) * j) / k];
+      // Keep the side coordinate exact (the ledge finds the low side by a === 0).
+      if (p[0] === q[0]) x[0] = p[0];
+      else x[1] = p[1];
+      out.push(x);
+    }
   }
   const first = out[0]!;
-  const last = out[out.length - 1]!;
-  if (out.length > 1 && first[0] === last[0] && first[1] === last[1]) out.pop();
+  const end = out[out.length - 1]!;
+  if (out.length > 1 && Math.hypot(first[0] - end[0], first[1] - end[1]) <= 1e-6) out.pop();
   return out;
 }
 
@@ -357,6 +416,45 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
    * (heightAt clamps past them), so a wide ramp on a curved stretch meets the ring and the row floor
    * without a step.
    */
+  /**
+   * One side of a row ramp, from the lower ring's edge (a = 0) to the upper one (a = 1): along the
+   * block's outline on the ramp's side (`side` 1: its clockwise extent, −1: anticlockwise), or along
+   * the path edge beside a court. Past the block's far side it steps over the block's top and runs
+   * up the middle of the cell, so the ramp keeps the gap above the block as before without cutting
+   * back across the block's corner (CTMR1-fix-1: that diagonal made the outline cross itself).
+   */
+  const rampSide = (cell: Cell, side: 1 | -1, n: number): Vec2[] => {
+    const out: Vec2[] = [];
+    if (cell.court) {
+      for (let s = 0; s <= n; s++) out.push(cell.at(s / n, side === 1 ? 1 : 0));
+      return out;
+    }
+    const aMax = Math.max(...cell.blob.map(([a]) => a));
+    let last: number | undefined;
+    for (let s = 0; s <= n; s++) {
+      const a = s / n;
+      const b = latExtent(cell.blob, a, side);
+      if (b === undefined && last !== undefined) {
+        // Up past the block's far side, then over to the middle of the cell.
+        const over = (aMax + a) / 2;
+        out.push(cell.at(over, last), cell.at(over, 0.5));
+        last = undefined;
+      }
+      if (b !== undefined) last = b;
+      out.push(cell.at(a, b ?? 0.5));
+    }
+    return out;
+  };
+
+  /** Points along the octagon at radius r strictly between p and q (both on it), the short way. */
+  const arcBetween = (r: number, p: Vec2, q: Vec2): Vec2[] => {
+    const tp = Math.atan2(p.z - c.z, p.x - c.x);
+    let tq = Math.atan2(q.z - c.z, q.x - c.x);
+    while (tq - tp > Math.PI) tq -= 2 * Math.PI;
+    while (tq - tp < -Math.PI) tq += 2 * Math.PI;
+    return arcPts(f, r, tp, tq, 0.5).slice(1, -1);
+  };
+
   const rampCache = new Map<string, Ramp>();
   const rowRamp = (q: number, rowDef: RowDef, i: number): Ramp => {
     const key = `${q}-${rowDef.row}-${i}`;
@@ -370,13 +468,8 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
     const l = i === 0 ? prev[prev.length - 1]! : cells[i - 1]!;
     const r = cells[i]!;
     const n = 16;
-    const lEdge: Vec2[] = [];
-    const rEdge: Vec2[] = [];
-    for (let s = 0; s <= n; s++) {
-      const a = s / n;
-      lEdge.push(l.at(a, l.court ? 1 : (latExtent(l.blob, a, 1) ?? 0.5)));
-      rEdge.push(r.at(a, r.court ? 0 : (latExtent(r.blob, a, -1) ?? 0.5)));
-    }
+    const lEdge = rampSide(l, 1, n);
+    const rEdge = rampSide(r, -1, n);
     const course = courses[i]!;
     const A = polar(f, rIn, course(rIn));
     const B = polar(f, rOut, course(rOut));
@@ -385,10 +478,18 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
     const l2 = ax * ax + az * az;
     const t = (p: Vec2): number => ((p.x - A.x) * ax + (p.z - A.z) * az) / l2;
     const tFrom = Math.max(t(lEdge[0]!), t(rEdge[0]!));
-    const tTo = Math.min(t(lEdge[n]!), t(rEdge[n]!));
+    const tTo = Math.min(t(lEdge[lEdge.length - 1]!), t(rEdge[rEdge.length - 1]!));
+    // Close the top along the upper ring's edge, not with a straight chord: across two half cells
+    // the chord cut inside the curved edge and crossed the ramp's own sides (CTMR1-fix-1). The foot
+    // tucks RAMP_FOOT_TUCK_M into the lower ring (the ramp is at its `from` height there), so no
+    // sliver of row floor is left between the ramp, the block corners and the ring's sampled edge.
+    const top = arcBetween(rOut, lEdge[lEdge.length - 1]!, rEdge[rEdge.length - 1]!);
+    const tuck = (p: Vec2): Vec2 =>
+      polar(f, rIn - RAMP_FOOT_TUCK_M, Math.atan2(p.z - c.z, p.x - c.x));
+    const foot = [tuck(rEdge[0]!), tuck(lEdge[0]!)];
     const ramp: Ramp = {
       id: i === 0 ? `ramp-${QUARTER_AVENUES[q]}-r${k}` : `${QUARTER_BIOMES[q]}-ramp-r${k}-${i}`,
-      region: [...lEdge, ...rEdge.reverse()],
+      region: clockwise([...lEdge, ...top, ...rEdge.reverse(), ...foot]),
       from: { at: { x: A.x + ax * tFrom, z: A.z + az * tFrom }, h: ringH(k) },
       to: { at: { x: A.x + ax * tTo, z: A.z + az * tTo }, h: rowH(k) },
     };
@@ -406,13 +507,13 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
     biomes.push({
       id: biome,
       corner: QUARTER_CORNERS[q]!,
-      region: [
+      region: clockwise([
         { ...c },
         sharp(wallA * Math.cos(Math.PI / 8), th0),
         sharp(wallA, th0 + Math.PI / 8),
         sharp(wallA, th0 + (3 * Math.PI) / 8),
         sharp(wallA * Math.cos(Math.PI / 8), th0 + QUARTER),
-      ],
+      ]),
     });
 
     // The avenue from the plaza out to the last ring, along this quarter's anticlockwise border.
@@ -426,7 +527,7 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
     // Its plaza ramp, down across the water to ring 1.
     plazaRamps.push({
       id: `ramp-plaza-${dir}`,
-      region: corridor(avenue, plazaR, waterR, 1),
+      region: clockwise(corridor(avenue, plazaR, waterR, 1)),
       from: { at: polar(f, plazaR, th0), h: plazaH },
       to: { at: polar(f, waterR, th0), h: ringH(1) },
     });
@@ -435,7 +536,7 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
     const [, wOut0] = edges(avenue, waterR);
     const wIn1 = th0 + QUARTER - (wIn0 - th0);
     const wOut1 = th0 + QUARTER - (wOut0 - th0);
-    water.push([...arcPts(f, waterR, wOut0, wOut1), ...arcPts(f, plazaR, wIn1, wIn0)]);
+    water.push(clockwise([...arcPts(f, waterR, wOut0, wOut1), ...arcPts(f, plazaR, wIn1, wIn0)]));
     // The plaza slide into the middle of the biome, over the water, down to ring 1.
     const ths = th0 + PLAZA_SLIDE_DEG * DEG;
     const plazaTop = polar(f, plazaR - PLAZA_SLIDE_TOP_INSET_M, ths);
@@ -491,11 +592,13 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
           biome,
           row: k,
           kind: cell.court ? 'court' : 'solid',
-          outline: cell.blob.map(([a, b]) => cell.at(a, b)),
+          outline: clockwise(cell.blob.map(([a, b]) => cell.at(a, b))),
           floorHeight: rowH(k),
           name: named.name,
           kiosks: cell.court
-            ? (KIOSKS_BY_ROW[k] ?? []).map(([a, b]) => kiosk(c, cell.at(a, b), KIOSK_SIZE_M))
+            ? (KIOSKS_BY_ROW[k] ?? []).map(([a, b]) =>
+                clockwise(kiosk(c, cell.at(a, b), KIOSK_SIZE_M)),
+              )
             : [],
           landmark: cell.landmark,
           silhouette: named.silhouette,

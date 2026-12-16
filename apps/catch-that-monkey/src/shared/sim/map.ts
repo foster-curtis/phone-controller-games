@@ -32,22 +32,39 @@ export interface ZooMap extends HeightSource {
 /** Ledge colliders are this thick (meters), centered on the ledge line. */
 export const LEDGE_THICKNESS = 0.3;
 
-/** A segment a→b as a quad `t` thick (walls, ledges). */
+/**
+ * The outline wound clockwise on a north-up map (positive shoelace area with x east, z south, the
+ * order the ring outlines run in): `pts` itself if it already is, else a reversed copy. Every map
+ * outline is simple and wound this way (CTMR1-fix-1), so code that walks an outline's edges can rely
+ * on the inside lying on one side.
+ */
+export function clockwise<T extends Vec2>(pts: readonly T[]): T[] {
+  let a = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    a += pts[j]!.x * pts[i]!.z - pts[i]!.x * pts[j]!.z;
+  }
+  return a < 0 ? [...pts].reverse() : [...pts];
+}
+
+/** A segment a→b as a quad `t` thick (walls, ledges), wound clockwise. */
 export function segmentQuad(a: Vec2, b: Vec2, t: number): Vec2[] {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const l = Math.hypot(dx, dz) || 1;
   const nx = (-dz / l) * (t / 2);
   const nz = (dx / l) * (t / 2);
-  return [
+  return clockwise([
     { x: a.x + nx, z: a.z + nz },
     { x: b.x + nx, z: b.z + nz },
     { x: b.x - nx, z: b.z - nz },
     { x: a.x - nx, z: a.z - nz },
-  ];
+  ]);
 }
 
-/** A slide's lane as one polygon `width` wide (out along the lane, back along its other side). */
+/**
+ * A slide's lane as one polygon `width` wide (out along the lane, back along its other side), wound
+ * clockwise.
+ */
 export function laneStrip(s: Slide): Vec2[] {
   const left: Vec2[] = [];
   const right: Vec2[] = [];
@@ -61,7 +78,7 @@ export function laneStrip(s: Slide): Vec2[] {
     left.push({ x: pts[i]!.x + nx, z: pts[i]!.z + nz });
     right.push({ x: pts[i]!.x - nx, z: pts[i]!.z - nz });
   }
-  return [...left, ...right.reverse()];
+  return clockwise([...left, ...right.reverse()]);
 }
 
 /** Compiles map data into the runtime map. */

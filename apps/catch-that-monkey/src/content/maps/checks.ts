@@ -434,3 +434,136 @@ export function quarterTurnMisfits(def: MapDef, tol = 1e-6): string[] {
   }
   return out;
 }
+
+// ---- Simple polygons ----
+
+/**
+ * Twice the signed area (shoelace). Positive when the points turn from x (east) toward z (south):
+ * clockwise on a north-up map, the order the ring outlines run in.
+ */
+export function signedArea2(pts: readonly Vec2[]): number {
+  let a = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    a += pts[j]!.x * pts[i]!.z - pts[i]!.x * pts[j]!.z;
+  }
+  return a;
+}
+
+/** Do closed segments a→b and c→d touch (collinear overlaps included)? */
+function segmentsTouch(a: Vec2, b: Vec2, c: Vec2, d: Vec2, eps: number): boolean {
+  const o = (p: Vec2, q: Vec2, r: Vec2): number => cross(sub(q, p), sub(r, p));
+  const d1 = o(c, d, a);
+  const d2_ = o(c, d, b);
+  const d3 = o(a, b, c);
+  const d4 = o(a, b, d);
+  if (
+    ((d1 > eps && d2_ < -eps) || (d1 < -eps && d2_ > eps)) &&
+    ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))
+  ) {
+    return true;
+  }
+  const near = (p: Vec2, q: Vec2, r: Vec2, orient: number): boolean => {
+    if (Math.abs(orient) > eps) return false;
+    return (
+      Math.min(p.x, q.x) - 1e-9 <= r.x &&
+      r.x <= Math.max(p.x, q.x) + 1e-9 &&
+      Math.min(p.z, q.z) - 1e-9 <= r.z &&
+      r.z <= Math.max(p.z, q.z) + 1e-9
+    );
+  };
+  return near(c, d, a, d1) || near(c, d, b, d2_) || near(a, b, c, d3) || near(a, b, d, d4);
+}
+
+/**
+ * Why a polygon (closed) or polyline (open) is not simple, or undefined if it is: too few points, a
+ * zero-length edge, no area, or two non-adjacent edges that touch or cross.
+ */
+export function simpleFinding(pts: readonly Vec2[], closed = true): string | undefined {
+  const n = pts.length;
+  if (n < (closed ? 3 : 2)) return `${n} points`;
+  const segs = segments(pts, closed);
+  for (let i = 0; i < segs.length; i++) {
+    const [a, b] = segs[i]!;
+    if (d2(a, b) < 1e-12) return `zero-length edge ${i}`;
+  }
+  if (closed && Math.abs(signedArea2(pts)) < 1e-9) return 'no area';
+  // Scale the collinearity tolerance by the edge lengths involved (cross product is area-like).
+  for (let i = 0; i < segs.length; i++) {
+    for (let j = i + 1; j < segs.length; j++) {
+      const adjacent = j === i + 1 || (closed && i === 0 && j === segs.length - 1);
+      if (adjacent) continue;
+      const [a, b] = segs[i]!;
+      const [c, d] = segs[j]!;
+      if (
+        Math.max(a.x, b.x) < Math.min(c.x, d.x) - 1e-9 ||
+        Math.max(c.x, d.x) < Math.min(a.x, b.x) - 1e-9 ||
+        Math.max(a.z, b.z) < Math.min(c.z, d.z) - 1e-9 ||
+        Math.max(c.z, d.z) < Math.min(a.z, b.z) - 1e-9
+      ) {
+        continue;
+      }
+      if (segmentsTouch(a, b, c, d, 1e-9)) return `edges ${i} and ${j} meet`;
+    }
+  }
+  // Adjacent edges that fold back onto each other (a spike) also make it non-simple.
+  for (let i = 0; i < segs.length; i++) {
+    if (!closed && i === segs.length - 1) break;
+    const [a, b] = segs[i]!;
+    const [, c] = segs[(i + 1) % segs.length]!;
+    const ab = sub(b, a);
+    const bc = sub(c, b);
+    const dot = ab.x * bc.x + ab.z * bc.z;
+    if (Math.abs(cross(ab, bc)) < 1e-9 * Math.sqrt(d2(a, b) * d2(b, c)) && dot < 0) {
+      return `edges ${i} and ${(i + 1) % segs.length} fold back`;
+    }
+  }
+  return undefined;
+}
+
+/** Every polygon and polyline of a map by kind and id (the shapes `polygonFindings` checks). */
+export function mapPolygons(
+  map: ZooMap,
+): { kind: string; id: string; pts: readonly Vec2[]; closed: boolean }[] {
+  const def = map.def;
+  const out: { kind: string; id: string; pts: readonly Vec2[]; closed: boolean }[] = [];
+  for (const b of def.blocks) {
+    out.push({ kind: 'block', id: b.id, pts: b.outline, closed: true });
+    b.kiosks.forEach((k, i) =>
+      out.push({ kind: 'kiosk', id: `${b.id}-${i}`, pts: k, closed: true }),
+    );
+  }
+  for (const r of def.ramps) out.push({ kind: 'ramp', id: r.id, pts: r.region, closed: true });
+  for (const l of def.ledges) out.push({ kind: 'ledge', id: l.id, pts: l.line, closed: false });
+  for (const s of def.slides) out.push({ kind: 'slide', id: s.id, pts: s.lane, closed: false });
+  map.slideLanes.forEach((p, i) =>
+    out.push({ kind: 'slide lane', id: def.slides[i]!.id, pts: p, closed: true }),
+  );
+  def.water.forEach((w, i) => out.push({ kind: 'water', id: `water-${i}`, pts: w, closed: true }));
+  for (const b of def.biomes) out.push({ kind: 'biome', id: b.id, pts: b.region, closed: true });
+  def.heightField.regions.forEach((g, i) =>
+    out.push({ kind: 'height region', id: `${i}`, pts: g.outline, closed: true }),
+  );
+  out.push({ kind: 'wall', id: 'wall', pts: def.wall.outline, closed: true });
+  for (const p of def.paths) {
+    out.push({ kind: 'path', id: p.id, pts: p.centerline, closed: p.closed });
+  }
+  map.colliders.forEach((s, i) => {
+    if (s.type === 'poly') out.push({ kind: 'collider', id: `${i}`, pts: s.pts, closed: true });
+  });
+  return out;
+}
+
+/**
+ * Polygons that cross themselves (or fold, or have no area) and closed outlines not wound clockwise
+ * on the map (`signedArea2` > 0, as the rings run): every block, kiosk, ramp, slide lane, water,
+ * biome, height region, the wall and every polygon collider, plus ledge, slide and path lines.
+ */
+export function polygonFindings(map: ZooMap): string[] {
+  const out: string[] = [];
+  for (const p of mapPolygons(map)) {
+    const why = simpleFinding(p.pts, p.closed);
+    if (why) out.push(`${p.kind} ${p.id}: ${why}`);
+    else if (p.closed && signedArea2(p.pts) < 0) out.push(`${p.kind} ${p.id}: wound anticlockwise`);
+  }
+  return out;
+}

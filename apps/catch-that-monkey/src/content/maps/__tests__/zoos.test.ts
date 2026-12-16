@@ -14,14 +14,16 @@ import {
   longestJunctionGap,
   pathGraph,
   pathWalk,
+  polygonFindings,
   quarterTurnMisfits,
   samplePolyline,
+  simpleFinding,
   slideFindings,
   unreachable,
 } from '../checks';
 import { generateZoo } from '../generate';
 import { BLOCK_NAMES } from '../names';
-import { MAPS, mapById, mapsFor, ZOO_R2, ZOO_R3, ZOO_R4 } from '..';
+import { FIXTURE_MAP, MAPS, mapById, mapsFor, ZOO_R2, ZOO_R3, ZOO_R4 } from '..';
 import type { MapDef, RingCount } from '../types';
 
 const ZOOS: [RingCount, MapDef][] = [
@@ -236,6 +238,29 @@ describe.each(ZOOS)('zoo-r%i map checks (§6.5, §6.6)', (rings, def) => {
     expect(map.slideLanes).toHaveLength(def.slides.length);
     expect(map.spawns.keepers).toEqual(def.keeperSpawns);
     expect(map.width).toBe(def.across);
+  });
+});
+
+describe('every polygon is simple and wound clockwise (CTMR1-fix-1)', () => {
+  it.each([...ZOOS.map(([, d]) => d), FIXTURE_MAP].map((d) => [d.id, d] as const))(
+    '%s: blocks, kiosks, ramps, ledges, slides, water, regions, wall and colliders',
+    (_id, def) => {
+      expect(polygonFindings(toZooMap(def))).toEqual([]);
+    },
+  );
+
+  it('finds crossings, folds, touching edges and repeated points', () => {
+    const p = (x: number, z: number): { x: number; z: number } => ({ x, z });
+    expect(simpleFinding([p(0, 0), p(4, 0), p(4, 4), p(0, 4)])).toBeUndefined();
+    expect(simpleFinding([p(0, 0), p(4, 4), p(4, 0), p(0, 3)])).toMatch(/meet/);
+    // Doubling back along a side (what point-by-point clamping did to block outlines).
+    expect(simpleFinding([p(0, 0), p(3, 0), p(2, 0), p(4, 0), p(4, 4), p(0, 4)])).toBeDefined();
+    expect(simpleFinding([p(0, 0), p(4, 0), p(4, 0), p(0, 4)])).toMatch(/zero-length/);
+    expect(simpleFinding([p(0, 0), p(4, 0), p(8, 0)])).toBe('no area');
+    // A polygon touching itself at a vertex.
+    expect(simpleFinding([p(0, 0), p(4, 0), p(2, 2), p(4, 4), p(0, 4), p(2, 2)])).toBeDefined();
+    expect(simpleFinding([p(0, 0), p(4, 0), p(4, 4)], false)).toBeUndefined();
+    expect(simpleFinding([p(0, 0), p(4, 0), p(4, 4), p(2, -1)], false)).toMatch(/meet/);
   });
 });
 
