@@ -1513,7 +1513,7 @@ Rules:
   - [ ] Harness on all sizes; `reports/balance-c3.md`
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR7**
-  - [ ] `/mapview` v2 (top-down, `?3d=1`, walk mode, checks panel) + e2e
+  - [x] `/mapview` v2 (top-down, `?3d=1`, walk mode, checks panel) + e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR8**
   - [ ] SPEC §12 refreshed, rev 7 note removed; full CTM e2e green
@@ -1966,6 +1966,11 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR4] decision: `/camlab?map=<registry id>` (default `zoo-r4` once registered, else the fixture; unknown ids fall back) and `/?gallery=1&view3d=1&map=<id>&headStart=1` (registry map, else the keeper count's first; `headStart=1` plays the covered head start, then GO) take maps from the registry, so CTMR1's maps work with no change; the camlab HUD lists every registry and debug map.
 - [CTMR4] decision: measured draw calls (SwiftShader; all views plus the one shadow pass; TV shadows on, phone blob shadows): `/camlab?map=zoo-r4` TV quadrant 197 calls / 65.0k triangles, phone view 63 calls / 25.7k triangles; TV split screen `zoo-r2` 2 keepers 150, `zoo-r3` 3 keepers 289, `zoo-r4` 4 keepers 445 per frame; a covered head start 0 (fixture: camlab TV 123, phone 50). The block-out is 4 shared draws (terrain, water + slides, wall, fountain) plus one per block in view; the rest is characters. At the camera far planes (TV 70 m, phone 60 m) culling keeps all 48 `zoo-r4` blocks from most spots, so a shorter block cull distance is a CTM16 quality knob if C3 finds the frame rate short.
 - [CTMR4] decision: each terrain shape is filled as its even-odd inside (`fillPieces`: its bounding box cut along its edges, pieces kept by `pointInPoly`) instead of earcut, and ramp pieces are cut where `heightAt`'s ramp blend clamps (the lines square to the axis through `from` and `to`), because some `zoo-r3`/`zoo-r4` ramp regions from CTMR1 cross themselves (earcut fills them wrong) and extend past their ends; the unit tests now check the terrain surface equals `heightAt` on every registry map. Building `zoo-r4`'s block-out takes ~0.5 s in node, once per page.
+- [CTMR7] decision: the viewer's default map is `zoo-r3` (was `fixture`; unknown ids fall back to it), because the fixture is now only a debug map; `fixture` stays selectable.
+- [CTMR7] decision: walk mode runs the real sim (`createSim(map, 1, { roundS: 3600 })`, `startChase()` at once) with the monkey as the body and one idle keeper on the plaza, driven one `stepWalk` per fixed tick (`src/mapview/walk.ts`), because ramps, ledges and committed slides must behave as in a round; the body's height is `heightAt`, or the lane's `fromH → toH` by progress while sliding.
+- [CTMR7] decision: map checks in the panel are the CTMR1 functions (`pathGraph`, `unreachable`, `bridges`, `longestJunctionGap`, `pathWalk`, `ledgeFindings`, `slideFindings`, `quarterTurnMisfits`) with the same thresholds as `zoos.test.ts` (junction gap limit = `junctionSpacingS[1] * runSpeed * 1.2`); junction spacing min/max is over edges whose ends are both degree ≥ 3, and the panel also shows it in seconds at run speed.
+- [CTMR7] decision: top-down height shading is a 2 samples-per-meter raster of `heightAt` drawn as brand-ink alpha (darker is higher), so ramps blend as in the sim; ledges are drawn with teeth toward the low side, ramps with chevrons toward the high end, slides with arrows toward the bottom; the legend swatches come from the same brand tokens (`OVERVIEW_STYLE`, `theme.zoo`), no literals.
+- [CTMR7] decision: `?3d=1` renders every frame (was on demand) so the e2e frame count runs, floats a name sprite over each block, and `?3d=1&walk=1` is the walk camera: `FollowCam(TV_RIG)` with the terrain clamp behind a plain cylinder body, keys camera-relative; no occlusion in the viewer. Additive debug hooks on `window.__pcg`: `slides()`, `place(x, z)`, `autoStick(stick | null)`, `checks()`; `walking()` gains `y` and `sliding`.
 
 ## 9. Final handoff (and early setup)
 

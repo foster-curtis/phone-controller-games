@@ -1,7 +1,7 @@
-// Map viewer URL params (BUILD_PLAN CTM8, CTMR0; SPEC §12.11 `/mapview`). Pure.
-// `?map=` a registry or debug map id (`fixture` until CTMR1); `?3d=1` the three.js zoo from the art
-// boundary instead of the top-down canvas; `?walk=1` starts in walk mode. No seed: rev 7 maps are
-// fixed (no per-round roll).
+// Map viewer URL params (BUILD_PLAN CTM8, CTMR0, CTMR7; SPEC §12.11 `/mapview`). Pure.
+// `?map=zoo-r2|zoo-r3|zoo-r4|fixture` (default `zoo-r3`); `?3d=1` the block-out in three.js instead
+// of the top-down canvas; `?walk=1` starts in walk mode (in 3D: the walk camera). No seed: rev 7
+// maps are fixed (no per-round roll).
 import { allMaps, DEBUG_MAPS, mapById, type MapDef } from '../content/maps';
 
 export interface MapviewParams {
@@ -10,7 +10,7 @@ export interface MapviewParams {
   walk: boolean;
 }
 
-export const MAPVIEW_DEFAULTS: MapviewParams = { map: 'fixture', threeD: false, walk: false };
+export const MAPVIEW_DEFAULTS: MapviewParams = { map: 'zoo-r3', threeD: false, walk: false };
 
 /** Ids the viewer lists: the registry's maps plus the debug maps, each once. */
 export function viewerMapIds(): string[] {

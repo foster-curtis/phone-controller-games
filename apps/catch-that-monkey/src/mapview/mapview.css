@@ -123,3 +123,62 @@ body {
 .mv-table th {
   padding: 1px var(--space-1) 1px 0;
 }
+
+.mv-legend,
+.mv-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mv-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--space-2);
+  font-size: 12px;
+}
+
+.mv-sw {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  margin-right: 4px;
+  vertical-align: middle;
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+}
+
+.mv-sw-dot {
+  width: 10px;
+  border: 1px solid var(--foreground);
+}
+
+.mv-sw-line {
+  height: 0;
+  border: 0;
+}
+
+.mv-arrow {
+  margin-right: 4px;
+  color: var(--surface);
+  font-size: 9px;
+  margin-left: -17px;
+  position: relative;
+}
+
+.mv-checks li {
+  margin: 0 0 var(--space-1);
+  font-size: 12px;
+}
+
+.mv-checks span {
+  color: var(--muted);
+}
+
+.mv-checks .mv-ok b {
+  color: var(--success);
+}
+
+.mv-checks .mv-bad b {
+  color: var(--danger);
+}
