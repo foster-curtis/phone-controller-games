@@ -114,6 +114,26 @@ describe('buildBlockout', () => {
     expect(bad).toEqual([]);
   });
 
+  it('the ledge face is closed all the way round (no gaps to see under the high ground)', () => {
+    const zoo = buildBlockout(FIXTURE_MAP);
+    zoo.root.updateMatrixWorld(true);
+    const C = FIXTURE_MAP.center;
+    const ramp = FIXTURE_MAP.ramps[0]!.region;
+    const gaps: string[] = [];
+    for (let a = 0; a < 360; a += 0.7) {
+      const d = new THREE.Vector3(Math.cos((a * Math.PI) / 180), 0, Math.sin((a * Math.PI) / 180));
+      for (const y of [0.15, 0.5, 0.85]) {
+        const from = new THREE.Vector3(C.x, y, C.z).addScaledVector(d, 15);
+        // Under the ramp there's nothing to see: it is solid to the eye from its sides.
+        if (pointInPoly({ x: from.x, z: from.z }, ramp)) continue;
+        if (!new THREE.Raycaster(from, d, 0, 8).intersectObject(zoo.terrain)[0])
+          gaps.push(`${a.toFixed(1)}° @ ${y} m`);
+      }
+    }
+    expect(gaps).toEqual([]);
+    zoo.dispose();
+  });
+
   it('draws ledge faces, slide chevrons and the brand colors', () => {
     const zoo = buildBlockout(FIXTURE_MAP);
     expect(zoo.stats.ledgeFaces).toBeGreaterThan(10);
