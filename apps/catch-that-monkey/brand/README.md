@@ -102,6 +102,5 @@ The marks and all SVGs are original work for this project. Fonts are OFL (Titan 
 
 ## Open items
 
-- `tokens.json` does not have the biome and map feature tokens yet. Add them before regenerating `brand.css` from it, or they will be lost.
 - The art pass may refine the zoo, monkey and keeper colors; change them here first (tokens.json → brand.css → theme.ts) so the UI and the scene stay in step.
 - The marks are a first pass and may change after review.
