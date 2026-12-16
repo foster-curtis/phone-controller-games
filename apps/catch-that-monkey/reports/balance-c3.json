@@ -17,7 +17,7 @@
       }
     ],
     "brain": "team",
-    "runS": 329,
+    "runS": 208,
     "jobs": 4,
     "homes": {
       "zoo-r2": 2,
@@ -66,7 +66,7 @@
         "nearestSpread": 0.629,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 25.148,
+      "runS": 21.698,
       "rounds": [
         {
           "seed": 1,
@@ -2494,7 +2494,7 @@
         "nearestSpread": 0.768,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 30.028,
+      "runS": 16.244,
       "rounds": [
         {
           "seed": 1,
@@ -4922,7 +4922,7 @@
         "nearestSpread": 0.635,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 82.872,
+      "runS": 66.901,
       "rounds": [
         {
           "seed": 1,
@@ -7350,7 +7350,7 @@
         "nearestSpread": 0.76,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 50.664,
+      "runS": 43.597,
       "rounds": [
         {
           "seed": 1,
@@ -9778,7 +9778,7 @@
         "nearestSpread": 0.788,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 49.898,
+      "runS": 27.187,
       "rounds": [
         {
           "seed": 1,
@@ -12206,7 +12206,7 @@
         "nearestSpread": 0.694,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 207.247,
+      "runS": 133.87,
       "rounds": [
         {
           "seed": 1,
@@ -14634,7 +14634,7 @@
         "nearestSpread": 0.735,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 192.963,
+      "runS": 107.031,
       "rounds": [
         {
           "seed": 1,
@@ -17062,7 +17062,7 @@
         "nearestSpread": 0.73,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 32.318,
+      "runS": 20.04,
       "rounds": [
         {
           "seed": 1,
@@ -19490,7 +19490,7 @@
         "nearestSpread": 0.85,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 28.918,
+      "runS": 15.947,
       "rounds": [
         {
           "seed": 1,
@@ -21918,7 +21918,7 @@
         "nearestSpread": 0.657,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 93.491,
+      "runS": 60.091,
       "rounds": [
         {
           "seed": 1,
@@ -24346,7 +24346,7 @@
         "nearestSpread": 0.789,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 48.74,
+      "runS": 32.894,
       "rounds": [
         {
           "seed": 1,
@@ -26774,7 +26774,7 @@
         "nearestSpread": 0.811,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 31.141,
+      "runS": 23.966,
       "rounds": [
         {
           "seed": 1,
@@ -29202,7 +29202,7 @@
         "nearestSpread": 0.758,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 211.121,
+      "runS": 132.863,
       "rounds": [
         {
           "seed": 1,
@@ -31630,7 +31630,7 @@
         "nearestSpread": 0.768,
         "nearMissBins": ["0–0.25 m", "0.25–0.5 m", "0.5–1 m", "1–2 m", "2 m+"]
       },
-      "runS": 185.501,
+      "runS": 96.005,
       "rounds": [
         {
           "seed": 1,
