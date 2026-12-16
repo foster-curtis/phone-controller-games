@@ -1485,7 +1485,7 @@ Rules:
   - [x] Contracts v2 per the exception (removals, renames, additions); `CTM_PROTOCOL` 2; re-frozen at CTMR0
   - [x] Removal sweep (code, tests, e2e, void reports); v2 fixture map; polygon geometry + `heightAt`
   - [x] SPEC §12.2–§12.7 contract text; `game.meta.ts` copy (DRAFT)
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR1**
   - [ ] Layout definition → `zoo-r2`, `zoo-r3`, `zoo-r4` (biomes, rows, ramps, ledges, slides, heights)
   - [ ] Compile (polygon colliders, height field, slide lanes) + map-check tests; draft block names
