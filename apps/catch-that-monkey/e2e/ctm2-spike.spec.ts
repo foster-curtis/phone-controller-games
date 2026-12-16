@@ -1,6 +1,8 @@
 // CTM2 (BUILD_PLAN CTM2, SPEC §2, §3, §12.5, §12.10): the prediction spike end to end through the
 // relay. The phone's scene draws, its stick moves the monkey in the host's sim within 1 s, its debug
 // overlay shows the snapshot stream at ~20 Hz, and a keeper phone on /play loads no 3D or audio code.
+// CTMR3: on `zoo-r4` (the default) with bot keepers; the monkey stands on the raised plaza and the
+// phone's camera stays over the ground.
 import { closeContexts, expect, joinPhone, test } from './helpers';
 import { hostState, hostStats, openSpikeHost, openSpikePhone, phoneScene } from './helpers-ctm2';
 
@@ -22,6 +24,12 @@ test('spike: the monkey phone predicts and streams; keeper phones stay light', a
   const scene = (await phoneScene(phone))!;
   expect(scene.warmedUp).toBe(true);
   expect(scene.predict).toBe(true);
+  expect((await hostStats(host)).mapId).toBe('zoo-r4');
+  expect(scene.mapId).toBe('zoo-r4');
+  // The plaza is one step up (SPEC §6.5): the monkey's feet and the camera follow the terrain.
+  expect(scene.monkeyY).toBeGreaterThan(0.5);
+  expect(scene.camClearance).toBeGreaterThan(0.5);
+  expect(scene.blocks).toBeGreaterThan(40);
 
   // Stick input (the keyboard fallback) moves the monkey on the TV's debug state within 1 s.
   const start = (await hostState(host)).monkey.pos;

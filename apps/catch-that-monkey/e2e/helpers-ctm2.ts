@@ -19,6 +19,8 @@ export interface SpikeHostHooks {
     inputs: number;
     monkeyId: string | null;
     roundId: number;
+    /** The spike's map id (CTMR3: `zoo-r4` by default). */
+    mapId: string;
   };
 }
 export interface SpikeSceneStats {
@@ -30,6 +32,11 @@ export interface SpikeSceneStats {
   predict: boolean;
   seq: number;
   monkey: { x: number; z: number };
+  mapId: string;
+  monkeyY: number;
+  camClearance: number;
+  blocksDrawn: number;
+  blocks: number;
 }
 export interface SpikePhoneHooks {
   status(): string;
@@ -58,8 +65,11 @@ async function open(browser: Browser, url: string, phone: boolean): Promise<Spik
 }
 
 /** `/spike` on the laptop: waits for the room code. */
-export async function openSpikeHost(browser: Browser): Promise<SpikePage & { code: string }> {
-  const host = await open(browser, '/spike?debug=1', false);
+export async function openSpikeHost(
+  browser: Browser,
+  extra = '',
+): Promise<SpikePage & { code: string }> {
+  const host = await open(browser, `/spike?debug=1${extra}`, false);
   await expect
     .poll(
       () => host.page.evaluate(() => (window as { __pcg?: SpikeHostHooks }).__pcg?.code() ?? null),

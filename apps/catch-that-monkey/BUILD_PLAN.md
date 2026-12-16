@@ -1496,8 +1496,8 @@ Rules:
   - [x] Frozen head start, `go`, events, stats + tests
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR3**
-  - [ ] Codec v2, terrain height, keepers on slides, slide prediction + network-sim tests
-  - [ ] `/spike` on `zoo-r4` + spike e2e
+  - [x] Codec v2, terrain height, keepers on slides, slide prediction + network-sim tests
+  - [x] `/spike` on `zoo-r4` + spike e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR4**
   - [x] Block-out renderer (per-block meshes, culling, biome tints)
@@ -1971,6 +1971,13 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR7] decision: map checks in the panel are the CTMR1 functions (`pathGraph`, `unreachable`, `bridges`, `longestJunctionGap`, `pathWalk`, `ledgeFindings`, `slideFindings`, `quarterTurnMisfits`) with the same thresholds as `zoos.test.ts` (junction gap limit = `junctionSpacingS[1] * runSpeed * 1.2`); junction spacing min/max is over edges whose ends are both degree ≥ 3, and the panel also shows it in seconds at run speed.
 - [CTMR7] decision: top-down height shading is a 2 samples-per-meter raster of `heightAt` drawn as brand-ink alpha (darker is higher), so ramps blend as in the sim; ledges are drawn with teeth toward the low side, ramps with chevrons toward the high end, slides with arrows toward the bottom; the legend swatches come from the same brand tokens (`OVERVIEW_STYLE`, `theme.zoo`), no literals.
 - [CTMR7] decision: `?3d=1` renders every frame (was on demand) so the e2e frame count runs, floats a name sprite over each block, and `?3d=1&walk=1` is the walk camera: `FollowCam(TV_RIG)` with the terrain clamp behind a plain cylinder body, keys camera-relative; no occlusion in the viewer. Additive debug hooks on `window.__pcg`: `slides()`, `place(x, z)`, `autoStick(stick | null)`, `checks()`; `walking()` gains `y` and `sliding`.
+- [CTMR3] decision: the codec is unchanged: CTMR0 already made it wire v2 (keepers carry their slide; no door, cooldown, reach or gate/vine fields), so CTMR3 only adds the real-map tests; a `zoo-r4` snapshot with all 4 keepers mid-slide (plaza slide ids) is 359 bytes (budget 2048).
+- [CTMR3] decision: the predictor snaps (no easing) whenever the shown monkey and the new prediction disagree on the committed move (slide id or none), at any distance, because the World draws a slider on its lane and ignores the offset, so easing would drag the monkey off the lane or through a ledge; "a slide that starts on the phone but not on the host" snaps back to the top at the next snapshot that shows it.
+- [CTMR3] decision: interpolated keepers on slides follow the lane (rev 7 answers Q6): a slide covering the drawn tick (from either snapshot) puts the keeper at `slidePosAt` there and passes the move, shifted by the predicted-minus-drawn ticks like `modeStart`, to the World; on the way in it runs to the move's entry point (reached at `start`), on the way out from `to`; `interpKeepers`/`displayState` take the `ZooMap` as an optional argument (straight from→to without it).
+- [CTMR3] decision: the monkey phone's follow camera gets the terrain clamp (`cam.ground`), occlusion `both` and per-block culling (`BlockCuller`, view 0, far = the phone's draw distance) exactly as `/camlab`'s phone view, because #20 settled occlusion for the phone too and `zoo-r4` has 48 blocks; the debug overlay shows blocks drawn, and `stats()` adds `mapId`, `monkeyY`, `camClearance`, `blocksDrawn`, `blocks`, `slide` (e2e).
+- [CTMR3] decision: `/spike` defaults to `zoo-r4` with 4 bot keepers (`?map=` any registry or debug id, unknown → `zoo-r4`; `?keepers=` 1–4) and drives them with the existing `createBots(sim, { script: 'play' })` as it is on `catch-that-monkey` (they chase and catch on `zoo-r4` today); the C3 bot behaviour is whatever CTMR6 ships behind that API, so no spike change is needed when it merges.
+- [CTMR3] decision: the network tests on `zoo-r4` steer a route built from the map data (`__tests__/zooRoute.ts`: plaza slide → ring 1 → plaza ramp → next plaza slide, round the four biomes) from what the phone shows; measured over 30 s at 60 ± 30 ms and 5% loss: 7 slides, p95 error 0.197 m, max 0.45 m, max per-frame jump 0.28 m, all within ±3 frames of a slide start (excluded, as the acceptance allows); elsewhere ≤ 0.1 m.
+- [CTMR3] decision: the mispredicted-slide test makes the host differ by placing a keeper (host only, a test-only state write) against the host's monkey on the frame the phone starts the slide, because nothing else makes the deterministic sims disagree on demand; it checks the phone gives the slide up within 2 snapshots of the block, snapped (error 0) and standing uphill of the top.
 
 ## 9. Final handoff (and early setup)
 
