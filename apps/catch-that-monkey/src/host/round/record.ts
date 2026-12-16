@@ -43,6 +43,9 @@ export function tallyEvent(t: Tally, e: SimEvent): void {
     case 'miss': {
       if (!(e.keeper in t.misses)) return;
       t.misses[e.keeper]!++;
+      // A dive blocked by a ledge or a slide top still counts as a miss, but not as a near-miss
+      // (rev 7 answers Q5, decision #82).
+      if (e.blocked) return;
       const prev = t.closestMiss[e.keeper];
       if (prev === null || prev === undefined || e.netDistance < prev) {
         t.closestMiss[e.keeper] = e.netDistance;

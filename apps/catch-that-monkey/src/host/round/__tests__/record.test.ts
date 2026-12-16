@@ -98,6 +98,33 @@ describe('round record (SPEC §6.11)', () => {
     expect(d.state.lastRecord?.closestForLongestId).toBeNull();
   });
 
+  it('a blocked miss still counts as a miss but never as the closest near-miss', () => {
+    const d = driver({ monkeys: ['p2'], sim: fakeSim({ keeperNearestMs: [0, 0, 0] }) });
+    d.lobby(4, ['p2']);
+    d.start();
+    d.toChase();
+    d.ev({ type: 'diveStart', tick: GO + 100, keeper: 0, dir: { x: 1, z: 0 } });
+    d.ev({ type: 'miss', tick: GO + 130, keeper: 0, netDistance: 0.1, blocked: true });
+    d.ev({ type: 'diveStart', tick: GO + 200, keeper: 0, dir: { x: 1, z: 0 } });
+    d.ev({ type: 'miss', tick: GO + 230, keeper: 0, netDistance: 0.8 });
+    d.ev({ type: 'timeUp', tick: GO + 5400 });
+    const r = d.state.lastRecord!;
+    expect(r.stats['p1']).toMatchObject({ dives: 2, misses: 2, closestMissM: 0.8 });
+    expect(r.nearMiss).toEqual({ keeperId: 'p1', distanceM: 0.8 });
+  });
+
+  it('only blocked misses leave no near-miss', () => {
+    const d = driver({ monkeys: ['p2'], sim: fakeSim({ keeperNearestMs: [0, 0, 0] }) });
+    d.lobby(4, ['p2']);
+    d.start();
+    d.toChase();
+    d.ev({ type: 'miss', tick: GO + 130, keeper: 0, netDistance: 0.1, blocked: true });
+    d.ev({ type: 'timeUp', tick: GO + 5400 });
+    const r = d.state.lastRecord!;
+    expect(r.stats['p1']).toMatchObject({ misses: 1, closestMissM: null });
+    expect(r.nearMiss).toBeNull();
+  });
+
   it('a nearest-time tie goes to the lower keeper index', () => {
     const d = driver({ monkeys: ['p3'], sim: fakeSim({ keeperNearestMs: [5000, 5000] }) });
     d.lobby(3, ['p3']);
