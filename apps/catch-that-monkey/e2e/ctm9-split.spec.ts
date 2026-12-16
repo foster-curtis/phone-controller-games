@@ -1,11 +1,19 @@
 // CTM9: the split-screen TV renderer (SPEC §6.12, §12.8; BUILD_PLAN CTM9): `/?gallery=1&view3d=1` at
 // 2, 3 and 4 keepers draws, the HUD overlay count matches the keeper count (the panel only at 3), the
 // overview sits where the views meet, and a simulated `webglcontextlost` + restore keeps drawing.
+// CTMR4: a covered head start (`&headStart=1`) draws the overlays only (no 3D view, no draw call),
+// then "GO!" opens every view; the maps come from the registry (`&map=`).
 // Headless WebGL is SwiftShader: no frame-rate assertions.
 import type { Page } from '@playwright/test';
 import { TV_VIEWPORT, expect, test, watchErrors } from './helpers';
 
 interface Hooks {
+  map: string;
+  views: number;
+  covered: boolean;
+  simPhase: string;
+  blocks: number;
+  blocksDrawn: number;
   keepers: number;
   frames: number;
   calls: number;
@@ -30,6 +38,11 @@ for (const keepers of [2, 3, 4]) {
     const h = (await hooks(page))!;
     expect(h.keepers).toBe(keepers);
     expect(h.calls).toBeGreaterThan(0);
+    expect(h.views).toBe(keepers);
+    console.log(
+      `view3d ${keepers} keepers on ${h.map}: ${h.calls} draw calls, ` +
+        `blocks ${h.blocksDrawn} drawn over ${keepers} views (${h.blocks} in the zoo)`,
+    );
 
     await expect(page.locator('canvas.tv-gl')).toHaveCount(1);
     await expect(page.locator('[data-role=quadrant]')).toHaveCount(keepers);
@@ -69,5 +82,26 @@ test('a simulated context loss and restore keeps drawing', async ({ page }) => {
   await expect(page.locator('[data-role=tv-lost]')).toBeHidden();
   const before = (await hooks(page))!.frames;
   await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(before + 10);
+  expect(errors).toEqual([]);
+});
+
+test('a covered head start draws the overlays only, then GO! opens the views', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  await page.setViewportSize(TV_VIEWPORT);
+  await page.goto('/?gallery=1&view3d=1&keepers=4&headStart=1');
+  await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(10);
+  const h = (await hooks(page))!;
+  expect(h.simPhase).toBe('headStart');
+  expect(h.covered).toBe(true);
+  expect(h.views).toBe(0);
+  expect(h.calls).toBe(0);
+  // The HUD's quadrants (the countdown cover) and the overview are up.
+  await expect(page.locator('[data-role=quadrant]')).toHaveCount(4);
+  await expect(page.locator('[data-role=tv-overview] canvas')).toBeVisible();
+  // "GO!": the sim starts the chase and every view draws again.
+  await expect.poll(async () => (await hooks(page))?.simPhase, { timeout: 90_000 }).toBe('chase');
+  await expect.poll(async () => (await hooks(page))?.views ?? 0).toBe(4);
+  expect((await hooks(page))!.calls).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
