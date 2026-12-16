@@ -1506,7 +1506,7 @@ Rules:
 - **CTMR5**
   - [x] Round machine (map by count, `go`, survival from GO) + tests
   - [x] TV HUD (covered head start, meter off until GO) + phone screens + tests (checks pending CTMR1/CTMR4: title scene on `zoo-r3` shows the fixture until they merge)
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR6**
   - [ ] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
   - [ ] Harness on all sizes; `reports/balance-c3.md`
