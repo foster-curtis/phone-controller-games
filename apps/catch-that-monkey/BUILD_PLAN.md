@@ -1519,7 +1519,7 @@ Rules:
   - [x] `/mapview` v2 (top-down, `?3d=1`, walk mode, checks panel) + e2e
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR8**
-  - [ ] SPEC §12 refreshed, rev 7 note removed; full CTM e2e green
+  - [x] SPEC §12 refreshed, rev 7 note removed; full CTM e2e green
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C3 (block-out maps + block names, balance report, camera and phone re-checks); phone numbers in SPEC §12.1
 - **CTM10**
@@ -1996,6 +1996,7 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR6] decision: keeper spread floor for 3 keepers on `zoo-r3` over 50 rounds at skill 0.7 is **10 m** (measured 13.8 m; the legacy keepers 5.7 m on the same map); the monkey took a slide in 100% of those rounds (mostly a plaza slide in the head start), because the entry asks for a floor measured here.
 - [CTMR6] decision: no `e2e/ctm7-*.spec.ts` was added (bots run headless in unit tests and the harness; the pages that drive them, `/spike`, `/camlab` and the gallery, keep their own specs), because the entry's acceptance names no e2e.
 - [CTMR6] decision: hand-written commentary for a report lives in `reports/notes-<name>.md` and the harness puts it under the report's opening note ("What this means for C3"), because the report itself is regenerated from the numbers on every run.
+- [CTMR8] decision: SPEC §12 now describes the rev 7 code (note removed; decision rows #22–#44 added, earlier rows #3, #6, #16, #21 marked superseded; §12.1 says the phone numbers are re-measured on `zoo-r4` at C3), and the SPEC header's Status line ("designed but not built") is left for the user, because it sits outside §12 and the header edit allowed is "Last updated" only.
 
 ## 9. Final handoff (and early setup)
 

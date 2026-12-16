@@ -4,23 +4,24 @@ Two to four zookeepers chase one escaped monkey around a zoo. The keepers play o
 screen; the monkey plays on its own phone with a live third-person 3D view. The first game in the
 repo built on three.js (no Phaser). Design: [`SPEC.md`](SPEC.md). Repo rules: [`AGENTS.md`](../../AGENTS.md).
 
-**Status: in build, map rework (rev 7).** CTM0–CTM17 built the game on the old gated zoo; rev 7
-replaces it with one octagon zoo in three sizes (paths, blocks, heights, ramps, ledges, slides; no
-gates, vines, climbs or door). CTMR0 re-froze the contracts for rev 7 and runs everything on a small
-v2 fixture map (`?map=fixture`) until CTMR1's generated zoos land; see
-[`BUILD_PLAN.md`](BUILD_PLAN.md) §3.
+**Status: in build, map rework (rev 7) done up to the C3 checkpoint.** CTM0–CTM17 built the game on
+the old gated zoo; rev 7 replaced it with one octagon zoo in three sizes (`zoo-r2`, `zoo-r3`,
+`zoo-r4`: paths, blocks, heights, ramps, ledges, slides; no gates, vines, climbs or door). CTMR0–CTMR8
+built the contracts, generated maps, sim, viewer, block-out renderer, bots, harness and map viewer on
+them, and SPEC §12 describes that code. Next: the C3 checkpoint, then CTM10 wires the vertical slice;
+see [`BUILD_PLAN.md`](BUILD_PLAN.md) §3.
 
 ## What's here
 
 | Path                                        | What                                                                                                      |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `index.html`, `src/host/`                   | TV: opens a room, DOM title/lobby (wordmark, tagline, code, QR, names) over the live three.js fixture map |
+| `index.html`, `src/host/`                   | TV: opens a room, DOM title/lobby (wordmark, tagline, code, QR, names) over the live three.js zoo         |
 | `play.html`, `src/controller/`              | Phone: join by code and name, "Connected, watch the TV". No three.js (keeper phones never load it)        |
-| `src/shared/sim/`                           | The chase sim from the spike: movement, collision, compiled map, heights, nav grid, bots, tests           |
-| `src/shared/render/`                        | The code-built 3D art and renderer pieces: kit, characters, zoo, world, cameras, overview map, perf HUD   |
-| `src/shared/viewer/`                        | The monkey's viewer: frozen formats in `types.ts`; stream, interpolation, prediction from CTM2 (§12.5)    |
+| `src/shared/sim/`                           | The chase sim from the spike: movement, collision, slides, ledges, compiled map, heights, tests           |
+| `src/shared/render/`                        | The code-built 3D art and renderer pieces: block-out zoo, characters, world, cameras, overview, perf HUD  |
+| `src/shared/viewer/`                        | The monkey's viewer: codec, stream, interpolation, prediction with slides (§12.5)                         |
 | `src/content/balance.ts`                    | Every tuning value (SPEC §7) plus build keys; names frozen, values free                                   |
-| `src/content/maps/`                         | Map data format (`types.ts`, frozen) and the registry by keeper count; the test zoo until CTM8            |
+| `src/content/maps/`                         | Map format (`types.ts`, frozen), generated zoos `zoo-r2`/`r3`/`r4`, checks, block names, registry (§12.7) |
 | `src/content/roles.ts`                      | Roles, abilities and button slots as data                                                                 |
 | `src/shared/messages.ts`                    | Wire protocol (frozen, SPEC §12.4)                                                                        |
 | `src/shared/sfx.ts`                         | Sound interface and cue names (frozen, SPEC §12.9)                                                        |
@@ -28,8 +29,9 @@ v2 fixture map (`?map=fixture`) until CTMR1's generated zoos land; see
 | `src/assets/2d/`                            | 2D asset manifest (frozen names) with placeholder SVGs                                                    |
 | `src/host/round/types.ts`                   | Round machine types (frozen, SPEC §12.3)                                                                  |
 | `src/host/debugHooks/`                      | `window.__pcg` hook groups and the debug URL params (SPEC §12.11)                                         |
-| `spike.html`, `camlab.html`, `mapview.html` | Checkpoint page stubs (CTM2, CTM3, CTM8), built so they reach previews                                    |
-| `scripts/harness.ts`                        | Headless harness (stub until CTM7): `pnpm --filter @pcg/catch-that-monkey harness --help`                 |
+| `src/shared/bots/`                          | Bot brains (keeper team, monkey), nav use, harness core and report writer                                 |
+| `spike.html`, `camlab.html`, `mapview.html` | Checkpoint pages (`/spike`, `/camlab`, `/mapview`), built so they reach previews                          |
+| `scripts/harness.ts`, `reports/`            | Headless bot rounds and the balance report: `pnpm --filter @pcg/catch-that-monkey harness -- --help`      |
 | `src/shared/theme.ts`                       | Brand tokens for three.js and canvas (mirrors the read-only `src/styles/brand.css`)                       |
 | `dev/`, `src/dev/`                          | Dev-only pages: `review.html` (art review and checks), `card.html` (catalog card render)                  |
 | `art/README.md`                             | Art inventory, how to review art, gap list                                                                |
