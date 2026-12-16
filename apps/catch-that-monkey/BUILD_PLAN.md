@@ -1995,6 +1995,7 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR6] decision: the report's flags (catch ≥ 90% or ≤ 20%, median survival < 15 s, nearest-keeper spread > 0.9, > 4 dives per catch) are written by the report code, so a rerun keeps them in step with the numbers; ledge-blocked misses are left out of the near-miss histogram as in the game (rev 7 answers Q5).
 - [CTMR6] decision: keeper spread floor for 3 keepers on `zoo-r3` over 50 rounds at skill 0.7 is **10 m** (measured 13.8 m; the legacy keepers 5.7 m on the same map); the monkey took a slide in 100% of those rounds (mostly a plaza slide in the head start), because the entry asks for a floor measured here.
 - [CTMR6] decision: no `e2e/ctm7-*.spec.ts` was added (bots run headless in unit tests and the harness; the pages that drive them, `/spike`, `/camlab` and the gallery, keep their own specs), because the entry's acceptance names no e2e.
+- [CTMR6] decision: hand-written commentary for a report lives in `reports/notes-<name>.md` and the harness puts it under the report's opening note ("What this means for C3"), because the report itself is regenerated from the numbers on every run.
 
 ## 9. Final handoff (and early setup)
 

@@ -6,7 +6,7 @@
 // same wherever it runs, so the report doesn't depend on --jobs) and writes the files.
 // Run from the repo root: `pnpm --filter @pcg/catch-that-monkey harness -- --help`.
 import { fork } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { KEEPER_COUNTS, allMaps, mapById, mapsFor } from '../src/content/maps/index';
@@ -37,7 +37,8 @@ Usage: pnpm --filter @pcg/catch-that-monkey harness -- [options]
   --brain <name>      team (default) or legacy (the spike's bots, for comparison).
   --name <name>       Report file name: balance-<name>.md and .json (default: c3).
   --jobs <n>          Child processes running rows side by side (default: up to 4).
-  --out <dir>         Where the report goes (default: the app's reports/).
+  --out <dir>         Where the report goes (default: the app's reports/); notes-<name>.md there,
+                      if present, goes at the top of the Markdown report.
   --help              Show this help.
 `;
 
@@ -186,7 +187,10 @@ function main(): void {
     const outDir = opts.get('out') ?? fileURLToPath(new URL('../reports/', import.meta.url));
     mkdirSync(outDir, { recursive: true });
     const base = `${outDir.replace(/[\\/]$/, '')}/balance-${name}`;
-    writeFileSync(`${base}.md`, reportMarkdown(meta, suite));
+    // Hand-written commentary kept beside the report (reports/notes-<name>.md), if there is one.
+    const notesFile = `${outDir.replace(/[\\/]$/, '')}/notes-${name}.md`;
+    const notes = existsSync(notesFile) ? readFileSync(notesFile, 'utf8') : undefined;
+    writeFileSync(`${base}.md`, reportMarkdown(meta, suite, notes));
     writeFileSync(`${base}.json`, `${prettyJson(reportData(meta, suite))}\n`);
     console.log(
       `Wrote ${base}.md and .json (${jobs.length} rows × ${rounds} rounds, ${runS.toFixed(1)} s ` +

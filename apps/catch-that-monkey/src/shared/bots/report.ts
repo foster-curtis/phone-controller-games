@@ -69,7 +69,11 @@ export function flags(sums: readonly Summary[], homes: Record<string, number> = 
   return out;
 }
 
-export function reportMarkdown(meta: ReportMeta, suite: SuiteResult): string {
+/**
+ * `notes`: hand-written Markdown placed under the opening note (the harness reads
+ * `reports/notes-<name>.md`), so a rerun keeps the commentary while the numbers regenerate.
+ */
+export function reportMarkdown(meta: ReportMeta, suite: SuiteResult, notes?: string): string {
   const sums = suite.cells.map((c) => c.summary);
   const homes = meta.homes ?? {};
   const maps = [...new Set(sums.map((s) => s.mapId))];
@@ -87,6 +91,7 @@ export function reportMarkdown(meta: ReportMeta, suite: SuiteResult): string {
       '§10.5). They compare map sizes and keeper counts with the same bots on every body; people ' +
       'will play differently. No `balance.ts` value was changed for this report (C6 decides).',
     '',
+    ...(notes?.trim() ? [notes.trim(), ''] : []),
     `- Date: ${meta.date}`,
     `- Command: \`${meta.command}\``,
     `- Maps: ${meta.map === 'all' ? 'every zoo, each at its own keeper count and the neighbouring ones' : meta.map}; ` +
