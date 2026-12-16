@@ -4,7 +4,7 @@
 // drops blocks beyond the far distance per view.
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FIXTURE_MAP } from '../../../../content/maps';
+import { allMaps, FIXTURE_MAP } from '../../../../content/maps';
 import type { MapDef } from '../../../../content/maps/types';
 import { heightAt, pointInPoly } from '../../../sim/geom';
 import { theme } from '../../../theme';
@@ -133,6 +133,17 @@ describe('buildBlockout', () => {
     expect(gaps).toEqual([]);
     zoo.dispose();
   });
+
+  for (const map of allMaps().filter((m) => m.id !== FIXTURE_MAP.id))
+    it(`${map.id}: the terrain follows heightAt, one mesh per block`, () => {
+      const { checked, bad } = surfaceMismatches(map);
+      expect(checked).toBeGreaterThan(1000);
+      expect(bad).toEqual([]);
+      const zoo = buildBlockout(map);
+      expect(zoo.blocks.size).toBe(map.blocks.length);
+      expect(zoo.stats.chevrons).toBeGreaterThanOrEqual(map.slides.length);
+      zoo.dispose();
+    }, 60_000);
 
   it('draws ledge faces, slide chevrons and the brand colors', () => {
     const zoo = buildBlockout(FIXTURE_MAP);

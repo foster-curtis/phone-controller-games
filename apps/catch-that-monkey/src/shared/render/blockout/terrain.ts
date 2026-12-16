@@ -8,7 +8,16 @@ import type { BiomeId, MapDef } from '../../../content/maps/types';
 import { heightAt, pointInPoly, type Vec2 } from '../../sim/geom';
 import { BIOME_COLORS, FEATURE_COLORS } from './colors';
 import type { GeoBuilder } from './mesh';
-import { band, centroid, circlePts, isInside, refine, subtract, triangulate } from './poly';
+import {
+  band,
+  centroid,
+  circlePts,
+  fillPieces,
+  isInside,
+  refine,
+  splitBySegment,
+  subtract,
+} from './poly';
 
 /** Ground drawn this far past the map square, so views over the wall see land (m). */
 export const TERRAIN_MARGIN_M = 30;
@@ -21,6 +30,19 @@ interface Surface {
   outline: Vec2[];
   kind: 'ramp' | 'flat';
   h: (p: Vec2) => number;
+  /** A ramp's height stops changing past its two ends: pieces are cut along these lines. */
+  creases?: [Vec2, Vec2][];
+}
+
+/** The line through `at`, square to the axis a→b, as a long segment. */
+function crease(at: Vec2, ax: number, az: number): [Vec2, Vec2] {
+  const l = Math.hypot(ax, az) || 1;
+  const nx = (-az / l) * 1e4;
+  const nz = (ax / l) * 1e4;
+  return [
+    { x: at.x - nx, z: at.z - nz },
+    { x: at.x + nx, z: at.z + nz },
+  ];
 }
 
 function rampHeight(r: MapDef['ramps'][number]): (p: Vec2) => number {
@@ -38,11 +60,16 @@ function rampHeight(r: MapDef['ramps'][number]): (p: Vec2) => number {
 
 /** Surfaces in `heightAt`'s priority: ramps in order, then regions last to first, then the base. */
 function surfaces(map: MapDef): Surface[] {
-  const out: Surface[] = map.ramps.map((r) => ({
-    outline: r.region,
-    kind: 'ramp' as const,
-    h: rampHeight(r),
-  }));
+  const out: Surface[] = map.ramps.map((r) => {
+    const ax = r.to.at.x - r.from.at.x;
+    const az = r.to.at.z - r.from.at.z;
+    return {
+      outline: r.region,
+      kind: 'ramp' as const,
+      h: rampHeight(r),
+      creases: [crease(r.from.at, ax, az), crease(r.to.at, ax, az)],
+    };
+  });
   const regions = map.heightField.regions;
   for (let i = regions.length - 1; i >= 0; i--) {
     const g = regions[i]!;
@@ -86,8 +113,11 @@ export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
   let ledgeFaces = 0;
   for (let k = 0; k < list.length; k++) {
     const s = list[k]!;
-    let parts = triangulate(s.outline);
+    let parts = fillPieces(s.outline);
     for (let j = 0; j < k; j++) parts = subtract(parts, list[j]!.outline);
+    // A ramp's height is flat past its ends: cut there so each piece is one linear slope.
+    for (const [a, e] of s.creases ?? [])
+      parts = parts.flatMap((p) => splitBySegment(p, a, e) ?? [p]);
     if (!parts.length) continue;
     // Color: ramps in the ramp color; flat ground split at the plaza's edge and the biome borders.
     const colored: { piece: Vec2[]; color: number }[] = [];

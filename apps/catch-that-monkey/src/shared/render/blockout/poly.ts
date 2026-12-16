@@ -134,20 +134,20 @@ export function refine(pieces: readonly Vec2[][], shape: readonly Vec2[]): Vec2[
       out.push(start);
       continue;
     }
-    let work: Vec2[][] = [start];
+    let work: { p: Vec2[]; b: Bounds }[] = [{ p: start, b: bounds(start) }];
     for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
       const a = shape[j]!;
-      const b = shape[i]!;
-      const eb = bounds([a, b]);
-      const next: Vec2[][] = [];
-      for (const p of work) {
-        const halves = overlap(bounds(p), eb) ? splitBySegment(p, a, b) : null;
-        if (halves) next.push(...halves);
-        else next.push(p);
+      const e = shape[i]!;
+      const eb = bounds([a, e]);
+      const next: { p: Vec2[]; b: Bounds }[] = [];
+      for (const w of work) {
+        const halves = overlap(w.b, eb) ? splitBySegment(w.p, a, e) : null;
+        if (halves) for (const h of halves) next.push({ p: h, b: bounds(h) });
+        else next.push(w);
       }
       work = next;
     }
-    out.push(...work);
+    for (const w of work) out.push(w.p);
   }
   return out.filter((p) => Math.abs(signedArea(p)) > 1e-6);
 }
@@ -155,6 +155,22 @@ export function refine(pieces: readonly Vec2[][], shape: readonly Vec2[]): Vec2[
 /** Is this piece (from `refine`) inside the shape? Tested at its centroid. */
 export function isInside(piece: readonly Vec2[], shape: readonly Vec2[]): boolean {
   return pointInPoly(centroid(piece), shape);
+}
+
+/**
+ * Convex pieces covering exactly the even-odd inside of an outline, as `pointInPoly` (and so
+ * `heightAt`) reads it: works for self-touching or self-crossing outlines, which earcut does not.
+ */
+export function fillPieces(pts: readonly Vec2[]): Vec2[][] {
+  if (pts.length < 3) return [];
+  const b = bounds(pts);
+  const box = [
+    { x: b.x0 - 1, z: b.z0 - 1 },
+    { x: b.x1 + 1, z: b.z0 - 1 },
+    { x: b.x1 + 1, z: b.z1 + 1 },
+    { x: b.x0 - 1, z: b.z1 + 1 },
+  ];
+  return refine([box], pts).filter((p) => isInside(p, pts));
 }
 
 /** Pieces minus a shape. */
