@@ -295,15 +295,15 @@ describe('caught, results', () => {
     h.show(SAMPLES.resultsMonkey!());
     let text = h.screen('results')!.textContent!;
     expect(text).toContain('THE MONKEY ESCAPES!');
-    for (const t of ['Survived', '90.0 s', 'Gates climbed', 'Vines swung', 'Distance run', '412 m'])
-      expect(text).toContain(t);
+    for (const t of ['Survived', '90.0 s', 'Distance run', '412 m']) expect(text).toContain(t);
     expect(text).not.toContain('Dives');
+    expect(text).not.toMatch(/gate|vine/i);
     h.show(SAMPLES.resultsKeeper!());
     text = h.screen('results')!.textContent!;
     expect(text).toContain('KEEPERS WIN!');
     for (const t of ['Dives', 'Misses', 'You made the catch!', 'Closest for longest'])
       expect(text).toContain(t);
-    expect(text).not.toContain('Gates climbed');
+    expect(text).not.toMatch(/gate|vine/i);
   });
 });
 

@@ -8,7 +8,6 @@ export interface SimLike {
   tick: number;
   simPhase: SnapshotPhase;
   outcome: 'caught' | 'timeUp' | null;
-  door: 'locked' | 'open';
   chaseStartTick: number;
   roundTicks: number;
   endTick: number;
@@ -24,7 +23,7 @@ export interface SnapshotMeta {
   ack: number;
   /** One sim tick, ms. */
   tickMs: number;
-  /** Head start: ms left before the door opens (the round clock is stopped). */
+  /** Head start: ms left before "GO!" (the round clock is stopped). */
   headStartLeftMs?: number;
   /** Per keeper (sim index); default every keeper connected. */
   connected?: readonly boolean[];
@@ -45,7 +44,6 @@ export function snapshotOf(s: SimLike, meta: SnapshotMeta): Snapshot {
     roundId: meta.roundId,
     tick: s.tick,
     phase: s.simPhase,
-    door: s.door,
     clockMs,
     ack: meta.ack,
     monkey: {
@@ -54,11 +52,7 @@ export function snapshotOf(s: SimLike, meta: SnapshotMeta): Snapshot {
       cmd: v2(m.cmd),
       facing: m.facing,
       move: m.move ? { ...m.move, from: v2(m.move.from), to: v2(m.move.to) } : null,
-      cooldownEnd: m.cooldownEnd,
-      reach: m.reach ? { ...m.reach, to: v2(m.reach.to) } : null,
       prevButton: m.prevButton,
-      gatesClimbed: m.gatesClimbed,
-      vinesSwung: m.vinesSwung,
       distance: m.distance,
     },
     keepers: s.keepers.map((k, i) => ({
@@ -66,6 +60,7 @@ export function snapshotOf(s: SimLike, meta: SnapshotMeta): Snapshot {
       facing: k.facing,
       mode: k.mode,
       modeStart: k.modeStart,
+      slide: k.slide ? { ...k.slide, from: v2(k.slide.from), to: v2(k.slide.to) } : null,
       connected: meta.connected?.[i] ?? true,
     })),
     outcome: s.outcome,

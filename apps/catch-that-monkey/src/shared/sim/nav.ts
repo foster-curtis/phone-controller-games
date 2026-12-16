@@ -1,7 +1,7 @@
-// Walkability grid over the zoo: free cells are where a body's center may stand. Used by the
-// layout validator (§6.6: reachability and dead ends) and by the bots' flow fields (CTM7: a cache
+// Walkability grid over the zoo (SPEC §6.5): free cells are where a body's center may stand. Used
+// by the map checks (reachability, dead ends) and by the bots' flow fields (CTM7: a cache
 // of fields keyed by a coarse target cell, path lengths in meters, straight-line checks).
-import { distToShape, type Shape, type Vec2 } from './geom';
+import { distToShape, shapeBounds, type Shape, type Vec2 } from './geom';
 
 export const CELL = 0.5;
 
@@ -26,10 +26,11 @@ export function buildGrid(
   const free = new Uint8Array(cols * rows).fill(1);
   // Rasterize each shape over its own bounding box (grown by the radius) only.
   for (const s of colliders) {
-    const x0 = (s.type === 'rect' ? s.x0 : s.x - s.r) - radius;
-    const x1 = (s.type === 'rect' ? s.x1 : s.x + s.r) + radius;
-    const z0 = (s.type === 'rect' ? s.z0 : s.z - s.r) - radius;
-    const z1 = (s.type === 'rect' ? s.z1 : s.z + s.r) + radius;
+    const b = shapeBounds(s);
+    const x0 = b.x0 - radius;
+    const x1 = b.x1 + radius;
+    const z0 = b.z0 - radius;
+    const z1 = b.z1 + radius;
     const c0 = Math.max(0, Math.floor(x0 / cell));
     const c1 = Math.min(cols - 1, Math.floor(x1 / cell));
     const r0 = Math.max(0, Math.floor(z0 / cell));

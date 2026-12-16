@@ -12,9 +12,8 @@ import { createSteering } from '../shared/input/steering';
 import { BlockerIndex, FollowCam, Occlusion, PHONE_RIG, TV_RIG } from '../shared/render/cameras';
 import { World } from '../shared/render/world';
 import { createBots, type Bots } from '../shared/sim/bots';
-import { generateLayout } from '../shared/sim/layout';
 import { IDLE, createSim, snapshot, type Sim, type SimState } from '../shared/sim/sim';
-import { TEST_ZOO } from '../shared/sim/zoo';
+import { FIXTURE_ZOO } from '../shared/sim/zoo';
 import '../styles/brand.css';
 import './camlab.css';
 import {
@@ -116,24 +115,19 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.domElement.className = 'camlab-gl';
 frame.append(renderer.domElement);
 
-// Input: the keyboard and a gamepad always; the touch joystick and CLIMB on the phone view.
+// Input: the keyboard and a gamepad always; the touch joystick on the phone view.
 let input: LabInput = createKeyboardPadInput();
 if (!isTv) {
   const zone = document.createElement('div');
   zone.className = 'camlab-stick-zone';
-  const climb = document.createElement('button');
-  climb.className = 'camlab-climb';
-  climb.type = 'button';
-  climb.textContent = 'CLIMB';
-  frame.append(zone, climb);
-  input = mergeInputs(input, createTouchInput(zone, climb));
+  frame.append(zone);
+  input = mergeInputs(input, createTouchInput(zone));
 }
 
-// The world: the test zoo, one layout per seed; the player is keeper 0 (TV) or the monkey (phone).
-const layout = generateLayout(TEST_ZOO, params.seed);
+// The world: the v2 fixture map; the player is keeper 0 (TV) or the monkey (phone).
 const keeperCount = isTv ? params.keepers : 4;
 const far = isTv ? TV_FAR : BALANCE.phoneDrawDistanceM;
-const world = new World(TEST_ZOO, layout, keeperCount, { shadows, far });
+const world = new World(FIXTURE_ZOO, keeperCount, { shadows, far, seed: params.seed });
 const fixedCam = params.steer === 'fixed';
 const rig = isTv ? TV_RIG : PHONE_RIG;
 const cam = new FollowCam(rig, fixedCam, far, 0);
@@ -150,14 +144,15 @@ let rounds = 0;
 let endedAt = -1;
 
 function newRound(): void {
-  sim = createSim(TEST_ZOO, layout, keeperCount);
-  // No round machine here: the door opens at once (the bots' own wait stands in for the head start).
-  sim.openDoor();
+  sim = createSim(FIXTURE_ZOO, keeperCount);
+  // No round machine here: the chase starts at once.
+  sim.startChase();
   bots = params.bots
     ? createBots(sim, {
         script: 'play',
         humanMonkey: !isTv,
         humanKeepers: isTv ? [0] : [],
+        seed: params.seed + rounds,
       })
     : null;
   prev = snapshot(sim.state);

@@ -1,5 +1,5 @@
 // dev/card.html (dev only; catalog/README in packages/catalog): renders the catalog card art from the
-// game's own 3D art. A staged chase in the test zoo (the monkey bolting from its enclosure, one keeper
+// game's own 3D art. A staged chase on the v2 fixture map (the monkey bolting off the plaza, one keeper
 // mid-dive, one running), the wordmark composited on top, 1200×630. Publishes JPEG and WebP data URLs
 // on `window.__card`; `node scripts/render-card.mjs` saves them as catalog/card.jpg and share.webp.
 // Params (for framing tweaks): `cam=x,y,z`, `look=x,y,z`, `t=seconds` (animation phase).
@@ -7,10 +7,9 @@ import * as THREE from 'three';
 import wordmarkUrl from '../../brand/wordmark.svg?url';
 import { BALANCE, ticks } from '../content/balance';
 import { World } from '../shared/render/world';
-import { generateLayout } from '../shared/sim/layout';
 import { yawOf } from '../shared/sim/geom';
 import { createSim, snapshot, type SimState } from '../shared/sim/sim';
-import { TEST_ZOO } from '../shared/sim/zoo';
+import { FIXTURE_ZOO } from '../shared/sim/zoo';
 import { theme } from '../shared/theme';
 
 const W = 1200;
@@ -21,14 +20,14 @@ const vec = (key: string, fallback: [number, number, number]) => {
   return v?.length === 3 && v.every(Number.isFinite) ? (v as [number, number, number]) : fallback;
 };
 
-function stage(seed: number): SimState {
-  const s = snapshot(createSim(TEST_ZOO, generateLayout(TEST_ZOO, seed), 2).state);
+function stage(): SimState {
+  const s = snapshot(createSim(FIXTURE_ZOO, 2).state);
   s.tick = ticks(10);
   const run = BALANCE.runSpeed;
   const at = (x: number, z: number) => ({ x, z });
   const head = (from: { x: number; z: number }, to: { x: number; z: number }) =>
     yawOf({ x: to.x - from.x, z: to.z - from.z });
-  // The monkey bolts south-east, out of the enclosure door, toward the camera.
+  // The monkey bolts south-east, off the plaza, toward the camera.
   s.monkey.pos = at(34.6, 21.5);
   s.monkey.vel = { x: run * 0.45, z: run * 0.9 };
   s.monkey.facing = yawOf(s.monkey.vel);
@@ -59,9 +58,9 @@ async function main(): Promise<void> {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const seed = Number(q.get('seed') ?? 1);
-  const world = new World(TEST_ZOO, generateLayout(TEST_ZOO, seed), 2, { shadows: true, far: 90 });
+  const world = new World(FIXTURE_ZOO, 2, { shadows: true, far: 90, seed });
   await world.zoo.ready;
-  const state = stage(seed);
+  const state = stage();
   // Advance the run cycles to a stride where legs are apart.
   const t = Number(q.get('t') ?? 0.42);
   for (let i = 0; i <= 30; i++) world.update(state, state, 1, (t * i) / 30);

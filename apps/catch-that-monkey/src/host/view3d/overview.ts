@@ -1,8 +1,8 @@
 // The TV's overview map (SPEC §6.7, §12.8; BUILD_PLAN CTM9): the shared `OverviewMap` renderer built
-// with `showMonkey: false`, always, and fed keeper dots only, so the TV can't show the monkey or a
-// vine by any path. This is the one place a TV overview is constructed (a unit test checks that).
+// with `showMonkey: false`, always, and fed keeper dots only, so the TV can't show the monkey by
+// any path. This is the one place a TV overview is constructed (a unit test checks that).
 import { OverviewMap } from '../../shared/render/overview';
-import type { Layout, ZooMap } from '../../shared/sim/map';
+import type { ZooMap } from '../../shared/sim/map';
 import type { Vec2 } from '../../shared/sim/geom';
 
 export interface TvOverview {
@@ -11,8 +11,8 @@ export interface TvOverview {
   draw(keepers: { pos: Vec2; color: string }[]): void;
 }
 
-export function createTvOverview(map: ZooMap, layout: Layout, heightPx: number): TvOverview {
-  const map2d = new OverviewMap(map, layout, {
+export function createTvOverview(map: ZooMap, heightPx: number): TvOverview {
+  const map2d = new OverviewMap(map, {
     showMonkey: false,
     height: heightPx,
     translucent: true,

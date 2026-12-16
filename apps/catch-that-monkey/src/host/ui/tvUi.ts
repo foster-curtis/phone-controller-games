@@ -21,7 +21,7 @@ export type TvKind = TvView['kind'];
 /** Kinds that keep the split screen, so the quadrant HUD stays up. */
 const HUD_KINDS: ReadonlySet<TvKind> = new Set([
   'headStart',
-  'gateOpen',
+  'go',
   'chase',
   'paused',
   'resume',
@@ -52,7 +52,7 @@ interface Mounted {
 
 function overlayFor(view: TvView): QuadrantOverlay {
   if (view.kind === 'headStart') return { kind: 'countdown', seconds: secondsLeft(view.endsInMs) };
-  if (view.kind === 'gateOpen') return { kind: 'go' };
+  if (view.kind === 'go') return { kind: 'go' };
   return { kind: 'none' };
 }
 
@@ -143,7 +143,7 @@ export function createTvUi(parent: HTMLElement, origin: string): TvUi {
             setText(sub, `Card ${view.card + 1} of ${view.cards}`);
             break;
           default:
-            // intro, headStart, gateOpen, chase: the HUD (or CTM12's intro) carries it.
+            // intro, headStart, go, chase: the HUD (or CTM12's intro) carries it.
             text.hidden = true;
         }
       },

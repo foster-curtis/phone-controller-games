@@ -1,13 +1,13 @@
 // Prediction spike, TV/laptop side (SPEC §2, §12.5; BUILD_PLAN CTM2): opens a room, runs the sim on
-// the test zoo with the spike's bot keepers, takes the first phone as the monkey, sends it the round
+// the v2 fixture map with the spike's bot keepers, takes the first phone as the monkey, sends it the round
 // setup and streams snapshots to it alone at BALANCE.snapshotHz. Each round opens with the head start
-// (keepers locked in, BALANCE.headStartS), then the door opens. Shows the code, a QR to the phone
+// (keepers frozen on the plaza, BALANCE.headStartS), then the chase starts. Shows the code, a QR to the phone
 // page and the debug numbers, plus the overview map (with the monkey: this is a dev page). A new
 // round starts a few seconds after each ending. `window.__pcg`: code, sim state, stream stats (e2e).
 import { createFixedStep, installDebug, qrMatrix, relayUrl } from '@pcg/game-kit';
 import { createHostClient } from '@pcg/net-client';
 import { BALANCE, ticks } from '../content/balance';
-import { TEST_ZOO_MAP } from '../content/maps';
+import { FIXTURE_MAP } from '../content/maps';
 import {
   GAME_ID,
   MAX_PLAYERS,
@@ -18,7 +18,6 @@ import {
 import { PLAYER_COLORS } from '../shared/render/kit';
 import { OverviewMap } from '../shared/render/overview';
 import { createBots, type Bots } from '../shared/sim/bots';
-import { generateLayout } from '../shared/sim/layout';
 import { toZooMap } from '../shared/sim/map';
 import { createSim, IDLE } from '../shared/sim/sim';
 import type { Inputs, Sim } from '../shared/sim/types';
@@ -31,8 +30,8 @@ import { wireBytes } from '../shared/viewer/codec';
 const TICK_MS = 1000 / BALANCE.tickHz;
 /** Hold an ending this long, then start a new round. */
 const NEXT_ROUND_MS = 4000;
-const MAP = toZooMap(TEST_ZOO_MAP);
-/** The head start (§6.2 step 5): the keepers stay locked in, then the door opens (no intro here). */
+const MAP = toZooMap(FIXTURE_MAP);
+/** The head start (§6.2 step 5): the keepers stay frozen on the plaza, then the chase starts (no intro here). */
 const HEAD_START_TICKS = ticks(BALANCE.headStartS);
 
 function qrSvg(text: string): SVGSVGElement {
@@ -105,13 +104,11 @@ export function startHost(): void {
   function newRound(): void {
     roundId++;
     const seed = baseSeed + roundId - 1;
-    const layout = generateLayout(MAP, seed);
-    sim = createSim(MAP, layout, keeperCount);
-    bots = createBots(sim, { script: 'play', humanMonkey: true, humanKeepers: [] });
+    sim = createSim(MAP, keeperCount);
+    bots = createBots(sim, { script: 'play', humanMonkey: true, humanKeepers: [], seed });
     setup = {
       roundId,
       mapId: MAP.id,
-      layout: { seed: layout.seed, gates: layout.gates, vines: layout.vines },
       keepers: sim.state.keepers.map((_, i) => ({
         name: `Bot ${i + 1}`,
         color: PLAYER_COLOR_IDS[i % PLAYER_COLOR_IDS.length]!,
@@ -122,7 +119,7 @@ export function startHost(): void {
     };
     endedAt = -1;
     stream.reset();
-    overview = new OverviewMap(MAP, layout, {
+    overview = new OverviewMap(MAP, {
       showMonkey: true,
       height: Math.round(Math.min(window.innerHeight * 0.6, 420)),
       translucent: false,
@@ -178,7 +175,7 @@ export function startHost(): void {
     }
     bots.fill(input);
     sim.step(input);
-    if (sim.state.simPhase === 'headStart' && sim.state.tick >= HEAD_START_TICKS) sim.openDoor();
+    if (sim.state.simPhase === 'headStart' && sim.state.tick >= HEAD_START_TICKS) sim.startChase();
     stream.offer(now, () =>
       snapshotOf(sim.state, {
         roundId,
@@ -207,7 +204,7 @@ export function startHost(): void {
       `monkey phone ${monkeyId ?? 'none yet'} · inputs ${(inputTimes.length / 2).toFixed(1)}/s · last seq ${latest?.[3] ?? '–'}`,
       `snapshots sent ${st.sent} · ${BALANCE.snapshotHz} Hz target · last ${st.bytes} B`,
       `round ${roundId} · tick ${s.tick} · ${s.simPhase}${s.outcome ? ` (${s.outcome})` : ''}`,
-      `monkey ${s.monkey.pos.x.toFixed(2)}, ${s.monkey.pos.z.toFixed(2)} · gates ${s.monkey.gatesClimbed} · vines ${s.monkey.vinesSwung}`,
+      `monkey ${s.monkey.pos.x.toFixed(2)}, ${s.monkey.pos.z.toFixed(2)}`,
       `${keeperCount} bot keepers · seed ${setup.seed}`,
     ].join('\n');
   }

@@ -1,16 +1,9 @@
 // The overview map (SPEC §6.7): one 2D renderer, shown in the TV's center (never the monkey) and
 // in a corner of the monkey's phone (with the monkey-face icon). Gray shapes for everything you
-// can't walk through, gates distinct from walls (open or closed), the boundary, keeper dots. Never
-// vines. Plain canvas, no three.js: the build can share it with keeper-free pages.
-import type { Vec2 } from '../sim/geom';
-import {
-  gateNormal,
-  lineSegments,
-  LINE_THICKNESS,
-  GATE_WIDTH,
-  type Layout,
-  type ZooMap,
-} from '../sim/map';
+// can't walk through, slides as lines, keeper dots. Plain canvas, no three.js: the build can share
+// it with keeper-free pages. CTMR4 adds the biome tints, ramps, ledges and slide arrows.
+import type { Shape, Vec2 } from '../sim/geom';
+import type { ZooMap } from '../sim/map';
 import { theme } from '../theme';
 
 export interface OverviewOptions {
@@ -29,7 +22,6 @@ export class OverviewMap {
 
   constructor(
     private readonly map: ZooMap,
-    layout: Layout,
     private readonly opts: OverviewOptions,
   ) {
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -45,10 +37,10 @@ export class OverviewMap {
     this.base = document.createElement('canvas');
     this.base.width = this.canvas.width;
     this.base.height = this.canvas.height;
-    this.drawBase(layout);
+    this.drawBase();
   }
 
-  private drawBase(layout: Layout): void {
+  private drawBase(): void {
     const g = this.base.getContext('2d')!;
     const s = this.scale;
     const { map } = this;
@@ -56,56 +48,26 @@ export class OverviewMap {
     g.fillRect(0, 0, this.base.width, this.base.height);
     const gray = this.opts.translucent ? 'rgba(90,90,90,0.75)' : '#8b8b8b';
     g.fillStyle = gray;
-    for (const p of map.props) {
-      const sh = p.shape;
-      if (sh.type === 'rect')
-        g.fillRect(sh.x0 * s, sh.z0 * s, (sh.x1 - sh.x0) * s, (sh.z1 - sh.z0) * s);
-      else {
-        g.beginPath();
-        g.arc(sh.x * s, sh.z * s, sh.r * s, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    for (const line of map.lines) {
-      const t = Math.max(LINE_THICKNESS[line.kind], 0.45);
-      for (const seg of lineSegments(map, line)) {
-        const horizontal = seg.a.z === seg.b.z;
-        const x0 = Math.min(seg.a.x, seg.b.x);
-        const z0 = Math.min(seg.a.z, seg.b.z);
-        if (horizontal)
-          g.fillRect(x0 * s, (seg.a.z - t / 2) * s, Math.abs(seg.b.x - seg.a.x) * s, t * s);
-        else g.fillRect((seg.a.x - t / 2) * s, z0 * s, t * s, Math.abs(seg.b.z - seg.a.z) * s);
-      }
-    }
-    // Gate slots: unused ones are fence (gray); closed gates a bold red bar; open gates two green posts.
-    for (const slot of map.gateSlots) {
-      const state = layout.gates[slot.id];
-      const n = gateNormal(slot);
-      const along = { x: n.z, z: n.x };
-      const half = GATE_WIDTH / 2;
-      const a = { x: slot.center.x - along.x * half, z: slot.center.z - along.z * half };
-      const b = { x: slot.center.x + along.x * half, z: slot.center.z + along.z * half };
-      g.lineCap = 'butt';
-      if (!state) {
-        g.strokeStyle = gray;
-        g.lineWidth = 0.45 * s;
-        this.seg(g, a, b);
-      } else if (state === 'closed') {
-        g.strokeStyle = '#d8402f';
-        g.lineWidth = 0.9 * s;
-        this.seg(g, a, b);
-      } else {
-        g.fillStyle = '#3fae4a';
-        for (const p of [a, b]) {
-          g.beginPath();
-          g.arc(p.x * s, p.z * s, 0.55 * s, 0, Math.PI * 2);
-          g.fill();
-        }
-      }
-    }
-    g.strokeStyle = gray;
+    for (const sh of map.colliders) this.fillShape(g, sh);
+    g.strokeStyle = theme.zoo.aviary.hex;
     g.lineWidth = 1.2 * s;
-    g.strokeRect(0.6 * s, 0.6 * s, (map.width - 1.2) * s, (map.depth - 1.2) * s);
+    g.lineCap = 'round';
+    for (const sl of map.slides) {
+      for (let i = 1; i < sl.lane.length; i++) this.seg(g, sl.lane[i - 1]!, sl.lane[i]!);
+    }
+  }
+
+  private fillShape(g: CanvasRenderingContext2D, sh: Shape): void {
+    const s = this.scale;
+    if (sh.type === 'rect') {
+      g.fillRect(sh.x0 * s, sh.z0 * s, (sh.x1 - sh.x0) * s, (sh.z1 - sh.z0) * s);
+      return;
+    }
+    g.beginPath();
+    if (sh.type === 'circle') g.arc(sh.x * s, sh.z * s, sh.r * s, 0, Math.PI * 2);
+    else sh.pts.forEach((p, i) => (i ? g.lineTo(p.x * s, p.z * s) : g.moveTo(p.x * s, p.z * s)));
+    g.closePath();
+    g.fill();
   }
 
   private seg(g: CanvasRenderingContext2D, a: Vec2, b: Vec2): void {

@@ -67,14 +67,14 @@ export const SAMPLES: Record<string, () => PhoneScreen> = {
     outcome: 'timeUp',
     role: 'monkey',
     leader: false,
-    stats: { distanceM: 412, survivalMs: 90000, gatesClimbed: 3, vinesSwung: 2 },
+    stats: { distanceM: 412, survivalMs: 90000 },
   }),
   resultsMonkeyCaught: () => ({
     kind: 'results',
     outcome: 'caught',
     role: 'monkey',
     leader: false,
-    stats: { distanceM: 268, survivalMs: 54300, gatesClimbed: 1, vinesSwung: 0 },
+    stats: { distanceM: 268, survivalMs: 54300 },
   }),
   resultsKeeper: () => ({
     kind: 'results',

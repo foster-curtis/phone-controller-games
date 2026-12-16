@@ -1,6 +1,5 @@
 // The round record (SPEC §6.11, §9 "scored matches"): a tally of the host sim's events during the
-// round (dives, misses and their net gaps, finished climbs and swings, the door opening, the
-// ending), finished with the sim's end-of-round totals (distance, nearest-keeper time) that no
+// round (dives, misses and their net gaps, "GO!", the ending), finished with the sim's end-of-round totals (distance, nearest-keeper time) that no
 // event carries. Kept in room state (`Room.lastRecord`) for v2 scored matches.
 import { BALANCE } from '../../content/balance';
 import type { SimEvent } from '../../shared/sim/types';
@@ -16,9 +15,8 @@ export interface SimTotals {
 }
 
 export interface Tally {
-  doorTick: number | null;
-  gatesClimbed: number;
-  vinesSwung: number;
+  /** The `go` tick: survival counts from "GO!" (§6.11). */
+  goTick: number | null;
   dives: number[];
   misses: number[];
   closestMiss: (number | null)[];
@@ -26,9 +24,7 @@ export interface Tally {
 
 export function createTally(keepers: number): Tally {
   return {
-    doorTick: null,
-    gatesClimbed: 0,
-    vinesSwung: 0,
+    goTick: null,
     dives: Array<number>(keepers).fill(0),
     misses: Array<number>(keepers).fill(0),
     closestMiss: Array<number | null>(keepers).fill(null),
@@ -38,8 +34,8 @@ export function createTally(keepers: number): Tally {
 /** Counts one stats event; endings are handled by the round machine. */
 export function tallyEvent(t: Tally, e: SimEvent): void {
   switch (e.type) {
-    case 'doorOpen':
-      t.doorTick ??= e.tick;
+    case 'go':
+      t.goTick ??= e.tick;
       return;
     case 'diveStart':
       if (e.keeper in t.dives) t.dives[e.keeper]!++;
@@ -53,11 +49,6 @@ export function tallyEvent(t: Tally, e: SimEvent): void {
       }
       return;
     }
-    case 'climbLand':
-      // Counted on landing, as the sim's own counters do: a monkey caught mid-climb didn't make it.
-      if (e.kind === 'gate') t.gatesClimbed++;
-      else t.vinesSwung++;
-      return;
     default:
       return;
   }
@@ -79,22 +70,18 @@ export function finishRecord(
   const survivalMs =
     ending.outcome === 'timeUp'
       ? fullMs
-      : Math.min(fullMs, Math.max(0, tickMs(ending.tick - (t.doorTick ?? ending.tick))));
+      : Math.min(fullMs, Math.max(0, tickMs(ending.tick - (t.goTick ?? ending.tick))));
   const blank = (): PlayerStats => ({
     distanceM: 0,
     dives: 0,
     misses: 0,
     nearestMs: 0,
     closestMissM: null,
-    gatesClimbed: 0,
-    vinesSwung: 0,
   });
   const stats: Record<string, PlayerStats> = {
     [round.monkey]: {
       ...blank(),
       distanceM: totals.monkeyDistanceM,
-      gatesClimbed: t.gatesClimbed,
-      vinesSwung: t.vinesSwung,
     },
   };
   let longest: { id: string; ms: number } | null = null;

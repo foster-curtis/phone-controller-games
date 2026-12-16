@@ -94,8 +94,6 @@ export function record(outcome: 'caught' | 'timeUp', keepers: number): RoundReco
       misses: 0,
       nearestMs: 0,
       closestMissM: null,
-      gatesClimbed: 3,
-      vinesSwung: 1,
     },
   };
   ks.forEach((k, i) => {
@@ -105,8 +103,6 @@ export function record(outcome: 'caught' | 'timeUp', keepers: number): RoundReco
       misses: 1,
       nearestMs: 9000 - i * 1500,
       closestMissM: 0.4,
-      gatesClimbed: 0,
-      vinesSwung: 0,
     };
   });
   return {
@@ -165,7 +161,7 @@ export function galleryEntries(): GalleryEntry[] {
       },
       {
         label: `${n} keepers: GO!`,
-        view: { kind: 'gateOpen' },
+        view: { kind: 'go' },
         ctx: hud({ timerMs: BALANCE.roundS * 1000 }),
       },
       { label: `${n} keepers: chase`, view: { kind: 'chase' }, ctx: hud() },

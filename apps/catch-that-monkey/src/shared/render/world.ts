@@ -3,7 +3,7 @@
 import { lerp, lerpAngle } from '@pcg/game-kit';
 import * as THREE from 'three';
 import { BALANCE, ticks } from '../../content/balance';
-import type { Layout, ZooMap } from '../sim/map';
+import type { ZooMap } from '../sim/map';
 import type { SimState } from '../sim/sim';
 import {
   CATCH_GETUP_S,
@@ -17,12 +17,14 @@ import {
   type KeeperPose,
   type MonkeyPose,
 } from './characters';
+import { createZooModel, type ZooModel } from './boundary';
 import { PALETTE, PLAYER_COLORS, blobShadow } from './kit';
-import { buildZoo, updateVine, type Zoo } from './zoo';
 
 export interface WorldOptions {
   shadows: boolean;
   far: number;
+  /** Seed for the keepers' looks where no lobby picked them (dev pages); default 0. */
+  seed?: number;
 }
 
 export interface ActorView {
@@ -37,7 +39,7 @@ export const SLAM_S = 0.3;
 
 export class World {
   readonly scene = new THREE.Scene();
-  readonly zoo: Zoo;
+  readonly zoo: ZooModel;
   readonly monkey = new MonkeyRig();
   readonly keepers: KeeperRig[];
   readonly catchNet = new CatchNet();
@@ -56,7 +58,7 @@ export class World {
   private readonly catcherLie = new THREE.Vector3();
   private readonly gloatAt = new THREE.Vector3();
 
-  constructor(map: ZooMap, layout: Layout, keeperCount: number, opts: WorldOptions) {
+  constructor(map: ZooMap, keeperCount: number, opts: WorldOptions) {
     const s = this.scene;
     s.background = new THREE.Color(PALETTE.sky);
     s.fog = new THREE.Fog(PALETTE.sky, opts.far * 0.55, opts.far);
@@ -82,17 +84,17 @@ export class World {
       this.sun.shadow.normalBias = 0.03;
     }
 
-    this.zoo = buildZoo(map, layout);
+    this.zoo = createZooModel(map.def);
     s.add(this.zoo.root);
 
     this.keepers = Array.from(
       { length: keeperCount },
       // Keeper look (SPEC §6.0): the player picks in the lobby, random by default. The spike has
-      // no lobby, so it rolls one per keeper from the layout seed.
+      // no lobby, so it rolls one per keeper from the seed.
       (_, i) =>
         new KeeperRig(
           PLAYER_COLORS[i % PLAYER_COLORS.length]!,
-          ((layout.seed * 2654435761 + i * 40503) >>> 7) % 2 ? 'woman' : 'man',
+          (((opts.seed ?? 0) * 2654435761 + i * 40503) >>> 7) % 2 ? 'woman' : 'man',
         ),
     );
     this.keeperViews = this.keepers.map(() => ({ pos: new THREE.Vector3(), facing: 0, speed: 0 }));
@@ -135,7 +137,8 @@ export class World {
       const p = Math.min(1, Math.max(0, (tick - move.start) / (move.end - move.start)));
       px = lerp(move.from.x, move.to.x, p);
       pz = lerp(move.from.z, move.to.z, p);
-      pose = { kind: move.kind, p };
+      // A slide (CTMR2 commits it; the art pass adds the clip): standing, carried along the lane.
+      pose = { kind: 'idle' };
       mv.facing = Math.atan2(move.to.x - move.from.x, move.to.z - move.from.z);
       mv.speed = 0;
     } else if (mv.speed > 0.4) {
@@ -148,17 +151,7 @@ export class World {
     const lift = this.monkey.pose(pose, time);
     this.monkey.root.position.y = lift;
     mv.pos.set(px, lift, pz);
-    // Vines: always drawn; the one being swung on follows the monkey's hands (§6.6).
-    for (const [id, rig] of this.zoo.vines) {
-      if (move?.kind === 'vine' && move.id === id && cur.phase === 'chase') {
-        const p = (tick - move.start) / (move.end - move.start);
-        const ax = rig.slot.b.x - rig.slot.a.x;
-        const az = rig.slot.b.z - rig.slot.a.z;
-        const u = ((px - rig.slot.a.x) * ax + (pz - rig.slot.a.z) * az) / (ax * ax + az * az);
-        this.monkey.pose(pose, time);
-        updateVine(rig, time, { p, hands: this.monkey.handsWorld, u });
-      } else updateVine(rig, time, null);
-    }
+    this.zoo.update(time);
 
     // Keepers.
     cur.keepers.forEach((k1, i) => {

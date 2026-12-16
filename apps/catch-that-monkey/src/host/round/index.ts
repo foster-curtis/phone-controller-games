@@ -1,15 +1,15 @@
 // The round machine (SPEC §6.2, §6.3, §6.11, §6.14, §6.15, §12.3): the whole room and round as a
-// headless reducer. lobby → howToPlay (first Start) → pick → intro → headStart → gateOpen → chase
+// headless reducer. lobby → howToPlay (first Start) → pick → intro → headStart → go → chase
 // → caught | timeUp → results → lobby. Events in, effects out: timers are effects and the clock is
 // injected (`now`), the sim is built and stepped by the wiring (`startRound`, `simRunning`,
-// `openDoor`, `endRound`) and read through `RoomSim`. Only the host sim's events end a round; no
+// `startChase`, `endRound`) and read through `RoomSim`. Only the host sim's events end a round; no
 // phone message can. Disconnects, pause, late joins and leave are CTM11's (here: the `connected`
 // flag and a minimal waiting state).
 import { openRulesOverview, stepRulesOverview } from '@pcg/game-kit';
 import type { Rng, RulesAction, RulesSource } from '@pcg/game-kit';
 import { BALANCE, ticks } from '../../content/balance';
 import { mapById, mapsFor } from '../../content/maps';
-import type { MapDef, RoundLayout } from '../../content/maps/types';
+import type { MapDef } from '../../content/maps/types';
 import { cleanName, MAX_PLAYERS, type PhoneMsg } from '../../shared/messages';
 import type { InputSourceKind } from '../../shared/sim/types';
 import { PHASE_MS, RULES_CARDS } from './config';
@@ -40,8 +40,6 @@ export type { SimTotals } from './record';
 
 /** What the round machine reads from the sim side; the wiring implements it. */
 export interface RoomSim {
-  /** This round's validated layout for a map and seed (the sim's seeded roll, §6.6, §12.7). */
-  rollLayout(map: MapDef, seed: number): RoundLayout;
   /** End-of-round totals no event carries, read once when the round ends (§6.11). */
   totals(): SimTotals;
 }
@@ -71,7 +69,7 @@ export interface RoomMachine {
 }
 
 /** Room phases in which the sim is stepped, so its events count (§12.3). */
-const SIM_PHASES: readonly RoundPhase[] = ['headStart', 'gateOpen', 'chase'];
+const SIM_PHASES: readonly RoundPhase[] = ['headStart', 'go', 'chase'];
 
 const LEADER_MSGS: Partial<Record<PhoneMsg['t'], HostControl>> = {
   start: 'start',
@@ -180,12 +178,10 @@ export function createRoom(opts: RoomOptions): RoomMachine {
     }
     rollLooks([monkey, ...keepers], rng);
     const seed = rng.int(0, 0x7fffffff);
-    const layout = sim.rollLayout(def, seed);
     s.round = {
       roundId: s.nextRoundId++,
       seed,
       mapId: def.id,
-      layout,
       monkey: monkey.id,
       keepers: keepers.map((p) => p.id),
     };
@@ -197,7 +193,6 @@ export function createRoom(opts: RoomOptions): RoomMachine {
       setup: {
         roundId: s.round.roundId,
         mapId: def.id,
-        layout: { seed: layout.seed, gates: { ...layout.gates }, vines: [...layout.vines] },
         keepers: keepers.map((p) => ({ name: p.name, color: p.color, look: p.look })),
         seed,
         roundTicks,
@@ -257,10 +252,10 @@ export function createRoom(opts: RoomOptions): RoomMachine {
       out.push({ type: 'simRunning', running: true });
       startTimer('headStart', PHASE_MS.headStart);
     } else if (id === 'headStart' && s.phase === 'headStart') {
-      s.phase = 'gateOpen';
-      out.push({ type: 'openDoor' }, { type: 'music', state: 'chase' });
-      startTimer('gateOpen', PHASE_MS.gateOpen);
-    } else if (id === 'gateOpen' && s.phase === 'gateOpen') {
+      s.phase = 'go';
+      out.push({ type: 'startChase' }, { type: 'music', state: 'chase' });
+      startTimer('go', PHASE_MS.go);
+    } else if (id === 'go' && s.phase === 'go') {
       s.phase = 'chase'; // the sim's own round clock decides time up from here
     } else if (id === 'ending' && (s.phase === 'caught' || s.phase === 'timeUp')) {
       s.phase = 'results';

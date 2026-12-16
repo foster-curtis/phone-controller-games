@@ -1,9 +1,8 @@
-// Round machine types (SPEC §6.2, §6.3, §6.11, §6.14, §12.3). Frozen at CTM0 (BUILD_PLAN §3):
+// Round machine types (SPEC §6.2, §6.3, §6.11, §6.14, §12.3). Frozen at CTMR0 (BUILD_PLAN §3):
 // additive changes only, logged. The round machine is a reducer, `(state, event) → (state,
 // effects)` (like Say Cheese's match): plain TS, no net or renderer imports; the host wiring runs
 // the effects (timers, sends, the sim, sound). The sim owns movement and catches; the round machine
 // owns everything around them (§12.3).
-import type { RoundLayout } from '../../content/maps/types';
 import type { KeeperLook, PhoneMsg, PhoneScreen, Role } from '../../shared/messages';
 import type { CueName, MusicState } from '../../shared/sfx';
 import type { InputSourceKind, SimEvent } from '../../shared/sim/types';
@@ -17,7 +16,7 @@ export type RoundPhase =
   | 'pick'
   | 'intro'
   | 'headStart'
-  | 'gateOpen'
+  | 'go'
   | 'chase'
   | 'caught'
   | 'timeUp'
@@ -56,7 +55,6 @@ export interface ActiveRound {
   roundId: number;
   seed: number;
   mapId: string;
-  layout: RoundLayout;
   /** Player id of the monkey. */
   monkey: string;
   /** Player ids of the keepers, in sim keeper index order. */
@@ -97,9 +95,6 @@ export interface PlayerStats {
   nearestMs: number;
   /** This keeper's closest missed dive (net to monkey, meters), or null. */
   closestMissM: number | null;
-  /** The monkey. */
-  gatesClimbed: number;
-  vinesSwung: number;
 }
 
 /** A finished round (§6.11), kept in round state for v2 scored matches. */
@@ -122,7 +117,7 @@ export type PeerEvent = 'joined' | 'left' | 'rejoined';
 
 /** Host timers, run by the wiring as effects. */
 export type TimerId =
-  'intro' | 'headStart' | 'gateOpen' | 'ending' | 'results' | 'pause' | 'resume' | 'calledOff';
+  'intro' | 'headStart' | 'go' | 'ending' | 'results' | 'pause' | 'resume' | 'calledOff';
 
 /** The host's own controls (keyboard, gamepad, TV buttons): the leader actions. */
 export type HostControl = 'start' | 'howToPlay' | 'rulesNext' | 'rulesSkip' | 'continue';
@@ -133,7 +128,7 @@ export type RoundEvent =
   | { type: 'peer'; event: PeerEvent; playerId: string; playerKey: string }
   | { type: 'timer'; timer: TimerId }
   | { type: 'control'; control: HostControl }
-  /** What the sim reported this tick (catch, time up, door, stats). */
+  /** What the sim reported this tick (catch, time up, go, slides, stats). */
   | { type: 'sim'; event: SimEvent }
   /** No monkey input for BALANCE.monkeyStallMs (BUILD_PLAN §8): treated as a monkey drop. */
   | { type: 'monkeyStall' }
@@ -150,8 +145,8 @@ export type Effect =
   | { type: 'clearTimer'; timer: TimerId }
   /** Build the sim for this round and send `round` to the monkey. */
   | { type: 'startRound'; setup: RoundSetup; monkey: string }
-  /** Unlock the enclosure door: the sim's head start ends, the round clock starts. */
-  | { type: 'openDoor' }
+  /** "GO!": the sim's head start ends (`Sim.startChase()`), the round clock starts. */
+  | { type: 'startChase' }
   /** Stop stepping the sim (pause) or step it again (resume). */
   | { type: 'simRunning'; running: boolean }
   /** Drop the sim and the snapshot stream. */
@@ -189,7 +184,7 @@ export type TvView =
   /** `monkeyName`: the pick is announced over the intro (CTM4: the pick phase is instant). */
   | { kind: 'intro'; monkeyName?: string }
   | { kind: 'headStart'; endsInMs: number }
-  | { kind: 'gateOpen' }
+  | { kind: 'go' }
   | { kind: 'chase' }
   | { kind: 'caught'; catcherName: string; catcherColor: PlayerColorId }
   | { kind: 'timeUp' }

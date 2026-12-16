@@ -64,8 +64,6 @@ function phoneStats(s: Room, id: string, role: Role): PhoneStats {
     return {
       distanceM,
       survivalMs: r.survivalMs,
-      gatesClimbed: st?.gatesClimbed ?? 0,
-      vinesSwung: st?.vinesSwung ?? 0,
     };
   }
   return {
@@ -109,7 +107,7 @@ export function screenFor(ctx: ViewCtx, id: string): Screen {
       return { kind: 'role', role, color: me.color, look: me.look };
     case 'headStart':
       return { kind: 'headStart', role, endsInMs: ctx.endsInMs() };
-    case 'gateOpen':
+    case 'go':
     case 'chase':
       return role === 'monkey'
         ? { kind: 'monkey' }
@@ -152,8 +150,8 @@ export function tvView(ctx: ViewCtx): TvView {
       return { kind: 'intro', monkeyName };
     case 'headStart':
       return { kind: 'headStart', endsInMs: ctx.endsInMs() };
-    case 'gateOpen':
-      return { kind: 'gateOpen' };
+    case 'go':
+      return { kind: 'go' };
     case 'chase':
       return { kind: 'chase' };
     case 'caught': {

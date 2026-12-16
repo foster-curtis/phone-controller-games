@@ -1,6 +1,7 @@
-// The spike's one test zoo (SPEC §6.5), compiled for the sim. Its data lives in the map registry
-// (src/content/maps/testZoo.ts, SPEC §12.7); this name stays for the modules and tests that use it.
-import { TEST_ZOO_MAP } from '../../content/maps/testZoo';
+// The fixture zoo compiled for the sim (SPEC §6.5, §12.7; BUILD_PLAN CTMR0): the one map tests, the
+// title scene and the dev pages share until CTMR1's generated zoos land. Its data lives in the map
+// registry (src/content/maps/fixture.ts).
+import { FIXTURE_MAP } from '../../content/maps/fixture';
 import { toZooMap, type ZooMap } from './map';
 
-export const TEST_ZOO: ZooMap = toZooMap(TEST_ZOO_MAP);
+export const FIXTURE_ZOO: ZooMap = toZooMap(FIXTURE_MAP);

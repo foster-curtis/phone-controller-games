@@ -1,5 +1,5 @@
 // Game messages between phones and the host (SPEC §2, §6.13, §6.14, §12.4), carried in relay
-// `send.data`. Frozen at CTM0 (BUILD_PLAN §3): additive changes only; log them under BUILD_PLAN §8
+// `send.data`. Frozen at CTMR0 (BUILD_PLAN §3): additive changes only; log them under BUILD_PLAN §8
 // and update SPEC §12.4. Phones send input state (stick + button bits, PLATFORM §2) and lobby
 // events; the host sends each phone its screen, and the monkey alone its round setup and the
 // snapshot stream (SPEC §2).
@@ -14,7 +14,7 @@ export const GAME_ID = 'catch-that-monkey';
  * Game protocol version, sent in `join` (net-client has none of its own). The host answers a
  * mismatch, or a join without `v`, with the `outdated` screen. Bump it for any breaking change.
  */
-export const CTM_PROTOCOL = 1;
+export const CTM_PROTOCOL = 2;
 
 /** Player cap and Start minimum (SPEC §6.1); the values live in game.meta.ts. */
 export const MAX_PLAYERS = maxPlayers;
@@ -22,9 +22,8 @@ export const MIN_PLAYERS = minPlayers;
 /** Name length cap. */
 export const NAME_MAX = 12;
 
-/** Button bits in the input tuple (§12.6). A keeper's DIVE and the monkey's CLIMB. */
+/** Button bits in the input tuple (§12.6): a keeper's DIVE (the monkey has no button, #68). */
 export const BTN_DIVE = 1;
-export const BTN_CLIMB = 2;
 /** Stick range on the wire: ±STICK_SCALE means full tilt. */
 export const STICK_SCALE = 100;
 
@@ -101,8 +100,6 @@ export interface PhoneStats {
   distanceM: number;
   /** Monkey. */
   survivalMs?: number;
-  gatesClimbed?: number;
-  vinesSwung?: number;
   /** Keeper. */
   dives?: number;
   misses?: number;
@@ -117,7 +114,7 @@ export type PhoneScreen =
   | { kind: 'rules'; card: number; cards: number; leader: boolean }
   /** Role reveal, during the escape intro. The monkey's phone loads its scene meanwhile. */
   | { kind: 'role'; role: Role; color: PlayerColorId; look: KeeperLook }
-  /** Head start: keepers' DIVE disabled with the countdown; the monkey already runs. */
+  /** Head start: keepers frozen, DIVE disabled with the countdown; the monkey already runs. */
   | { kind: 'headStart'; role: Role; endsInMs: number }
   /** The keeper controller (joystick + DIVE). */
   | { kind: 'keeper'; color: PlayerColorId; name: string; canDive: boolean }
@@ -158,6 +155,14 @@ export type HostMsg =
 /** Trims, collapses whitespace and caps at NAME_MAX; '' when nothing is left. */
 export function cleanName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+}
+
+/**
+ * Protocol check on a `join` (§12.4, BUILD_PLAN §8 [CTMR0]): true when the host must answer with
+ * the `outdated` screen (a `v` other than CTM_PROTOCOL, or none, treated as protocol 0).
+ */
+export function joinOutdated(msg: { v?: number }): boolean {
+  return msg.v !== CTM_PROTOCOL;
 }
 
 // ---- guards (shape only; the host still checks who may send what) ----
@@ -226,7 +231,7 @@ export function isHostMsg(v: unknown): v is HostMsg {
     case 'screen':
       return isPhoneScreen(v.screen);
     case 'round':
-      return isObj(v.setup) && isStr(v.setup.mapId) && isObj(v.setup.layout);
+      return isObj(v.setup) && isStr(v.setup.mapId);
     case 'snap':
       return Array.isArray(v.s);
     default:

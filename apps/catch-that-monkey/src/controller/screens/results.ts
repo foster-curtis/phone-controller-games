@@ -16,8 +16,6 @@ export function statRows(role: Role, s: PhoneStats): Array<[string, string]> {
   const rows: Array<[string, string]> = [['Distance run', formatMeters(s.distanceM)]];
   if (role === 'monkey') {
     if (s.survivalMs !== undefined) rows.unshift(['Survived', formatSeconds(s.survivalMs)]);
-    if (s.gatesClimbed !== undefined) rows.push(['Gates climbed', String(s.gatesClimbed)]);
-    if (s.vinesSwung !== undefined) rows.push(['Vines swung', String(s.vinesSwung)]);
   } else {
     if (s.dives !== undefined) rows.push(['Dives', String(s.dives)]);
     if (s.misses !== undefined) rows.push(['Misses', String(s.misses)]);

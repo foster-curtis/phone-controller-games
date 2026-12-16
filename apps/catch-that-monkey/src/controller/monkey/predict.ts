@@ -5,7 +5,7 @@
 import { BALANCE, ticks } from '../../content/balance';
 import { mapById } from '../../content/maps';
 import type { MapDef } from '../../content/maps/types';
-import { toZooMap, type Layout, type ZooMap } from '../../shared/sim/map';
+import { toZooMap, type ZooMap } from '../../shared/sim/map';
 import { restoreSim } from '../../shared/sim/sim';
 import type { KeeperState, Phase, Sim, SimState } from '../../shared/sim/types';
 import { createPredictor, type PredictorImpl } from '../../shared/viewer/predictor';
@@ -14,14 +14,13 @@ import type { RoundSetup, Snapshot } from '../../shared/viewer/types';
 export interface RoundWorld {
   def: MapDef;
   map: ZooMap;
-  layout: Layout;
 }
 
-/** The round's map and layout from the setup (never re-rolled on the phone, BUILD_PLAN §8). */
+/** The round's map from the setup (no per-round part, decision #79). */
 export function roundWorld(setup: RoundSetup): RoundWorld {
   const def = mapById(setup.mapId);
   if (!def) throw new Error(`Catch That Monkey!: unknown map ${setup.mapId}`);
-  return { def, map: toZooMap(def), layout: { ...setup.layout, attempts: 0 } };
+  return { def, map: toZooMap(def) };
 }
 
 const TICK_MS = 1000 / BALANCE.tickHz;
@@ -46,6 +45,7 @@ export function simStateFromSnapshot(s: Snapshot, roundTicks: number): SimState 
     modeStart: k.modeStart,
     modeEnd: k.modeStart + DOWN_TICKS,
     diveDir: { x: Math.sin(k.facing), z: Math.cos(k.facing) },
+    slide: null,
     prevButton: false,
     diveGap: -1,
     dives: 0,
@@ -58,8 +58,7 @@ export function simStateFromSnapshot(s: Snapshot, roundTicks: number): SimState 
     phase: legacyPhase(s),
     simPhase: s.phase,
     outcome: s.outcome,
-    door: s.door,
-    // The head start has no round clock yet (-1, as the sim's own); the door opens on the host.
+    // The head start has no round clock yet (-1, as the sim's own); "GO!" comes from the host.
     chaseStartTick: s.phase === 'headStart' ? -1 : s.tick + clockTicks - roundTicks,
     roundTicks,
     endTick: s.endTick,
@@ -71,7 +70,6 @@ export function simStateFromSnapshot(s: Snapshot, roundTicks: number): SimState 
       vel: { ...m.vel },
       cmd: { ...m.cmd },
       move: m.move ? { ...m.move, from: { ...m.move.from }, to: { ...m.move.to } } : null,
-      reach: m.reach ? { ...m.reach, to: { ...m.reach.to } } : null,
     },
     keepers,
     // Stats are the host's (§6.11); the prediction keeps none.
@@ -87,7 +85,7 @@ export function createMonkeyPredictor(
 ): PredictorImpl<Sim> {
   return createPredictor<Sim>({
     // restoreSim copies the state; this one is fresh anyway.
-    restore: (s) => restoreSim(world.map, world.layout, simStateFromSnapshot(s, setup.roundTicks)),
+    restore: (s) => restoreSim(world.map, simStateFromSnapshot(s, setup.roundTicks)),
     step: (sim, input) => {
       sim.step({ monkey: input, keepers: [] });
     },

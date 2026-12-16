@@ -1,17 +1,17 @@
-// Sim types (SPEC §6.4, §6.8, §6.9, §12.3). Frozen at CTM0 (BUILD_PLAN §3): additive changes only;
-// `SimEvent` is append-only. `SimState` is self-contained: every bit of sim state (button edges, the
-// door, the phase, the round clock) lives here, so `restoreSim(map, layout, state)` resumes a sim
-// exactly where it was. That is what the monkey's prediction does on every snapshot (§12.5). Plain
+// Sim types (SPEC §6.4, §6.5 slides, §6.8, §6.9, §12.3). Frozen at CTMR0 (BUILD_PLAN §3): additive
+// changes only; `SimEvent` is append-only. `SimState` is self-contained: every bit of sim state
+// (button edges, slides, the phase, the round clock) lives here, so `restoreSim(map, state)` resumes
+// a sim exactly where it was. That is what the monkey's prediction does on every snapshot (§12.5). Plain
 // TS: no DOM, renderer or net imports (SPEC §5).
 import type { Vec2 } from './geom';
-import type { Layout, ZooMap } from './map';
+import type { ZooMap } from './map';
 
 /** One body's input for one tick (input state, PLATFORM §2). */
 export interface StickInput {
   /** World-space stick, length ≤ 1 (longer is clamped: equal top speed, #3). x east, z south. */
   x: number;
   z: number;
-  /** CLIMB for the monkey, DIVE for a keeper. Held state; the sim reacts to the press edge. */
+  /** DIVE (keepers only; the monkey has no button, #68). Held state; the sim reacts to the edge. */
   button: boolean;
 }
 
@@ -33,9 +33,9 @@ export interface InputSource {
   read(state: Readonly<SimState>): StickInput;
 }
 
-export type MoveKind = 'gate' | 'vine';
+export type MoveKind = 'slide';
 
-/** A committed climb or swing (§6.8). Ticks are absolute sim ticks. */
+/** A committed slide (§6.5): no steering until the landing. Ticks are absolute sim ticks. */
 export interface Move {
   kind: MoveKind;
   id: string;
@@ -45,12 +45,6 @@ export interface Move {
   end: number;
 }
 
-export interface ClimbTarget {
-  kind: MoveKind;
-  id: string;
-  to: Vec2;
-}
-
 export interface MonkeyState {
   pos: Vec2;
   /** Actual velocity last tick (m/s), for animation. */
@@ -58,18 +52,15 @@ export interface MonkeyState {
   /** Commanded velocity (accelerates toward the stick). */
   cmd: Vec2;
   facing: number;
+  /** The slide in progress, or null. */
   move: Move | null;
-  cooldownEnd: number;
-  /** What CLIMB would do right now (lit button), ignoring the cooldown. */
-  reach: ClimbTarget | null;
-  /** CLIMB as held last tick (press edges). */
+  /** The button as held last tick (press edges; the monkey has none in v1, §9 banana peel). */
   prevButton: boolean;
-  gatesClimbed: number;
-  vinesSwung: number;
   distance: number;
 }
 
-export type KeeperMode = 'run' | 'dive' | 'down';
+/** `slide`: on a slide (keepers slide too, §6.5); `slide` holds it. */
+export type KeeperMode = 'run' | 'dive' | 'down' | 'slide';
 
 export interface KeeperState {
   pos: Vec2;
@@ -81,6 +72,8 @@ export interface KeeperState {
   /** Dive: end of the swing. Down: when the keeper can run again. */
   modeEnd: number;
   diveDir: Vec2;
+  /** The slide in progress while `mode` is `slide`, else null. */
+  slide: Move | null;
   /** DIVE as held last tick (press edges). */
   prevButton: boolean;
   /**
@@ -94,16 +87,13 @@ export interface KeeperState {
 }
 
 /**
- * The sim's own phase (§12.3). `headStart`: the round clock is stopped and the keepers are locked
- * in the enclosure; `chase`: the clock runs; `frozen`: an ending happened (`outcome`), every input
+ * The sim's own phase (§12.3). `headStart`: the round clock is stopped and the keepers stand frozen
+ * on the plaza (stick inert, no dive, §6.2 step 5) while the monkey runs; `chase`: the clock runs; `frozen`: an ending happened (`outcome`), every input
  * is ignored. Pauses, intros and results belong to the round machine, which simply stops stepping.
  */
 export type SimPhase = 'headStart' | 'chase' | 'frozen';
 
 export type SimOutcome = 'caught' | 'timeUp';
-
-/** The enclosure door (§6.2): locked through the head start, open from the gate-open beat on. */
-export type DoorState = 'locked' | 'open';
 
 /** The scaffold renderer's combined phase: `caught`/`timeup` = frozen with that outcome. */
 export type Phase = 'chase' | 'caught' | 'timeup';
@@ -118,7 +108,7 @@ export interface NearMiss {
 
 /**
  * Round stats the sim records itself (§6.11), beside the per-body counters in `MonkeyState`
- * (distance, gates climbed, vines swung) and `KeeperState` (distance, dives, misses).
+ * (distance) and `KeeperState` (distance, dives, misses).
  */
 export interface SimStats {
   /** Chase ticks each keeper was the nearest keeper to the monkey ("closest for longest"). */
@@ -133,8 +123,7 @@ export interface SimState {
   phase: Phase;
   simPhase: SimPhase;
   outcome: SimOutcome | null;
-  door: DoorState;
-  /** Tick the round clock started (the door opened); the clock runs `roundTicks` from there. */
+  /** Tick the round clock started ("GO!"); the clock runs `roundTicks` from there. */
   chaseStartTick: number;
   roundTicks: number;
   /** Tick of the ending, or -1. */
@@ -156,27 +145,27 @@ export type SimEvent =
   /** A dive's swing ended with no catch. `netDistance`: closest gap between the net's catch circle
    * and the monkey's body during the swing, meters, ≥ 0 (the "missed by 0.4 m" stat). */
   | { type: 'miss'; tick: number; keeper: number; netDistance: number }
-  | { type: 'climbStart'; tick: number; kind: MoveKind; id: string }
-  | { type: 'climbLand'; tick: number; kind: MoveKind; id: string }
-  | { type: 'doorOpen'; tick: number }
-  | { type: 'timeUp'; tick: number };
+  | { type: 'timeUp'; tick: number }
+  /** "GO!" (§6.2 step 6): `startChase()` ends the head start and starts the round clock. */
+  | { type: 'go'; tick: number }
+  /** A body started or finished a slide. `body`: -1 the monkey, else the keeper index. */
+  | { type: 'slideStart'; tick: number; body: number; id: string }
+  | { type: 'slideEnd'; tick: number; body: number; id: string };
 
 export interface Sim {
   readonly map: ZooMap;
-  readonly layout: Layout;
   readonly state: SimState;
   /** One fixed step. Returns this tick's events (CTM1 emits them; empty before). */
   step(inputs: Inputs): readonly SimEvent[];
-  /** Whether the net could take the monkey this tick (§6.8: not mid-climb). */
+  /** Whether the net could take the monkey this tick (never while it is on a slide, §6.5). */
   monkeyCatchable(): boolean;
   /** Debug (`?catch=1`): the nearest keeper nets the monkey on the spot. */
   forceCatch(): void;
   /**
-   * The gate-open beat (§6.2 step 6, the round machine's `openDoor` effect): unlocks the door and
-   * starts the round clock (`headStart → chase`). Returns the `doorOpen` event; a no-op ([]) in
-   * any other phase.
+   * "GO!" (§6.2 step 6, the round machine's `startChase` effect): ends the head start and starts
+   * the round clock (`headStart → chase`). Returns the `go` event; a no-op ([]) in any other phase.
    */
-  openDoor(): readonly SimEvent[];
+  startChase(): readonly SimEvent[];
   /**
    * Puts a keeper `down` for `seconds` (no movement, no dive; then they run again): the missed
    * dive's get-up, and the generic state a v2 banana peel reuses (§9). Cancels a dive in progress
@@ -186,7 +175,7 @@ export interface Sim {
 }
 
 /**
- * Resumes a sim from a state (a snapshot or the monkey's reconciled state): the same map and
- * layout plus `state` give the same future as the sim that produced it. The state is copied.
+ * Resumes a sim from a state (a snapshot or the monkey's reconciled state): the same map plus
+ * `state` give the same future as the sim that produced it. The state is copied.
  */
-export type RestoreSim = (map: ZooMap, layout: Layout, state: SimState) => Sim;
+export type RestoreSim = (map: ZooMap, state: SimState) => Sim;

@@ -1,22 +1,20 @@
 // The monkey's phone scene (SPEC §2, §3, §5, §6.7, §6.8, §6.13 monkey screen, §12.5, §12.8): the
 // lazily loaded chunk. The whole screen is the live third-person view (the shared World, one
-// PHONE_RIG follow camera), with the joystick on the left, CLIMB on the right (lit only in reach,
-// with its cooldown ring), the round timer along the top and the overview map in the top-right
-// corner with the monkey-face icon. The monkey is predicted with the same sim the host runs
+// PHONE_RIG follow camera), with the joystick on the left and no buttons (the monkey only steers,
+// §6.8), the round timer along the top and the overview map in the top-right corner with the monkey-face icon. The monkey is predicted with the same sim the host runs
 // (./predict.ts); keepers are interpolated from the snapshot stream. Inputs go out as world-space
 // sticks with a `seq` (§12.6). Wake Lock, shader warm-up before the first frame, and
 // `webglcontextlost` / `restored` (pause drawing, keep predicting, rebuild, resume). `debug`: the
 // C1 overlay (RTT, snapshot rate and size, prediction error, FPS, frame p95, Copy).
 import {
-  createHoldButton,
   createInputSender,
   createJoystick,
   createWakeLock,
 } from '@pcg/controller-kit';
 import { createFixedStep } from '@pcg/game-kit';
 import * as THREE from 'three';
-import { BALANCE, ticks } from '../../content/balance';
-import { BTN_CLIMB, isHostMsg, STICK_SCALE } from '../../shared/messages';
+import { BALANCE } from '../../content/balance';
+import { isHostMsg, STICK_SCALE } from '../../shared/messages';
 import { FollowCam, PHONE_RIG, stickToWorld } from '../../shared/render/cameras';
 import { OverviewMap } from '../../shared/render/overview';
 import { FrameMeter, gpuString } from '../../shared/render/perf';
@@ -77,7 +75,6 @@ export interface MonkeyScene {
 }
 
 const TICK_MS = 1000 / BALANCE.tickHz;
-const COOLDOWN_TICKS = ticks(BALANCE.climbCooldownS);
 /** The debug overlay's snapshot rate window. */
 const RATE_WINDOW_MS = 2000;
 /** Inputs carry a page-wide counter, so a remounted scene (a new round) never reuses a `seq`. */
@@ -106,17 +103,12 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   const timer = h('div', 'm-timer');
   const mapEl = h('div', 'm-map');
   const zone = h('div', 'm-stick-zone');
-  const climb = h('button', 'm-climb');
-  climb.type = 'button';
-  climb.dataset.action = 'climb';
-  climb.innerHTML = '<i class="m-ring"></i><span>CLIMB</span>';
-  const ring = climb.querySelector<HTMLElement>('.m-ring')!;
   const banner = h('div', 'm-banner');
   banner.hidden = true;
   const lostEl = h('div', 'm-lost');
   lostEl.textContent = 'Reloading the zoo…';
   lostEl.hidden = true;
-  root.append(canvas, timer, mapEl, zone, climb, banner, lostEl);
+  root.append(canvas, timer, mapEl, zone, banner, lostEl);
   parent.append(root);
 
   // ── three.js ──
@@ -131,12 +123,12 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
   }
-  const world = new World(rw.map, rw.layout, keeperCount, { shadows: q.shadows, far: q.far });
+  const world = new World(rw.map, keeperCount, { shadows: q.shadows, far: q.far });
   const cam = new FollowCam(PHONE_RIG, false, q.far);
 
   // The scene as it stands before the first snapshot: everyone on their spawn.
   const initial: Snapshot = snapshotOf(
-    createSim(rw.map, rw.layout, keeperCount, { roundS: setup.roundTicks / BALANCE.tickHz }).state,
+    createSim(rw.map, keeperCount, { roundS: setup.roundTicks / BALANCE.tickHz }).state,
     { roundId: setup.roundId, ack: 0, tickMs: TICK_MS },
   );
 
@@ -147,7 +139,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     renderer.setSize(w, hgt, false);
     cam.setAspect(w / hgt);
     // About a quarter of the short side, top-right, clear of the controls (§6.7).
-    overview = new OverviewMap(rw.map, rw.layout, {
+    overview = new OverviewMap(rw.map, {
       showMonkey: true,
       height: Math.round(Math.min(w, hgt) * BALANCE.overviewPhoneSize),
       translucent: false,
@@ -187,7 +179,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
 
-  // ── Input: joystick, CLIMB, keyboard (desktop and e2e); world-space sticks with a seq (§12.6) ──
+  // ── Input: joystick, keyboard (desktop and e2e); world-space sticks with a seq (§12.6) ──
   const sender = createInputSender(
     {
       layout: ['x', 'y', 'buttons', 'seq'] as const,
@@ -198,8 +190,6 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     (s) => client.send({ t: 'in', s }),
   );
   const joystick = createJoystick(zone, { onChange: () => undefined });
-  let climbHeld = false;
-  const climbBtn = createHoldButton(climb, (down) => (climbHeld = down));
   const keys = new Set<string>();
   const onKey = (e: KeyboardEvent) => {
     if (e.type === 'keydown') keys.add(e.code);
@@ -255,13 +245,11 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     }
     // Today's camera-relative steering (CTM3 replaces it): world x east, z south.
     const w = stickToWorld(sx, sy, cam.forward());
-    const button = climbHeld || keys.has('Space') || keys.has('Enter');
     seq = ++seqCounter;
-    predictor?.input({ x: w.x, z: w.z, button }, seq);
+    predictor?.input({ x: w.x, z: w.z, button: false }, seq);
     const wire = (v: number) =>
       Math.max(-STICK_SCALE, Math.min(STICK_SCALE, Math.round(v * STICK_SCALE))) || 0;
     sender.update({ x: wire(w.x), y: wire(w.z), seq });
-    sender.setButton(BTN_CLIMB, button);
   }
   sender.start();
 
@@ -331,17 +319,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     banner.hidden = !ended;
     if (ended) banner.textContent = newest.outcome === 'caught' ? 'Caught!' : "Time's up!";
 
-    // CLIMB: lit only with a gate or vine in reach, the cooldown ring after a landing (§6.8).
     const m = state.monkey;
-    const cooling = m.cooldownEnd > tick;
-    const lit = !!m.reach && !m.move && newest.phase === 'chase' && !ended && !cooling;
-    climb.classList.toggle('lit', lit);
-    climb.classList.toggle('cooling', cooling && !ended);
-    const frac = cooling ? Math.min(1, (m.cooldownEnd - tick) / COOLDOWN_TICKS) : 0;
-    ring.style.background = cooling
-      ? `conic-gradient(var(--scrim) ${frac * 360}deg, transparent 0)`
-      : '';
-
     overview?.draw(
       state.keepers.map((k, i) => ({ pos: k.pos, color: colorHex(setup.keepers[i]?.color ?? '') })),
       m.pos,
@@ -419,7 +397,6 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
       unsubscribe();
       sender.stop();
       joystick.destroy();
-      climbBtn.destroy();
       wake.release();
       window.removeEventListener('resize', resize);
       window.removeEventListener('keydown', onKey);

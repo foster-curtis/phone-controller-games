@@ -1,31 +1,42 @@
-// The art boundary (SPEC §5, §6.17, §12.8). Frozen at CTM0 (BUILD_PLAN §3): additive changes only;
+// The art boundary (SPEC §5, §6.17, §12.8). Frozen at CTMR0 (BUILD_PLAN §3): additive changes only;
 // the art agent keeps every name and signature here and in src/assets/2d/index.ts (BUILD_PLAN §9).
-// Game code builds and poses art only through this file. CTM0 implements it as adapters over the
-// spike's rigs (`MonkeyRig`, `KeeperRig`, `CatchNet`) and `buildZoo`; the clips the spike lacks
-// (`keySwipe`, `rattle`, `huh`, the door's `slam` and `opening`) map to the nearest existing pose
-// as placeholders until the art pass (CTM17).
+// Game code builds and poses art only through this file. The character adapters sit over the
+// spike's rigs (`MonkeyRig`, `KeeperRig`, `CatchNet`); the clips the rigs lack (`keySwipe`,
+// `hatShove`, `slide`, `hatDown`, `hatPop`, `huh`) map to the nearest existing pose as placeholders
+// until the art pass (CTM17). `createZooModel(map)` draws a rev 7 map as flat grey blocks, one
+// mesh per block, until the block-out renderer (CTMR4) replaces the body.
 import * as THREE from 'three';
-import type { MapDef, RoundLayout } from '../../content/maps/types';
+import type { MapDef } from '../../content/maps/types';
 import type { KeeperLook } from '../messages';
-import { toZooMap } from '../sim/map';
+import { theme } from '../theme';
+import type { Vec2 } from '../sim/geom';
 import { CatchNet, KeeperRig, MonkeyRig, type KeeperPose, type MonkeyPose } from './characters';
 import { flatMaterial } from './kit';
-import { buildZoo, updateVine } from './zoo';
 
 export type MonkeyClip =
-  'idle' | 'run' | 'gateClimb' | 'vineSwing' | 'caught' | 'dance' | 'keySwipe';
+  'idle' | 'run' | 'caught' | 'dance' | 'keySwipe' | 'slide' | 'hatShove';
 export const MONKEY_CLIPS: readonly MonkeyClip[] = [
   'idle',
   'run',
-  'gateClimb',
-  'vineSwing',
   'caught',
   'dance',
   'keySwipe',
+  'slide',
+  'hatShove',
 ];
 
 export type KeeperClip =
-  'idle' | 'run' | 'dive' | 'getUp' | 'gloat' | 'cheer' | 'slump' | 'rattle' | 'huh';
+  | 'idle'
+  | 'run'
+  | 'dive'
+  | 'getUp'
+  | 'gloat'
+  | 'cheer'
+  | 'slump'
+  | 'huh'
+  | 'slide'
+  | 'hatDown'
+  | 'hatPop';
 export const KEEPER_CLIPS: readonly KeeperClip[] = [
   'idle',
   'run',
@@ -34,8 +45,10 @@ export const KEEPER_CLIPS: readonly KeeperClip[] = [
   'gloat',
   'cheer',
   'slump',
-  'rattle',
   'huh',
+  'slide',
+  'hatDown',
+  'hatPop',
 ];
 
 /** Per-clip inputs; each clip reads only the ones it needs. */
@@ -44,10 +57,8 @@ export interface ClipParams {
   speed?: number;
   /** run: stride phase, radians (advance by speed × dt × ~2.2). */
   stride?: number;
-  /** gateClimb, vineSwing, dive, getUp: progress 0..1. */
+  /** dive, getUp, slide, hatPop: progress 0..1. */
   p?: number;
-  /** vineSwing: world point the hands hold (the rope end). */
-  hands?: THREE.Vector3;
   /** getUp: whether the keeper still holds the net (false for the catcher after the THWOMP). */
   net?: boolean;
 }
@@ -56,11 +67,11 @@ export interface CharacterModel<C extends string> {
   readonly root: THREE.Object3D;
   /**
    * Poses the model. `t` is seconds since the clip started (looping clips use it as their clock).
-   * Returns the root's lift above the ground for this pose (climb and swing arcs, lying down):
-   * the caller sets `root.position.y` to it.
+   * Returns the root's lift above the ground for this pose (lying down, a dive's arc): the caller
+   * sets `root.position.y` to the ground height plus it.
    */
   pose(clip: C, params: ClipParams, t: number): number;
-  /** World point between the hands (vine ropes, the net's grip). */
+  /** World point between the hands (the net's grip). */
   hands(out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
 }
@@ -83,19 +94,17 @@ function monkeyPose(clip: MonkeyClip, q: ClipParams, t: number): MonkeyPose {
       return { kind: 'idle' };
     case 'run':
       return { kind: 'run', speed: q.speed ?? 0, stride: q.stride ?? 0 };
-    case 'gateClimb':
-      return { kind: 'gate', p: q.p ?? 0 };
-    case 'vineSwing':
-      return q.hands
-        ? { kind: 'vine', p: q.p ?? 0, hands: q.hands }
-        : { kind: 'vine', p: q.p ?? 0 };
     case 'caught':
       return { kind: 'caught', t };
     case 'dance':
       return { kind: 'dance', t };
     case 'keySwipe':
+    case 'hatShove':
       // Placeholder: the dance waves the keys about.
       return { kind: 'dance', t };
+    case 'slide':
+      // Placeholder: standing still while the lane carries it.
+      return { kind: 'idle' };
   }
 }
 
@@ -127,10 +136,10 @@ function keeperPose(clip: KeeperClip, q: ClipParams, t: number): KeeperPose {
       return { kind: 'cheer', t };
     case 'slump':
       return { kind: 'slump', t };
-    case 'rattle':
-      // Placeholder: running on the spot at the door.
-      return { kind: 'run', speed: 2.5, stride: t * 9 };
     case 'huh':
+    case 'slide':
+    case 'hatDown':
+    case 'hatPop':
       // Placeholder: standing still.
       return { kind: 'idle' };
   }
@@ -147,61 +156,118 @@ export function createKeeperModel(color: string, look: KeeperLook): KeeperModel 
   };
 }
 
-/** The enclosure door (§6.2): shut, slammed by the monkey, swinging open at "GO!", open. */
-export type DoorPose = 'open' | 'closed' | 'slam' | 'opening';
-
-/** The monkey's grip on a vine this frame. */
-export interface VineHold {
-  /** Swing progress 0..1. */
-  p: number;
-  /** World point between the monkey's hands. */
-  hands: THREE.Vector3;
-  /** Monkey's position along the slot's a→b, 0..1 (defaults to p). */
-  u?: number;
-}
-
-export interface VineModel {
-  readonly slotId: string;
-  /** Idle sway, or the rope the monkey holds following its hands. `t`: seconds, any clock. */
-  pose(hold: VineHold | null, t: number): void;
-}
-
 export interface ZooModel {
   readonly root: THREE.Object3D;
   /** Meshes a camera ray may be blocked by (occlusion, catch cam). */
   readonly blockers: readonly THREE.Object3D[];
-  /** This round's vines by slot id (always drawn in 3D; never on the overview map). */
-  readonly vines: ReadonlyMap<string, VineModel>;
-  /** Poses the enclosure door; `t` is seconds since that pose began. */
-  setDoor(pose: DoorPose, t: number): void;
-  readonly door: DoorPose;
+  /** One mesh per block, by block id (occlusion fade, culling). */
+  readonly blocks: ReadonlyMap<string, THREE.Object3D>;
+  /** Animates the zoo's living parts (animals, water, later); `t` is seconds, any clock. */
+  update(t: number): void;
   /** Resolves when every loaded prop is in (or fell back to primitives). */
   readonly ready: Promise<void>;
   dispose(): void;
 }
 
-/** The zoo for one map and one round's layout (§6.5: one source of truth per round). */
-export function createZooModel(map: MapDef, layout: RoundLayout): ZooModel {
-  const zoo = buildZoo(toZooMap(map), layout);
-  const vines = new Map<string, VineModel>();
-  for (const [id, rig] of zoo.vines) {
-    vines.set(id, { slotId: id, pose: (hold, t) => updateVine(rig, t, hold) });
+const GREY = theme.color.mapBlocked.num;
+const GREY_LIGHT = theme.color.mapWalk.num;
+/** Placeholder heights (CTMR4's block-out replaces them): a solid block's core, a kiosk, the wall. */
+const SOLID_H = 2.6;
+const KIOSK_H = 1.4;
+const WALL_H = 2;
+
+/** An outline extruded upward from `y0` by `h` (three.js extrudes along +z; turned to +y). */
+function prism(outline: readonly Vec2[], y0: number, h: number, color: number): THREE.Mesh {
+  const shape = new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x, -p.z)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, y0, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** The zoo for one map (SPEC §6.5: one source of truth; no per-round part, #79). */
+export function createZooModel(map: MapDef): ZooModel {
+  const root = new THREE.Group();
+  const blockers: THREE.Object3D[] = [];
+  const blocks = new Map<string, THREE.Object3D>();
+  const { across, center } = map;
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(across + 120, across + 120),
+    new THREE.MeshLambertMaterial({ color: GREY_LIGHT }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(center.x, -0.01, center.z);
+  ground.receiveShadow = true;
+  ground.name = 'zoo-ground';
+  root.add(ground);
+  for (const b of map.blocks) {
+    const g = new THREE.Group();
+    g.name = `block-${b.id}`;
+    if (b.kind === 'solid') g.add(prism(b.outline, 0, b.floorHeight + SOLID_H, GREY));
+    else {
+      if (b.floorHeight > 0) g.add(prism(b.outline, 0, b.floorHeight, GREY_LIGHT));
+      for (const k of b.kiosks) g.add(prism(k, b.floorHeight, KIOSK_H, GREY));
+    }
+    root.add(g);
+    blocks.set(b.id, g);
+    blockers.push(g);
   }
-  let door: DoorPose = 'open';
+  const plaza = prism(
+    circlePts(map.plaza.center, map.plaza.radius, 24),
+    0,
+    Math.max(0.02, map.plaza.height),
+    GREY_LIGHT,
+  );
+  root.add(plaza);
+  const fountain = prism(
+    circlePts(map.plaza.center, map.plaza.fountainRadius, 12),
+    map.plaza.height,
+    1,
+    GREY,
+  );
+  root.add(fountain);
+  blockers.push(fountain);
+  const w = map.wall.outline;
+  for (let i = 0; i < w.length; i++) {
+    const a = w[i]!;
+    const b = w[(i + 1) % w.length]!;
+    const seg = prism(slab(a, b, map.wall.thickness), 0, WALL_H, GREY);
+    root.add(seg);
+    blockers.push(seg);
+  }
   return {
-    root: zoo.root,
-    blockers: zoo.blockers,
-    vines,
-    // Placeholder: the spike's door always stands open (no door mesh to move yet; CTM12 + art).
-    setDoor(pose) {
-      door = pose;
-    },
-    get door() {
-      return door;
-    },
-    ready: zoo.ready.then(() => undefined),
-    dispose: () => disposeTree(zoo.root),
+    root,
+    blockers,
+    blocks,
+    update() {},
+    ready: Promise.resolve(),
+    dispose: () => disposeTree(root),
   };
+}
+
+function circlePts(c: Vec2, r: number, n: number): Vec2[] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
+  });
+}
+
+/** A wall piece a→b as a quad `t` thick. */
+function slab(a: Vec2, b: Vec2, t: number): Vec2[] {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const l = Math.hypot(dx, dz) || 1;
+  const nx = (-dz / l) * (t / 2);
+  const nz = (dx / l) * (t / 2);
+  return [
+    { x: a.x + nx, z: a.z + nz },
+    { x: b.x + nx, z: b.z + nz },
+    { x: b.x - nx, z: b.z - nz },
+    { x: a.x - nx, z: a.z - nz },
+  ];
 }
 
 /** The net over a caught monkey (§6.9, decision #66). */
@@ -231,11 +297,16 @@ export interface OverviewStyle {
   background: { tv: string; phone: string };
   /** Everything you can't walk through. */
   blocked: { tv: string; phone: string };
-  gateClosed: string;
-  gateOpen: string;
+  /** Pale ground tint per biome (SPEC §6.7), drawn under everything. */
+  biomeTint: { jungle: string; arctic: string; desert: string; savannah: string };
+  water: string;
+  ramp: string;
+  ledge: string;
+  slide: string;
+  /** The arrow on each slide showing its direction. */
+  slideArrow: string;
   /** Line widths in meters (scaled with the map). */
-  closedGateWidthM: number;
-  openGatePostRadiusM: number;
+  ledgeWidthM: number;
   minLineWidthM: number;
   boundaryWidthM: number;
   /** Keeper dot radius: meters, with a pixel floor (CSS px). */
@@ -246,14 +317,23 @@ export interface OverviewStyle {
   monkeyIconScale: number;
 }
 
-/** The spike's overview colors and widths (src/shared/render/overview.ts), until the art pass. */
+/** The overview's colors and widths (src/shared/render/overview.ts), until the art pass. */
 export const OVERVIEW_STYLE: OverviewStyle = {
   background: { tv: 'rgba(235,235,230,0.55)', phone: 'rgba(250,246,236,0.92)' },
   blocked: { tv: 'rgba(90,90,90,0.75)', phone: '#8b8b8b' },
-  gateClosed: '#d8402f',
-  gateOpen: '#3fae4a',
-  closedGateWidthM: 0.9,
-  openGatePostRadiusM: 0.55,
+  // Placeholders from the existing zoo tokens until the brand kit's biome tokens (§9 step 5b).
+  biomeTint: {
+    jungle: theme.zoo.grass.hex,
+    arctic: theme.zoo.sky.hex,
+    desert: theme.zoo.roof.hex,
+    savannah: theme.zoo.sand.hex,
+  },
+  water: theme.zoo.water.hex,
+  ramp: theme.zoo.path.hex,
+  ledge: theme.color.mapGate.hex,
+  slide: theme.zoo.aviary.hex,
+  slideArrow: theme.color.mapEdge.hex,
+  ledgeWidthM: 0.35,
   minLineWidthM: 0.45,
   boundaryWidthM: 1.2,
   dotRadiusM: 1.1,

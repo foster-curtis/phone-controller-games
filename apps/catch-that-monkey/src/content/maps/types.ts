@@ -1,120 +1,151 @@
-// Map data format (SPEC §6.5, §6.6, §12.7). Frozen at CTM0 (BUILD_PLAN §3): additive changes only.
-// A map is fixed, hand-built data: buildings, walls, fences and every gate's position never change.
-// Each round only sets every gate open or closed and fills some vine slots (`RoundLayout`). The sim,
-// the 3D scene and the overview map all come from one `MapDef` + one `RoundLayout` (§6.5).
-import type { Rect, Shape, Vec2 } from '../../shared/sim/geom';
+// Map data format v2 (SPEC §5, §6.5, §6.6, §6.7, §12.7). Frozen at CTMR0 (BUILD_PLAN §3): additive
+// changes only, logged under BUILD_PLAN §8. One octagon zoo layout in three sizes (2, 3 or 4 path
+// rings, decision #71): a raised central plaza with a fountain and water, four biomes (#70), rows of
+// solid and open blocks (#72), path rings, cross paths and avenues (#69), ramps and ledges where
+// heights meet (#75, #76), one-way slides (#77), the octagon wall and the plaza spawns (#78). No
+// per-round part (#79): the sim, the 3D scene and the overview map all read one `MapDef`.
+//
+// Coordinates: meters, x east, z south (north is z = 0), the whole map inside [0, across]² with the
+// plaza at `center`. Every outline is a simple polygon, closed implicitly.
+import type { HeightRegion, RampEnd, Vec2 } from '../../shared/sim/geom';
 
-/** Keeper counts with a map of their own (SPEC §6.5: 3, 4 and 5 players). */
+/** Keeper counts the registry picks a map for (SPEC §6.5: 3, 4 and 5 players). */
 export type KeeperCount = 2 | 3 | 4;
 export const KEEPER_COUNTS: readonly KeeperCount[] = [2, 3, 4];
 
-/** Landmarks and props. Every one blocks walking (fixed, never moves). */
-export type PropKind =
-  | 'giftShop'
-  | 'snackStand'
-  | 'fountain'
-  | 'aviary'
-  | 'pond'
-  | 'tree'
-  | 'planter'
-  | 'rock'
-  | 'barrels';
+/** Path rings in a map (SPEC §6.5 sizes); a map setting, separate from the keeper count. */
+export type RingCount = 2 | 3 | 4;
 
-/** An unnamed blocker (trees, planters, rocks): part of the layout, never called out. */
-export interface Prop {
-  kind: PropKind;
-  shape: Shape;
+/** The four biomes, one per corner (SPEC §6.5 table). */
+export type BiomeId = 'jungle' | 'arctic' | 'desert' | 'savannah';
+export const BIOME_IDS: readonly BiomeId[] = ['jungle', 'arctic', 'desert', 'savannah'];
+
+/** One biome's quarter of the zoo: its ground (tinted pale on the overview, SPEC §6.7). */
+export interface Biome {
+  id: BiomeId;
+  corner: 'nw' | 'ne' | 'sw' | 'se';
+  region: Vec2[];
 }
 
+/** One path ring round the plaza (1 = innermost). Its centerline is in `paths`. */
+export interface Ring {
+  index: number;
+  /** Centerline distance from `center` on the flats of the octagon, meters. */
+  radius: number;
+  /** Ground height of the ring path, meters (SPEC §6.5 heights). */
+  height: number;
+}
+
+/** Exactly two kinds of block (decision #72): solid (enclosure, natural landmark) or open court. */
+export type BlockKind = 'solid' | 'court';
+
 /**
- * A named structure players call out ("by the gift shop!", §6.5): a blocker with a distinct
- * silhouette. `name` is the callout text; the art agent builds one look per `kind`.
+ * One block: a landmark area with paths all round it (SPEC §6.5). Solid blocks are colliders;
+ * courts are walkable and hold kiosks. `name` is the callout ("by the penguins!").
  */
-export interface Landmark {
+export interface Block {
   id: string;
-  kind: PropKind;
+  biome: BiomeId;
+  /** Row 1–3, counted from the plaza out. */
+  row: number;
+  kind: BlockKind;
+  outline: Vec2[];
+  /** Matches the higher path it touches (#76), meters. */
+  floorHeight: number;
   name: string;
-  shape: Shape;
+  /** Court kiosks: small solid obstacles inside the court (empty for solid blocks). */
+  kiosks: Vec2[][];
 }
 
-/** Straight, axis-aligned barriers. None is climbable (decision #31). */
-export type LineKind = 'hedge' | 'wall' | 'fence';
+/** A walkable path: a ring, a cross path between rings, or an avenue from the plaza out. */
+export interface Path {
+  id: string;
+  kind: 'ring' | 'cross' | 'avenue';
+  /** Centerline points; a ring's is closed (last joins first). */
+  centerline: Vec2[];
+  closed: boolean;
+  /** Full width, meters (~4 m, BALANCE.pathWidthM). */
+  width: number;
+}
 
-export interface Line {
-  kind: LineKind;
-  a: Vec2;
-  b: Vec2;
+/** The raised central plaza (SPEC §6.5): a fountain in the middle, water round it. */
+export interface Plaza {
+  center: Vec2;
+  /** Walkable radius, meters (BALANCE.plazaDiameterM / 2). */
+  radius: number;
+  height: number;
+  /** The fountain at the center: solid. */
+  fountainRadius: number;
+}
+
+/** A ramp (SPEC §6.5): walkable both ways, the height running linearly from `from` to `to`. */
+export interface Ramp {
+  id: string;
+  region: Vec2[];
+  from: RampEnd;
+  to: RampEnd;
+}
+
+/** A ledge (SPEC §6.5): where a higher floor meets a lower one. Blocks everyone, both ways. */
+export interface Ledge {
+  id: string;
+  /** The ledge line, in order. */
+  line: Vec2[];
+  lowH: number;
+  highH: number;
 }
 
 /**
- * A gate, placed by hand in a fence or wall line (decision #55). It is always there; each round
- * only sets it open or closed. `axis` is the line's direction.
+ * A one-way slide (SPEC §6.5, decision #77): walking into `top` starts it; the body follows `lane`
+ * (top to bottom) and lands at `bottom`. Always downhill (`fromH` > `toH`).
  */
-export interface Gate {
+export interface Slide {
   id: string;
-  center: Vec2;
-  axis: 'x' | 'z';
+  top: Vec2;
+  /** Lane centerline, `top` first, `bottom` last. */
+  lane: Vec2[];
+  bottom: Vec2;
+  fromH: number;
+  toH: number;
+  /** Plaza slides (every size) or row-3 court slides (4 rings only). */
+  kind: 'plaza' | 'court';
+  /** Lane width, meters (~2 m). */
+  width: number;
 }
 
-/** A vine candidate: a swing between two walkable ends across an obstacle (§6.6). */
-export interface VineSlot {
-  id: string;
-  /** What it spans; two vines never share one. */
-  over: string;
-  a: Vec2;
-  b: Vec2;
-  /** Which side of the swing line its two trunks stand on (1 left of a→b, -1 right). */
-  trunkSide: 1 | -1;
+/** The octagon wall nobody leaves (SPEC §6.5): its eight corners and thickness. */
+export interface Wall {
+  outline: Vec2[];
+  thickness: number;
 }
 
-/** The monkey enclosure: the round's start (§6.2), one lockable door, may be a dead end (#57). */
-export interface Enclosure {
-  area: Rect;
-  /** Center of the door gap in the enclosure wall. */
-  door: Vec2;
-  /** Direction of the wall the door sits in. */
-  doorAxis: 'x' | 'z';
-  /** Where the keepers stand at the escape intro, inside the enclosure (one per keeper, ≥ 4). */
-  keeperSpawns: Vec2[];
-}
-
-/** One zoo (SPEC §6.5): a complete, self-contained map for one keeper count. */
+/** One zoo (SPEC §6.5): every size is the same layout with outer rings removed. */
 export interface MapDef {
   id: string;
-  /** The keeper count it is built for. */
-  keepers: KeeperCount;
-  /** The outer boundary: a hedge around [0, width] × [0, depth] that nobody leaves. North is z = 0. */
-  boundary: { width: number; depth: number };
-  /** Named structures, in draw and collision order (before `props`). */
-  landmarks: Landmark[];
-  /** Unnamed blockers (trees, planters, rocks, barrels). */
-  props: Prop[];
-  /** Interior walls, fences and hedges (the boundary hedge comes from `boundary`). */
-  lines: Line[];
-  /** Every gate, all placed (decision #55). */
-  gates: Gate[];
-  /** How many gates are closed each round, inclusive (§7: about a third to half). */
-  closedGates: readonly [min: number, max: number];
-  /** Candidate vine places (§6.6). */
-  vineSlots: VineSlot[];
-  /** How many vines each round, inclusive (§7: ~2–4, scaled with map size). */
-  vines: readonly [min: number, max: number];
-  enclosure: Enclosure;
-  /** The monkey's head-start spawn, just outside the enclosure door (§6.2 step 5). */
+  rings: Ring[];
+  /** Flat-to-flat size of the octagon wall, meters (BALANCE.mapAcrossM). */
+  across: number;
+  /** The plaza's center; the octagon's too. */
+  center: Vec2;
+  biomes: Biome[];
+  blocks: Block[];
+  paths: Path[];
+  plaza: Plaza;
+  /** Water outlines (solid): round the plaza, ponds. */
+  water: Vec2[][];
+  ramps: Ramp[];
+  ledges: Ledge[];
+  slides: Slide[];
+  wall: Wall;
+  /** Where the keepers stand at the escape intro, on the plaza (one per keeper, ≥ 4). */
+  keeperSpawns: Vec2[];
+  /** Where the monkey starts its head start, on the plaza (§6.2 steps 4–5). */
   monkeySpawn: Vec2;
+  /**
+   * Ground heights (SPEC §5): `base`, then flat regions in painter's order; `ramps` override them.
+   * `heightAt(map, x, z)` (src/shared/sim/geom.ts) reads it.
+   */
+  heightField: { base: number; regions: HeightRegion[] };
   /** Optional loop points for bots and the harness (dev only; never drawn). */
   waypoints?: Vec2[];
-}
-
-export type GateState = 'open' | 'closed';
-
-/** One round's random part (§6.6): every gate's state and the filled vine slots. */
-export interface RoundLayout {
-  seed: number;
-  /** Gate id → state. */
-  gates: Record<string, GateState>;
-  /** Filled vine slot ids. */
-  vines: string[];
-  /** Rolls it took to pass validation. */
-  attempts: number;
 }

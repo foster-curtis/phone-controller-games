@@ -14,12 +14,11 @@ import type {
 } from './types';
 
 /** Wire format version, the array's first element (a change here is a protocol change). */
-export const WIRE_VERSION = 1;
+export const WIRE_VERSION = 2;
 
 const PHASES: readonly SnapshotPhase[] = ['headStart', 'chase', 'frozen'];
-const DOORS = ['locked', 'open'] as const;
-const KINDS = ['gate', 'vine'] as const;
-const MODES = ['run', 'dive', 'down'] as const;
+const KINDS = ['slide'] as const;
+const MODES = ['run', 'dive', 'down', 'slide'] as const;
 const OUTCOMES = [null, 'caught', 'timeUp'] as const;
 
 /** Meters → integer centimeters; radians → integer milliradians. */
@@ -41,18 +40,15 @@ function encMonkey(m: MonkeySnap): unknown[] {
     ...encV(m.cmd),
     mrad(m.facing),
     encMove(m.move),
-    int(m.cooldownEnd),
-    m.reach ? [KINDS.indexOf(m.reach.kind), m.reach.id, ...encV(m.reach.to)] : 0,
     m.prevButton ? 1 : 0,
-    int(m.gatesClimbed),
-    int(m.vinesSwung),
     cm(m.distance),
   ];
 }
 
-/** Keepers are one flat run of 6 numbers each. */
-function encKeepers(ks: readonly KeeperSnap[]): number[] {
-  const out: number[] = [];
+/** Keepers are one flat run of 7 entries each (6 numbers and the slide, 0 when off one). */
+const KEEPER_SLOTS = 7;
+function encKeepers(ks: readonly KeeperSnap[]): unknown[] {
+  const out: unknown[] = [];
   for (const k of ks)
     out.push(
       ...encV(k.pos),
@@ -60,6 +56,7 @@ function encKeepers(ks: readonly KeeperSnap[]): number[] {
       MODES.indexOf(k.mode),
       int(k.modeStart),
       k.connected ? 1 : 0,
+      encMove(k.slide),
     );
   return out;
 }
@@ -69,7 +66,6 @@ export const encodeSnapshot: EncodeSnapshot = (s) => [
   int(s.roundId),
   int(s.tick),
   PHASES.indexOf(s.phase),
-  DOORS.indexOf(s.door),
   int(s.clockMs),
   int(s.ack),
   encMonkey(s.monkey),
@@ -117,57 +113,50 @@ function decMove(v: unknown): MoveSnap | null {
 }
 
 function decMonkey(v: unknown): MonkeySnap {
-  const a = arr(v, 14);
-  const reach = a[9] === 0 ? null : arr(a[9], 4);
+  const a = arr(v, 10);
   return {
     pos: decV(a[0], a[1]),
     vel: decV(a[2], a[3]),
     cmd: decV(a[4], a[5]),
     facing: num(a[6]) / 1000,
     move: decMove(a[7]),
-    cooldownEnd: num(a[8]),
-    reach: reach
-      ? { kind: pick(KINDS, reach[0]), id: str(reach[1]), to: decV(reach[2], reach[3]) }
-      : null,
-    prevButton: num(a[10]) === 1,
-    gatesClimbed: num(a[11]),
-    vinesSwung: num(a[12]),
-    distance: num(a[13]) / 100,
+    prevButton: num(a[8]) === 1,
+    distance: num(a[9]) / 100,
   };
 }
 
 function decKeepers(v: unknown): KeeperSnap[] {
   const a = arr(v);
-  if (a.length % 6 !== 0) throw new Bad();
+  if (a.length % KEEPER_SLOTS !== 0) throw new Bad();
   const out: KeeperSnap[] = [];
-  for (let i = 0; i < a.length; i += 6)
+  for (let i = 0; i < a.length; i += KEEPER_SLOTS)
     out.push({
       pos: decV(a[i], a[i + 1]),
       facing: num(a[i + 2]) / 1000,
       mode: pick(MODES, a[i + 3]),
       modeStart: num(a[i + 4]),
       connected: num(a[i + 5]) === 1,
+      slide: decMove(a[i + 6]),
     });
   return out;
 }
 
 export const decodeSnapshot: DecodeSnapshot = (wire) => {
   try {
-    const a = arr(wire, 13);
+    const a = arr(wire, 12);
     if (a[0] !== WIRE_VERSION) return null;
-    const net = a[12] === 0 ? null : arr(a[12], 2);
+    const net = a[11] === 0 ? null : arr(a[11], 2);
     return {
       roundId: num(a[1]),
       tick: num(a[2]),
       phase: pick(PHASES, a[3]),
-      door: pick(DOORS, a[4]),
-      clockMs: num(a[5]),
-      ack: num(a[6]),
-      monkey: decMonkey(a[7]),
-      keepers: decKeepers(a[8]),
-      outcome: pick(OUTCOMES, a[9]),
-      endTick: num(a[10]),
-      caughtBy: num(a[11]),
+      clockMs: num(a[4]),
+      ack: num(a[5]),
+      monkey: decMonkey(a[6]),
+      keepers: decKeepers(a[7]),
+      outcome: pick(OUTCOMES, a[8]),
+      endTick: num(a[9]),
+      caughtBy: num(a[10]),
       netPos: net ? decV(net[0], net[1]) : null,
     };
   } catch (e) {

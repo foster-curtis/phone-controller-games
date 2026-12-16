@@ -2,12 +2,12 @@
 // SPEC §12.1 "keeper bots bunch up") and for the `bench` script. Spike notes follow.
 // Spike bots: produce input state for every actor a person isn't driving. Keepers chase (one heads
 // straight in, the others cut the monkey off ahead), the monkey runs loops between waypoints, flees
-// the nearest keeper, climbs gates and swings vines. `bench` scripts a 30 s chase with a climb, a
-// swing, a dive and a catch. Plain TS and seeded, so tv.html and phone.html replay the same chase.
+// the nearest keeper. `bench` scripts a 30 s chase with a dive, a miss and a catch. Plain TS and
+// seeded, so tv.html and phone.html replay the same chase. CTMR0 removed climbs and swings.
 import { rngStream, type Rng } from '@pcg/game-kit';
 import { BALANCE, ticks } from '../../content/balance';
 import { dist, type Vec2 } from '../sim/geom';
-import { gateNormal, walkColliders } from '../sim/map';
+import { staticColliders } from '../sim/map';
 import {
   buildGrid,
   cellCenter,
@@ -26,6 +26,8 @@ export interface BotOptions {
   humanMonkey: boolean;
   /** Keeper indexes driven by a person. */
   humanKeepers: readonly number[];
+  /** RNG seed (default 0). */
+  seed?: number;
 }
 
 export interface Bots {
@@ -33,7 +35,7 @@ export interface Bots {
   fill(inputs: Inputs): void;
 }
 
-/** Bench timeline (seconds): the monkey climbs, swings, then runs out of steam and gets caught. */
+/** Bench timeline (seconds): the monkey runs, then runs out of steam and gets caught. */
 export const BENCH = { missS: 15, tiredS: 24, endS: 30 } as const;
 /** Play script: keeper bots wait this long (stand-in for the head start, SPEC §6.2). */
 export const BOT_HEAD_START_S = 4;
@@ -41,46 +43,15 @@ export const BOT_HEAD_START_S = 4;
 const REPLAN = 12; // ticks between flow-field updates
 
 export function createLegacyBots(sim: Sim, opts: BotOptions): Bots {
-  const { map, layout, state } = sim;
-  const rng: Rng = rngStream(layout.seed, `bots:${opts.script}`);
-  const grid: NavGrid = buildGrid(
-    map.width,
-    map.depth,
-    walkColliders(map, layout),
-    BALANCE.keeperRadius,
-  );
+  const { map, state } = sim;
+  const rng: Rng = rngStream(opts.seed ?? 0, `bots:${opts.script}`);
+  const grid: NavGrid = buildGrid(map.width, map.depth, staticColliders(map), BALANCE.keeperRadius);
   const humanKeepers = new Set(opts.humanKeepers);
-
-  // Things the monkey can climb this round, with the spot to stand on to start.
-  interface Shortcut {
-    kind: 'gate' | 'vine';
-    id: string;
-    starts: Vec2[];
-  }
-  const shortcuts: Shortcut[] = [];
-  for (const g of map.gateSlots) {
-    if (layout.gates[g.id] !== 'closed') continue;
-    const n = gateNormal(g);
-    shortcuts.push({
-      kind: 'gate',
-      id: g.id,
-      starts: [-1, 1].map((s) => ({
-        x: g.center.x + n.x * s * 0.9,
-        z: g.center.z + n.z * s * 0.9,
-      })),
-    });
-  }
-  for (const vn of map.vineSlots)
-    if (layout.vines.includes(vn.id))
-      shortcuts.push({ kind: 'vine', id: vn.id, starts: [vn.a, vn.b] });
 
   const keeperFields: (Float32Array | null)[] = state.keepers.map(() => null);
   let monkeyGoal: Vec2 | null = null;
-  let monkeyGoalShortcut: Shortcut | null = null;
   let monkeyGoalField: Float32Array | null = null;
   let monkeyGoalTick = -999;
-  let benchStage = 0; // 0: to a gate, 1: to a vine, 2: free run, 3: tired
-  let climbHeld = false;
   const diveHeld = state.keepers.map(() => false);
 
   const field = (p: Vec2): Float32Array => distanceField(grid, [nearestFree(grid, p)]);
@@ -139,25 +110,6 @@ export function createLegacyBots(sim: Sim, opts: BotOptions): Bots {
   function pickMonkeyGoal(): void {
     const m = state.monkey.pos;
     const here = field(m);
-    monkeyGoalShortcut = null;
-    if (opts.script === 'bench' && benchStage < 2) {
-      const want = benchStage === 0 ? 'gate' : 'vine';
-      let best: { s: Shortcut; p: Vec2; d: number } | null = null;
-      for (const s of shortcuts) {
-        if (s.kind !== want) continue;
-        for (const p of s.starts) {
-          const d = pathDist(here, p);
-          if (d < (best?.d ?? Infinity)) best = { s, p, d };
-        }
-      }
-      if (best) {
-        monkeyGoal = best.p;
-        monkeyGoalShortcut = best.s;
-        monkeyGoalField = field(best.p);
-        return;
-      }
-      benchStage = 2;
-    }
     // Free running: a waypoint 8–30 m away that keeps far from the keepers.
     let bestScore = -Infinity;
     let goal: Vec2 = map.waypoints[0]!;
@@ -172,15 +124,6 @@ export function createLegacyBots(sim: Sim, opts: BotOptions): Bots {
         goal = wp;
       }
     }
-    // Sometimes head for a shortcut instead, to show it off (the bot "runs loops and climbs").
-    if (opts.script === 'play' && shortcuts.length && rng.next() < 0.35) {
-      const s = rng.pick(shortcuts);
-      const p = rng.pick(s.starts);
-      if (Number.isFinite(pathDist(here, p))) {
-        goal = p;
-        monkeyGoalShortcut = s;
-      }
-    }
     monkeyGoal = goal;
     monkeyGoalField = field(goal);
   }
@@ -189,7 +132,6 @@ export function createLegacyBots(sim: Sim, opts: BotOptions): Bots {
     const m = state.monkey;
     if (m.move) return { x: 0, z: 0, button: false };
     if (opts.script === 'bench' && state.tick >= ticks(BENCH.tiredS)) {
-      benchStage = 3;
       return { x: 0, z: 0, button: false }; // out of breath: the keepers close in
     }
     let nearest = Infinity;
@@ -197,17 +139,6 @@ export function createLegacyBots(sim: Sim, opts: BotOptions): Bots {
     const arrived = monkeyGoal && dist(monkeyGoal, m.pos) < 1.0;
     const stale = state.tick - monkeyGoalTick > ticks(opts.script === 'bench' ? 12 : 4);
     const threatened = opts.script === 'play' && nearest < 5 && state.tick - monkeyGoalTick > 30;
-    // A shortcut in reach: take it when it's the plan, when a keeper is close, or now and then.
-    if (m.reach && state.tick >= m.cooldownEnd) {
-      const planned = monkeyGoalShortcut?.id === m.reach.id;
-      if (planned || (opts.script === 'play' && (nearest < 6 || rng.next() < 0.01))) {
-        if (planned && opts.script === 'bench') benchStage++;
-        monkeyGoal = null;
-        climbHeld = !climbHeld; // press edge
-        return { x: 0, z: 0, button: climbHeld };
-      }
-    }
-    climbHeld = false;
     if (!monkeyGoal || arrived || stale || threatened) {
       pickMonkeyGoal();
       monkeyGoalTick = state.tick;

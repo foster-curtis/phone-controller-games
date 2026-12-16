@@ -32,7 +32,6 @@ for (const view of ['tv', 'phone'] as const) {
     expect(h.triangles).toBeGreaterThan(0);
     expect(Number.isFinite(h.camDistance)).toBe(true);
     await expect(page.locator('.camlab-gl')).toBeVisible();
-    if (view === 'phone') await expect(page.locator('.camlab-climb')).toBeVisible();
     console.log(`camlab ${view}: ${h.calls} draw calls, ${h.triangles} triangles`);
     expect(errors).toEqual([]);
   });

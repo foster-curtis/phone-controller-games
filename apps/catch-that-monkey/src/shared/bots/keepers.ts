@@ -1,18 +1,17 @@
 // Keeper team brain (BUILD_PLAN CTM7; SPEC §6.5 "one keeper chasing never catches; a second coming
-// the other way does", §6.8 guarding a shortcut, §6.9 the dive, §12.1 "keeper bots bunch up").
+// the other way does", §6.9 the dive, §12.1 "keeper bots bunch up").
 // One brain plans for the whole team every replan and hands each keeper a role:
 // - chaser: the keeper nearest the monkey by path, straight at it;
-// - guard: when the monkey heads for a closed gate, the far side of that gate (net it on landing);
 // - cutter(s): the other way round the structure the monkey loops (by flow field), ahead of it;
 // - flank: ahead of the monkey's predicted path, on the open side.
 // Targets keep a minimum spread (a penalty against bunching) and keepers steer off teammates they
-// touch. A keeper dives only when its net would reach the monkey in the catch window. Through the
-// head start the keepers press at the locked door (they are locked in). Each keeper is an
-// `InputSource`; the team plans once per tick, whichever keeper reads first.
+// touch. A keeper dives only when its net would reach the monkey in the catch window, never at a
+// monkey on a slide. Through the head start the keepers stand frozen (§6.2 step 5). Each keeper is
+// an `InputSource`; the team plans once per tick, whichever keeper reads first. CTMR0 removed the
+// gate guard; CTMR6 rebuilds the team for rev 7 (slide-bottom guard).
 import { rngStream, type Rng } from '@pcg/game-kit';
-import { BALANCE, ticks } from '../../content/balance';
+import { BALANCE } from '../../content/balance';
 import { dist, type Vec2 } from '../sim/geom';
-import { gateNormal } from '../sim/map';
 import { downhill, lineClear } from '../sim/nav';
 import type { InputSource, MoveKind, SimState, StickInput } from '../sim/types';
 import { Delay, stick, type Skill } from './skill';
@@ -25,7 +24,7 @@ import {
   type Structure,
 } from './world';
 
-export type KeeperRole = 'chaser' | 'cutter' | 'guard' | 'flank' | 'human';
+export type KeeperRole = 'chaser' | 'cutter' | 'flank' | 'human';
 
 export interface KeeperTeam {
   /** One source per keeper (sim index); null for a keeper a person drives. */
@@ -49,12 +48,8 @@ export const KEEPER_BOT = {
   personalSpace: 2.6,
   /** With a clear line this close, any keeper goes straight for the monkey, meters. */
   engage: 4,
-  /** A closed gate within this distance, run at, gets a guard, meters. */
-  gateWatch: 9,
   /** Structures within this edge distance of the monkey are pincered round, meters. */
   loopWatch: 8,
-  /** The guard waits this far past the gate's landing spot, meters. */
-  guardBack: 0.9,
   /** Safety margin off the net's catch reach before a dive, meters. */
   diveMargin: 0.15,
 } as const;
@@ -63,7 +58,6 @@ interface MonkeySeen {
   pos: Vec2;
   vel: Vec2;
   move: { kind: MoveKind; id: string; from: Vec2; to: Vec2; start: number; end: number } | null;
-  reachGate: string | null;
 }
 
 export function createKeeperTeam(
@@ -86,8 +80,6 @@ export function createKeeperTeam(
   }));
   let lastTick = -1;
   let lastPlan = -Infinity;
-  const diveTicks = ticks(BALANCE.diveS);
-  const catchTicks = ticks(BALANCE.climbCatchableS);
   const windowMid = (BALANCE.catchWindow[0] + BALANCE.catchWindow[1]) / 2;
 
   function observe(state: Readonly<SimState>): MonkeySeen {
@@ -96,7 +88,6 @@ export function createKeeperTeam(
       pos: { ...m.pos },
       vel: { ...m.vel },
       move: m.move ? { ...m.move, from: { ...m.move.from }, to: { ...m.move.to } } : null,
-      reachGate: m.reach?.kind === 'gate' ? m.reach.id : null,
     });
     return seen.get(skill.reactionTicks)!;
   }
@@ -106,31 +97,6 @@ export function createKeeperTeam(
     if (m.move) return m.move.to;
     const p = world.walkable({ x: m.pos.x + m.vel.x * s, z: m.pos.z + m.vel.z * s });
     return lineClear(world.grid, m.pos, p) ? p : m.pos;
-  }
-
-  /** The closed gate the monkey is running at (or reaching for), if any: its far-side spot. */
-  function gateAhead(m: MonkeySeen): Vec2 | null {
-    const sp = Math.hypot(m.vel.x, m.vel.z);
-    let best: Vec2 | null = null;
-    let bestD: number = KEEPER_BOT.gateWatch;
-    for (const s of world.shortcuts) {
-      if (s.kind !== 'gate') continue;
-      const g = world.map.gateSlots.find((x) => x.id === s.id)!;
-      const d = dist(m.pos, g.center);
-      if (d >= bestD) continue;
-      const toward =
-        sp > 2 && ((g.center.x - m.pos.x) * m.vel.x + (g.center.z - m.pos.z) * m.vel.z) / (d * sp);
-      if (m.reachGate !== s.id && !(toward && toward > 0.7)) continue;
-      const n = gateNormal(g);
-      const side = (m.pos.x - g.center.x) * n.x + (m.pos.z - g.center.z) * n.z >= 0 ? -1 : 1;
-      const back = BALANCE.gateLandOffset + KEEPER_BOT.guardBack;
-      best = world.walkable({
-        x: g.center.x + n.x * side * back,
-        z: g.center.z + n.z * side * back,
-      });
-      bestD = d;
-    }
-    return best;
   }
 
   function plan(state: Readonly<SimState>, m: MonkeySeen): void {
@@ -162,8 +128,6 @@ export function createKeeperTeam(
 
     // Wanted spots, most useful first; each goes to the free keeper with the shortest path to it.
     const wants: { role: KeeperRole; at: Vec2 }[] = [];
-    const guard = gateAhead(m);
-    if (guard) wants.push({ role: 'guard', at: guard });
     const s: Structure | null = nearestStructure(world.loops, m.pos, KEEPER_BOT.loopWatch);
     const sp = Math.hypot(m.vel.x, m.vel.z);
     const ux = sp > 0.5 ? m.vel.x / sp : 0;
@@ -200,7 +164,7 @@ export function createKeeperTeam(
     const pool = [...left];
     for (const w of wants) {
       if (!pool.length) break;
-      if (taken.some((t) => dist(t, w.at) < KEEPER_BOT.minSpread) && w.role !== 'guard') continue;
+      if (taken.some((t) => dist(t, w.at) < KEEPER_BOT.minSpread)) continue;
       let pick = -1;
       let pickD = Infinity;
       for (const i of pool) {
@@ -238,26 +202,23 @@ export function createKeeperTeam(
     }
   }
 
-  /** The monkey's catchable spot at the dive's window, or null (mid-climb, §6.8). */
-  function diveSpot(state: Readonly<SimState>, m: MonkeySeen): Vec2 | null {
+  /** The monkey's catchable spot at the dive's window, or null (on a slide: never, §6.5). */
+  function diveSpot(m: MonkeySeen): Vec2 | null {
     const t = windowMid * BALANCE.diveS;
-    if (!m.move) return { x: m.pos.x + m.vel.x * t, z: m.pos.z + m.vel.z * t };
-    const at = state.tick + Math.round(windowMid * diveTicks);
-    if (at >= m.move.end - catchTicks) return m.move.to;
-    if (at - m.move.start < catchTicks) return m.move.from;
-    return null;
+    if (m.move) return null;
+    return { x: m.pos.x + m.vel.x * t, z: m.pos.z + m.vel.z * t };
   }
 
   function keeperInput(state: Readonly<SimState>, i: number, m: MonkeySeen): StickInput {
     const k = state.keepers[i]!;
     if (k.mode !== 'run') return stick(0, 0, false);
-    // Head start: locked in; lean on the door (§6.2 step 5).
-    if (state.simPhase === 'headStart') return steerTo(k.pos, world.map.enclosure.door, i, state);
+    // Head start: frozen on the plaza (§6.2 step 5).
+    if (state.simPhase === 'headStart') return stick(0, 0, false);
     const d = dist(k.pos, m.pos);
 
     // Dive only when the net reaches (§6.9): where the net will be mid-window vs where the monkey
     // will be.
-    const spot = diveSpot(state, m);
+    const spot = diveSpot(m);
     if (spot && state.simPhase === 'chase') {
       const ds = dist(k.pos, spot);
       const travel = BALANCE.diveDistance * windowMid;
@@ -283,7 +244,7 @@ export function createKeeperTeam(
       return stick(p.x - k.pos.x, p.z - k.pos.z, false, rng, skill.aimNoise);
     }
     const target = targets[i] ?? m.pos;
-    // A cutter or guard in place waits for the monkey to come round (facing it).
+    // A cutter in place waits for the monkey to come round (facing it).
     if (roles[i] !== 'chaser' && dist(k.pos, target) < 0.8) return stick(0, 0, false);
     return steerTo(k.pos, target, i, state);
   }

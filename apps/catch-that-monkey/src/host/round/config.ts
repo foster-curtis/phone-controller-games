@@ -10,7 +10,7 @@ export const RULES_CARDS = 6;
 export const PHASE_MS = {
   intro: BALANCE.escapeIntroS * 1000,
   headStart: BALANCE.headStartS * 1000,
-  gateOpen: BALANCE.gateOpenBeatS * 1000,
+  go: BALANCE.goBeatS * 1000,
   catchCam: BALANCE.catchCamS * 1000,
   victoryDance: BALANCE.victoryDanceS * 1000,
   results: BALANCE.resultsS * 1000,

@@ -45,8 +45,6 @@ function summaryRow(s: Summary): string[] {
     pct(s.catchRate),
     `${f1(s.survivalS.p25)} / ${f1(s.survivalS.median)} / ${f1(s.survivalS.p75)}`,
     `${f2(s.dives)} / ${f2(s.misses)}`,
-    `${f2(s.gatesClimbed)} / ${f2(s.vinesSwung)}`,
-    `${pct(s.roundsWithGate)} / ${pct(s.roundsWithVine)} / ${pct(s.roundsWithBoth)}`,
     f1(s.spreadM),
     f2(s.nearestSpread),
   ];
@@ -58,7 +56,7 @@ export function reportMarkdown(meta: ReportMeta, suite: SuiteResult): string {
     `# Catch That Monkey! balance report, ${meta.date}`,
     '',
     'Headless bot rounds from the CTM7 harness (BUILD_PLAN CTM7, CTM15; SPEC §7). Each round runs the ' +
-      "sim's real phases: the head start with the keepers locked in, the door, then the chase to a " +
+      "sim's real phases: the head start with the keepers frozen on the plaza, then the chase to a " +
       'catch or time up. Bots on every body; same seed, same numbers.',
     '',
     `- Command: \`${meta.command}\``,
@@ -76,8 +74,6 @@ export function reportMarkdown(meta: ReportMeta, suite: SuiteResult): string {
         'Catch rate',
         'Survival p25 / median / p75 (s)',
         'Dives / misses per round',
-        'Gates / vines per round',
-        'Rounds with gate / vine / both',
         'Keeper spread (m)',
         'Nearest-keeper spread',
       ],
@@ -124,11 +120,6 @@ export function reportData(meta: ReportMeta, suite: SuiteResult): unknown {
         nearMissBins: NEAR_MISS_BINS.map((_, i) => binLabel(i)),
         dives: round3(summary.dives),
         misses: round3(summary.misses),
-        gatesClimbed: round3(summary.gatesClimbed),
-        vinesSwung: round3(summary.vinesSwung),
-        roundsWithGate: round3(summary.roundsWithGate),
-        roundsWithVine: round3(summary.roundsWithVine),
-        roundsWithBoth: round3(summary.roundsWithBoth),
         spreadM: round3(summary.spreadM),
         nearestSpread: round3(summary.nearestSpread),
       },
@@ -139,8 +130,6 @@ export function reportData(meta: ReportMeta, suite: SuiteResult): unknown {
         dives: r.dives,
         misses: r.misses,
         closestMissM: r.missGaps.length ? round3(Math.min(...r.missGaps)) : null,
-        gatesClimbed: r.gatesClimbed,
-        vinesSwung: r.vinesSwung,
         spreadM: round3(r.spreadM),
         nearestShare: r.nearestShare.map(round3),
       })),

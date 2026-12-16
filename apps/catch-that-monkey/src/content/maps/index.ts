@@ -1,24 +1,18 @@
 // Map registry (SPEC §6.5, §9 "more maps per player count", §12.7): maps keyed by keeper count, a
 // list per count. Append-only (BUILD_PLAN §2): add maps, never reorder or remove. The round machine
-// picks from `mapsFor(keepers)`; `?map=<id>` (debug only, SPEC §12.11) picks by id.
-import { TEST_ZOO_MAP } from './testZoo';
-import { ZOO2_MAP } from './zoo2';
-import { ZOO3_MAP } from './zoo3';
-import { ZOO4_MAP } from './zoo4';
+// picks from `mapsFor(keepers)`; `?map=<id>` (debug only, SPEC §12.11) picks by id. Until CTMR1's
+// `zoo-r2`/`zoo-r3`/`zoo-r4` land, the v2 fixture fills every keeper count (BUILD_PLAN CTMR0).
+import { FIXTURE_MAP } from './fixture';
 import { KEEPER_COUNTS, type KeeperCount, type MapDef } from './types';
 
 export const MAPS: Readonly<Record<KeeperCount, readonly MapDef[]>> = {
-  // CTM8: one zoo per keeper count. The test zoo (`test-zoo-4`) stays registered for `?map=test`.
-  2: [ZOO2_MAP],
-  3: [ZOO3_MAP],
-  4: [ZOO4_MAP],
+  2: [FIXTURE_MAP],
+  3: [FIXTURE_MAP],
+  4: [FIXTURE_MAP],
 };
 
-/**
- * Debug-only maps, never picked by the round machine: the spike's test zoo, reachable by `?map=test`
- * (or its id) so old checks and the camera lab keep a fixed map (SPEC §12.11).
- */
-export const DEBUG_MAPS: readonly MapDef[] = [TEST_ZOO_MAP];
+/** Debug-only maps, never picked by the round machine (`?map=<id>`, SPEC §12.11). */
+export const DEBUG_MAPS: readonly MapDef[] = [FIXTURE_MAP];
 
 /** Every distinct map in the registry, in registry order. */
 export function allMaps(): MapDef[] {
@@ -32,12 +26,11 @@ export function mapsFor(keepers: number): readonly MapDef[] {
   return (KEEPER_COUNTS as readonly number[]).includes(keepers) ? MAPS[keepers as KeeperCount] : [];
 }
 
-/** A map by id (registry first, then the debug maps; `test` is the test zoo's alias). */
+/** A map by id (registry first, then the debug maps). */
 export function mapById(id: string): MapDef | undefined {
-  const key = id === 'test' ? TEST_ZOO_MAP.id : id;
-  return allMaps().find((m) => m.id === key) ?? DEBUG_MAPS.find((m) => m.id === key);
+  return allMaps().find((m) => m.id === id) ?? DEBUG_MAPS.find((m) => m.id === id);
 }
 
-export { TEST_ZOO_MAP, ZOO2_MAP, ZOO3_MAP, ZOO4_MAP };
+export { FIXTURE_MAP };
 export type * from './types';
-export { KEEPER_COUNTS } from './types';
+export { BIOME_IDS, KEEPER_COUNTS } from './types';

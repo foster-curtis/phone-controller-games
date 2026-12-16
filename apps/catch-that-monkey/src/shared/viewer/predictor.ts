@@ -57,7 +57,6 @@ const copyMonkey = (m: MonkeySnap, dx = 0, dz = 0): MonkeySnap => ({
   vel: { ...m.vel },
   cmd: { ...m.cmd },
   move: m.move ? { ...m.move, from: { ...m.move.from }, to: { ...m.move.to } } : null,
-  reach: m.reach ? { ...m.reach, to: { ...m.reach.to } } : null,
 });
 
 export function createPredictor<S>(opts: PredictorOptions<S>): PredictorImpl<S> {

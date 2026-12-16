@@ -20,7 +20,6 @@ import {
   type MonkeyPose,
 } from '../shared/render/characters';
 import { Kit, PALETTE, PLAYER_COLORS } from '../shared/render/kit';
-import { buildGate, buildVine, updateVine } from '../shared/render/zoo';
 import { theme } from '../shared/theme';
 
 const q = new URLSearchParams(location.search);
@@ -38,21 +37,13 @@ type Anim = {
   height: number;
   /** Extra scenery and per-frame updates. */
   extra?: (s: THREE.Scene, rig: MonkeyRig | KeeperRig) => (p: number, t: number) => void;
-  /** Horizontal travel across the cycle (z), for climbs and swings. */
+  /** Horizontal travel across the cycle (z), for moves that cover ground. */
   travel?: [number, number];
   checkNet?: boolean;
   look?: KeeperLook;
   noFloor?: boolean;
   /** Frame centre along z (default 0). */
   centerZ?: number;
-};
-
-const vineSlot = {
-  id: 'v',
-  over: 'x',
-  a: { x: 0, z: -3 },
-  b: { x: 0, z: 3 },
-  trunkSide: 1 as const,
 };
 
 const ANIMS: Record<string, Anim> = {
@@ -69,31 +60,6 @@ const ANIMS: Record<string, Anim> = {
     pose: (p) => ({ kind: 'run', speed: 5.5, stride: p * Math.PI * 2 }),
     dur: 0.5,
     height: 1.2,
-  },
-  monkeyGate: {
-    label: 'Monkey gate climb',
-    rig: 'monkey',
-    pose: (p) => ({ kind: 'gate', p }),
-    dur: 1.25,
-    height: 2.4,
-    travel: [-1.2, 1.2],
-    extra: (s) => {
-      s.add(buildGate('closed', 0));
-      return () => {};
-    },
-  },
-  monkeyVine: {
-    label: 'Monkey vine swing',
-    rig: 'monkey',
-    pose: (p) => ({ kind: 'vine', p }),
-    dur: 1.5,
-    height: 5.6,
-    travel: [-3, 3],
-    extra: (s, rig) => {
-      const v = buildVine(vineSlot);
-      s.add(v.root);
-      return (p, t) => updateVine(v.rig, t, { p, hands: (rig as MonkeyRig).handsWorld });
-    },
   },
   monkeyCaught: {
     label: 'Monkey caught',

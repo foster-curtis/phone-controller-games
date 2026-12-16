@@ -1,5 +1,5 @@
 // The 3D gallery (`/?gallery=1&view3d=1[&keepers=2|3|4][&seed=n]`; SPEC §6.12, §12.8; BUILD_PLAN CTM9,
-// checkpoint C3): the real split-screen renderer on the test zoo, driven by a local sim with the
+// checkpoint C3): the real split-screen renderer on the v2 fixture map, driven by a local sim with the
 // spike's bots (no relay, no round machine; a round restarts a few seconds after it ends), with
 // CTM6's HUD overlays placed by the renderer's rectangles. `window.__view3d` exposes counters for e2e.
 import { createFixedStep } from '@pcg/game-kit';
@@ -7,9 +7,8 @@ import { BALANCE } from '../../content/balance';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../../shared/render/kit';
 import { World } from '../../shared/render/world';
 import { createBots, type Bots } from '../../shared/sim/bots';
-import { generateLayout } from '../../shared/sim/layout';
 import { IDLE, createSim, snapshot, type Sim, type SimState } from '../../shared/sim/sim';
-import { TEST_ZOO } from '../../shared/sim/zoo';
+import { FIXTURE_ZOO } from '../../shared/sim/zoo';
 import { PLAYER_COLOR_IDS } from '../../shared/theme';
 import { FIXTURE_CODE } from '../ui/fixtures';
 import { createTvUi } from '../ui/tvUi';
@@ -62,12 +61,10 @@ export function startView3dGallery(parent: HTMLElement, search = location.search
   parent.append(stage);
   const ui = createTvUi(parent, location.origin);
 
-  const layout = generateLayout(TEST_ZOO, seed);
-  const world = new World(TEST_ZOO, layout, keepers, TV_WORLD_OPTIONS);
+  const world = new World(FIXTURE_ZOO, keepers, { ...TV_WORLD_OPTIONS, seed });
   const tv = createTvRenderer(canvas, {
     world,
-    map: TEST_ZOO,
-    layout,
+    map: FIXTURE_ZOO,
     keepers: PLAYER_COLORS.slice(0, keepers).map((color) => ({ color })),
     overlayParent: stage,
   });
@@ -79,9 +76,14 @@ export function startView3dGallery(parent: HTMLElement, search = location.search
   let rounds = 0;
   let endedAt = -1;
   function newRound(): void {
-    sim = createSim(TEST_ZOO, layout, keepers);
-    sim.openDoor(); // no round machine here: the bots' own wait stands in for the head start
-    bots = createBots(sim, { script: 'play', humanMonkey: false, humanKeepers: [] });
+    sim = createSim(FIXTURE_ZOO, keepers);
+    sim.startChase(); // no round machine here: the chase starts at once
+    bots = createBots(sim, {
+      script: 'play',
+      humanMonkey: false,
+      humanKeepers: [],
+      seed: seed + rounds,
+    });
     prev = snapshot(sim.state);
     rounds++;
     endedAt = -1;

@@ -1,13 +1,9 @@
-// Monkey brain (BUILD_PLAN CTM7; SPEC §6.5 small loops round structures, §6.6 gates and vines,
-// §6.8 committed climbs). Calm (no keeper near): it runs loops round the structure beside it, now
-// and then heading for a closed gate or a vine it hasn't used. Threatened: it flees by flow field,
-// to the spot it reaches before every keeper by the widest margin (a field from the keepers
-// against a field from itself), and a closed gate or vine whose landing is clear of the keepers
-// counts as such a spot. It takes a shortcut in reach when keepers are close and the landing is
-// farther from them. Through the head start (keepers locked in) it runs off and loops. One
-// `InputSource`; it sees the keepers `reactionTicks` late.
+// Monkey brain (BUILD_PLAN CTM7; SPEC §6.5 loops round blocks). Calm (no keeper near): it runs
+// loops round the block beside it. Threatened: it flees by flow field, to the spot it reaches
+// before every keeper by the widest margin (a field from the keepers against a field from itself).
+// Through the head start (keepers frozen) it runs off and loops. One `InputSource`; it sees the
+// keepers `reactionTicks` late. CTMR0 removed the gate and vine shortcuts; CTMR6 adds slides.
 import { rngStream, type Rng } from '@pcg/game-kit';
-import { BALANCE } from '../../content/balance';
 import { dist, type Vec2 } from '../sim/geom';
 import { cellCenter, cellIndex, distanceField, downhill, lineClear, nearestFree } from '../sim/nav';
 import type { InputSource, SimState } from '../sim/types';
@@ -29,14 +25,6 @@ export const MONKEY_BOT = {
   fleeMin: 3,
   /** Margins above this don't count for more (a far spot is not better for being far), meters. */
   marginCap: 8,
-  /** Keepers nearer than this make a shortcut in reach worth taking at once, meters. */
-  shortcutPanic: 7,
-  /** A shortcut is taken only if its landing is at least this far from every keeper, meters. */
-  safeLanding: 3,
-  /** Never start a climb with a keeper this close (the start is catchable, §6.8), meters. */
-  netDanger: 2.6,
-  /** Score bonus for a shortcut as a flee spot (meters of margin). */
-  shortcutBonus: 4,
   /** Within this of a keeper, turning off its line costs up to turnCost (meters of margin). */
   turnRange: 6,
   turnCost: 5,
@@ -49,14 +37,10 @@ export const MONKEY_BOT = {
   /** Moving less than stuckM meters in stuckTicks ticks (not climbing) counts as stuck. */
   stuckTicks: 90,
   stuckM: 2.5,
-  /** Chance per calm replan to go and use a shortcut kind not used yet this round. */
-  explore: 0.3,
 } as const;
 
 interface Goal {
   at: Vec2;
-  /** The shortcut it starts, if any. */
-  shortcut: string | null;
   flee: boolean;
 }
 
@@ -71,25 +55,21 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
   let goal: Goal | null = null;
   let lastPlan = -Infinity;
   let loop: { s: Structure; way: number } | null = null;
-  const used = { gate: false, vine: false };
   const trail = new Delay<Vec2>(MONKEY_BOT.stuckTicks + 1);
   let forcedUntil = 0;
-  /** The monkey's velocity, the tick and its climb cooldown, as of this read. */
+  /** The monkey's velocity as of this read. */
   let vel: Vec2 = { x: 0, z: 0 };
-  let now = 0;
-  let cooldownEnd = 0;
 
-  // Per cell: a penalty near the boundary hedge (corners are traps) and the enclosure (#57).
+  // Per cell: a penalty near the map's edge (corners are traps).
   const cellPenalty = new Float32Array(cg.cols * cg.rows);
   for (let i = 0; i < cellPenalty.length; i++) {
     const c = cellCenter(cg, i);
     const edge = Math.min(c.x, c.z, world.map.width - c.x, world.map.depth - c.z);
-    cellPenalty[i] =
-      (edge < MONKEY_BOT.edge ? MONKEY_BOT.edge - edge : 0) + (world.inEnclosure(c) ? 50 : 0);
+    cellPenalty[i] = edge < MONKEY_BOT.edge ? MONKEY_BOT.edge - edge : 0;
   }
 
   /**
-   * The coarse cell for p, on p's own side of any fence or gate: the coarse cell holding the
+   * The coarse cell for p, on p's own side of any wall: the coarse cell holding the
    * nearest fine free cell, or a neighbour reached from it in a straight clear line.
    */
   function coarseCell(p: Vec2): number {
@@ -129,32 +109,12 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
     ks.reduce((best, k) => Math.min(best, dist(k, p)), Infinity);
 
   /** A goal reached along the cached flow field toward it. */
-  function walkTo(at: Vec2, shortcut: string | null = null): Goal {
-    return { at, shortcut, flee: false };
-  }
-
-  /** Calm: a closed gate or vine end to go and use (a kind not used yet scores higher). */
-  function exploreGoal(ks: readonly Vec2[], me: Vec2): Goal | null {
-    let best: Goal | null = null;
-    let bestScore = -Infinity;
-    for (const s of world.shortcuts)
-      for (const e of s.ends) {
-        if (world.inEnclosure(e.land)) continue; // never into the dead end (#57)
-        const dm = world.path(me, e.start);
-        if (!Number.isFinite(dm) || dm > 30) continue;
-        const landSafe = Math.min(nearestOf(ks, e.land), 15);
-        if (landSafe < MONKEY_BOT.safeLanding * 2) continue;
-        const score = (used[s.kind] ? 0 : 8) + landSafe * 0.3 - dm * 0.3 + rng.next() * 2;
-        if (score > bestScore) {
-          bestScore = score;
-          best = walkTo(e.start, s.id);
-        }
-      }
-    return best;
+  function walkTo(at: Vec2): Goal {
+    return { at, flee: false };
   }
 
   /**
-   * Threatened: the cell (or shortcut start) the monkey reaches first by the widest margin, away
+   * Threatened: the cell the monkey reaches first by the widest margin, away
    * from the keepers and off the boundary; the route there comes from the monkey's own field.
    */
   function fleeGoal(ks: readonly Vec2[], me: Vec2): Goal {
@@ -185,10 +145,8 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
     };
     let best = -1;
     let bestScore = -Infinity;
-    let bestStart: Vec2 | null = null;
-    let bestShortcut: string | null = null;
     // The current spot keeps a head start: every turn lets the chaser gain.
-    if (goal?.flee && !goal.shortcut) {
+    if (goal?.flee) {
       const i = coarseCell(goal.at);
       if (i >= 0) {
         bestScore = scoreAt(i) + MONKEY_BOT.commit;
@@ -203,33 +161,8 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
         best = i;
       }
     }
-    // Shortcuts: a start reached first, a landing clear of the keepers.
-    for (const s of world.shortcuts)
-      for (const e of s.ends) {
-        if (world.inEnclosure(e.land)) continue;
-        const i = coarseCell(e.start);
-        const l = coarseCell(e.land);
-        if (i < 0 || l < 0) continue;
-        const dm = mf[i]!;
-        if (!(dm <= hi * 1.3)) continue;
-        // Still cooling down when it would get there (§6.8): no use.
-        if (now + ((dm * cs) / BALANCE.runSpeed) * BALANCE.tickHz < cooldownEnd) continue;
-        const margin = kf[i]! - dm;
-        if (margin < 1.5 / cs || kf[l]! * cs < MONKEY_BOT.safeLanding + 2) continue;
-        const sc =
-          (Math.min(margin, cap) + 0.25 * Math.min(kf[l]!, 16 / cs)) * cs +
-          MONKEY_BOT.shortcutBonus -
-          cellPenalty[l]!;
-        if (sc > bestScore) {
-          bestScore = sc;
-          best = i;
-          bestStart = e.start;
-          bestShortcut = s.id;
-        }
-      }
-    if (best < 0) return { at: me, shortcut: null, flee: true };
-    const at = bestStart ?? world.walkable(cellCenter(cg, best));
-    return { at, shortcut: bestShortcut, flee: true };
+    if (best < 0) return { at: me, flee: true };
+    return { at: world.walkable(cellCenter(cg, best)), flee: true };
   }
 
   function loopGoal(ks: readonly Vec2[], me: Vec2): Goal {
@@ -276,21 +209,12 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
   function plan(state: Readonly<SimState>, ks: readonly Vec2[]): void {
     const me = state.monkey.pos;
     lastPlan = state.tick;
-    // Locked-in keepers are no threat yet (§6.2 step 5).
+    // Frozen keepers are no threat yet (§6.2 step 5).
     const near = state.simPhase === 'headStart' ? Infinity : nearestOf(ks, me);
     if (near < flee) {
       loop = null;
       goal = fleeGoal(ks, me);
       return;
-    }
-    // Keep a planned shortcut until it's reached.
-    if (goal?.shortcut && !goal.flee && dist(goal.at, me) > 1) return;
-    if ((!used.gate || !used.vine) && rng.next() < MONKEY_BOT.explore) {
-      const g = exploreGoal(ks, me);
-      if (g) {
-        goal = g;
-        return;
-      }
     }
     goal = loopGoal(ks, me);
   }
@@ -310,35 +234,10 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
     read(state) {
       const m = state.monkey;
       vel = m.vel;
-      now = state.tick;
-      cooldownEnd = m.cooldownEnd;
       seen.push(state.keepers.map((k) => ({ ...k.pos })));
       const ks = seen.get(skill.reactionTicks)!;
       if (state.simPhase === 'frozen' || m.move) return stick(0, 0, false);
       const near = state.simPhase === 'headStart' ? Infinity : nearestOf(ks, m.pos);
-
-      // A shortcut in reach: take it if it's the plan, or keepers are close and the landing is
-      // farther from them; never with a keeper close enough to net the start (§6.8).
-      if (m.reach && state.tick >= m.cooldownEnd && !world.inEnclosure(m.reach.to)) {
-        const landing = nearestOf(ks, m.reach.to);
-        const planned = goal?.shortcut === m.reach.id;
-        if (
-          landing >= MONKEY_BOT.safeLanding &&
-          near > MONKEY_BOT.netDanger &&
-          (planned || (near < MONKEY_BOT.shortcutPanic && landing > near + 1))
-        ) {
-          used[m.reach.kind] = true;
-          goal = null;
-          loop = null;
-          lastPlan = -Infinity;
-          return stick(0, 0, !m.prevButton);
-        }
-      }
-      // At a planned shortcut it can't take (a keeper on the spot, cooling down): drop it.
-      if (goal?.shortcut && dist(goal.at, m.pos) < 1) {
-        const r = m.reach;
-        if (!r || r.id !== goal.shortcut || state.tick < m.cooldownEnd) goal = null;
-      }
 
       // Stuck (dithering in a corner): run to a far spot and stick to it for a while.
       trail.push({ ...m.pos });
@@ -350,14 +249,14 @@ export function createMonkeyBrain(world: BotWorld, opts: MonkeyBrainOptions): In
         then &&
         dist(then, m.pos) < MONKEY_BOT.stuckM
       ) {
-        const far = world.map.waypoints.filter((p) => dist(p, m.pos) > 10 && !world.inEnclosure(p));
+        const far = world.map.waypoints.filter((p) => dist(p, m.pos) > 10);
         if (far.length) {
           goal = walkTo(rng.pick(far));
           forcedUntil = state.tick + MONKEY_BOT.stuckTicks;
           loop = null;
         }
       }
-      const arrived = goal && dist(goal.at, m.pos) < (goal.shortcut ? 0.6 : 1.2);
+      const arrived = goal && dist(goal.at, m.pos) < 1.2;
       // A keeper closing in ends any forced run.
       if (arrived || near < flee) forcedUntil = 0;
       const every = goal?.flee ? fleeReplan : skill.replanTicks;

@@ -18,7 +18,7 @@ import {
 import { PALETTE } from '../../shared/render/kit';
 import type { World } from '../../shared/render/world';
 import type { Vec2 } from '../../shared/sim/geom';
-import type { Layout, ZooMap } from '../../shared/sim/map';
+import type { ZooMap } from '../../shared/sim/map';
 import type { SimState } from '../../shared/sim/sim';
 import type { Rect } from '../ui/types';
 import type { HudRects } from './hud';
@@ -40,9 +40,8 @@ export interface TvKeeper {
 export interface TvRendererOptions {
   /** Built with `TV_WORLD_OPTIONS`, one keeper rig per entry of `keepers`. */
   world: World;
-  /** The map and layout the world was built from (the overview draws them). */
+  /** The map the world was built from (the overview draws it). */
   map: ZooMap;
-  layout: Layout;
   /** One per keeper, sim order: 2 to 4. */
   keepers: readonly TvKeeper[];
   /** Where the overview and the "Reloading the zoo…" overlay go; default: the canvas's parent. */
@@ -193,7 +192,7 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
     shotCam.aspect = layout.width / layout.height;
     shotCam.updateProjectionMatrix();
     // The overview's canvas is sized at construction, so rebuild it for the new height.
-    overview = createTvOverview(map, opts.layout, layout.overview.h);
+    overview = createTvOverview(map, layout.overview.h);
     overviewHost.replaceChildren(overview.canvas);
     const o = layout.overview;
     Object.assign(overviewHost.style, {

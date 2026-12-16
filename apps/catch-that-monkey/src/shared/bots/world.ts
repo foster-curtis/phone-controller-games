@@ -1,11 +1,10 @@
-// What the bots know about a round's zoo (BUILD_PLAN CTM7; SPEC §6.5, §6.6, §6.8): the walk grid
-// with this round's gates and vine trunks, cached flow fields, the structures a chase loops around
-// (§6.5 "the small loop around a single structure") and the shortcuts the monkey may take (closed
-// gates and this round's vines). Built once per round from the map and layout; never from the
-// sim's internals. Plain TS and deterministic.
+// What the bots know about the zoo (BUILD_PLAN CTM7; SPEC §6.5): the walk grid, cached flow
+// fields and the structures a chase loops around (§6.5 "the loop around a single block"). Built
+// once per round from the map; never from the sim's internals. Plain TS and deterministic. CTMR0
+// removed the gate and vine shortcuts and the enclosure; CTMR6 rebuilds the bots for rev 7.
 import { BALANCE } from '../../content/balance';
 import { dist, type Vec2 } from '../sim/geom';
-import { gateNormal, walkColliders, type Layout, type ZooMap } from '../sim/map';
+import { staticColliders, type ZooMap } from '../sim/map';
 import {
   buildGrid,
   cellCenter,
@@ -26,17 +25,8 @@ export interface Structure {
   hz: number;
 }
 
-/** A closed gate or a vine: where the monkey stands to start it, and where it lands from there. */
-export interface Shortcut {
-  kind: 'gate' | 'vine';
-  id: string;
-  /** Pairs of [start, landing]: one per side (gate) or end (vine). */
-  ends: { start: Vec2; land: Vec2 }[];
-}
-
 export interface BotWorld {
   readonly map: ZooMap;
-  readonly layout: Layout;
   /** The walk grid (0.5 m cells) every bot steers on. */
   readonly grid: NavGrid;
   /** A 1 m copy for whole-map sweeps (the monkey's flee scoring): a quarter of the cells. */
@@ -46,11 +36,8 @@ export interface BotWorld {
   readonly structures: readonly Structure[];
   /** Structures big enough to loop round (§6.5): a tree is too small to hide behind. */
   readonly loops: readonly Structure[];
-  readonly shortcuts: readonly Shortcut[];
   /** Path meters from p to q (via the cached field toward q), Infinity if unreachable. */
   path(p: Vec2, q: Vec2): number;
-  /** Inside the monkey enclosure: a dead end with one door (#57), so a trap for the monkey. */
-  inEnclosure(p: Vec2): boolean;
   /** p if it is walkable, else the nearest walkable point (or p if none is near). */
   walkable(p: Vec2): Vec2;
   /** `n` walkable points evenly round a structure's outline, `gap` m off its edge, in order. */
@@ -69,59 +56,28 @@ export const LOOP_GAP = 0.8;
 /** Smallest structure worth a loop: radius, or the smaller half extent of a rect (meters). */
 export const LOOP_MIN_SIZE = 1.5;
 
-export function createBotWorld(map: ZooMap, layout: Layout): BotWorld {
+export function createBotWorld(map: ZooMap): BotWorld {
   // One grid for everyone at the larger radius: a path a keeper fits through fits the monkey too.
-  const colliders = walkColliders(map, layout);
+  const colliders = staticColliders(map);
   const grid = buildGrid(map.width, map.depth, colliders, BALANCE.keeperRadius);
-  // 1 m cells: a gap or gate (2.6 m) still opens, at a quarter of the cost per field.
+  // 1 m cells: a 4 m path still opens, at a quarter of the cost per field.
   const coarse = buildGrid(map.width, map.depth, colliders, BALANCE.keeperRadius, COARSE_CELL);
   const fields = createFieldCache(grid, 2);
 
+  // Solid blocks (by their bounding box) and the fountain: what a chase loops round (§6.5).
   const structures: Structure[] = [];
-  for (const p of map.props) {
-    const s = p.shape;
-    if (s.type === 'circle') structures.push({ center: { x: s.x, z: s.z }, r: s.r, hx: 0, hz: 0 });
-    else
-      structures.push({
-        center: { x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2 },
-        r: 0,
-        hx: (s.x1 - s.x0) / 2,
-        hz: (s.z1 - s.z0) / 2,
-      });
-  }
-  const a = map.enclosure.area;
-  structures.push({
-    center: { x: (a.x0 + a.x1) / 2, z: (a.z0 + a.z1) / 2 },
-    r: 0,
-    hx: (a.x1 - a.x0) / 2,
-    hz: (a.z1 - a.z0) / 2,
-  });
-
-  const shortcuts: Shortcut[] = [];
-  for (const g of map.gateSlots) {
-    if (layout.gates[g.id] !== 'closed') continue;
-    const n = gateNormal(g);
-    const at = (s: number, d: number): Vec2 => ({
-      x: g.center.x + n.x * s * d,
-      z: g.center.z + n.z * s * d,
-    });
-    shortcuts.push({
-      kind: 'gate',
-      id: g.id,
-      ends: [-1, 1].map((s) => ({ start: at(s, 0.9), land: at(-s, BALANCE.gateLandOffset) })),
+  for (const b of map.def.blocks) {
+    if (b.kind !== 'solid') continue;
+    const bb = bounds(b.outline);
+    structures.push({
+      center: { x: (bb.x0 + bb.x1) / 2, z: (bb.z0 + bb.z1) / 2 },
+      r: 0,
+      hx: (bb.x1 - bb.x0) / 2,
+      hz: (bb.z1 - bb.z0) / 2,
     });
   }
-  for (const vn of map.vineSlots) {
-    if (!layout.vines.includes(vn.id)) continue;
-    shortcuts.push({
-      kind: 'vine',
-      id: vn.id,
-      ends: [
-        { start: vn.a, land: vn.b },
-        { start: vn.b, land: vn.a },
-      ],
-    });
-  }
+  const pz = map.def.plaza;
+  structures.push({ center: { ...pz.center }, r: pz.fountainRadius, hx: 0, hz: 0 });
 
   function walkable(p: Vec2): Vec2 {
     const i = nearestFree(grid, p, 6);
@@ -131,13 +87,11 @@ export function createBotWorld(map: ZooMap, layout: Layout): BotWorld {
 
   return {
     map,
-    layout,
     grid,
     coarse,
     fields,
     structures,
     loops: structures.filter((st) => (st.r > 0 ? st.r : Math.min(st.hx, st.hz)) >= LOOP_MIN_SIZE),
-    shortcuts,
     path(p, q) {
       if (dist(p, q) < 0.01) return 0;
       const f = fields.to(q);
@@ -177,7 +131,6 @@ export function createBotWorld(map: ZooMap, layout: Layout): BotWorld {
       }
       return out;
     },
-    inEnclosure: (p) => p.x > a.x0 && p.x < a.x1 && p.z > a.z0 && p.z < a.z1,
     ring(s, ang, gap) {
       const c = Math.cos(ang);
       const sn = Math.sin(ang);
@@ -192,6 +145,12 @@ export function createBotWorld(map: ZooMap, layout: Layout): BotWorld {
       return { x: s.center.x + c * t, z: s.center.z + sn * t };
     },
   };
+}
+
+function bounds(pts: readonly Vec2[]): { x0: number; z0: number; x1: number; z1: number } {
+  const xs = pts.map((p) => p.x);
+  const zs = pts.map((p) => p.z);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
 }
 
 /** Distance from p to a structure's edge (0 inside). */

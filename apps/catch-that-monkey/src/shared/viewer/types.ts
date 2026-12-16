@@ -1,4 +1,4 @@
-// Viewer formats (SPEC §2, §12.5): the monkey's private live view. Frozen at CTM0 (BUILD_PLAN §3):
+// Viewer formats (SPEC §2, §12.5): the monkey's private live view. Frozen at CTMR0 (BUILD_PLAN §3):
 // additive changes only, logged under BUILD_PLAN §8 and in SPEC §12.5. No game imports: these
 // shapes mirror the sim's structurally (a test checks they stay assignable), so the folder can move
 // into @pcg/net-client once a second game streams live snapshots (BUILD_PLAN §8).
@@ -11,9 +11,9 @@ export interface V2 {
 /** The sim's own phase (§12.3). */
 export type SnapshotPhase = 'headStart' | 'chase' | 'frozen';
 
-/** A committed climb or swing; ticks are absolute sim ticks. */
+/** A committed slide (SPEC §6.5); ticks are absolute sim ticks. */
 export interface MoveSnap {
-  kind: 'gate' | 'vine';
+  kind: 'slide';
   id: string;
   from: V2;
   to: V2;
@@ -31,11 +31,7 @@ export interface MonkeySnap {
   cmd: V2;
   facing: number;
   move: MoveSnap | null;
-  cooldownEnd: number;
-  reach: { kind: 'gate' | 'vine'; id: string; to: V2 } | null;
   prevButton: boolean;
-  gatesClimbed: number;
-  vinesSwung: number;
   distance: number;
 }
 
@@ -43,9 +39,11 @@ export interface MonkeySnap {
 export interface KeeperSnap {
   pos: V2;
   facing: number;
-  mode: 'run' | 'dive' | 'down';
-  /** Sim tick the mode started (dive and get-up progress). */
+  mode: 'run' | 'dive' | 'down' | 'slide';
+  /** Sim tick the mode started (dive, get-up and slide progress). */
   modeStart: number;
+  /** The keeper's slide while `mode` is `slide` (the phone draws it along the lane), else null. */
+  slide: MoveSnap | null;
   /** False while the keeper's phone is away (§6.14): the body stands still and still blocks. */
   connected: boolean;
 }
@@ -56,7 +54,6 @@ export interface Snapshot {
   roundId: number;
   tick: number;
   phase: SnapshotPhase;
-  door: 'locked' | 'open';
   /** Round clock left (ms); the head-start countdown left while `phase` is headStart. */
   clockMs: number;
   /** The last monkey input `seq` the host applied (prediction replays everything after it). */
@@ -79,13 +76,12 @@ export interface KeeperSetup {
 }
 
 /**
- * Sent once per round to the monkey only, before its first snapshot (§12.5). Explicit, never
- * re-rolled on the phone: a validator change can't make the phone's zoo differ (BUILD_PLAN §8).
+ * Sent once per round to the monkey only, before its first snapshot (§12.5). The zoo has no
+ * per-round part (decision #79), so the map id is the whole zoo.
  */
 export interface RoundSetup {
   roundId: number;
   mapId: string;
-  layout: { seed: number; gates: Record<string, 'open' | 'closed'>; vines: string[] };
   /** Sim keeper index order. */
   keepers: KeeperSetup[];
   seed: number;

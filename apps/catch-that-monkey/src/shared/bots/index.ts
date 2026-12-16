@@ -20,7 +20,7 @@ export interface BotSetOptions {
   keeperSkill?: number;
   /** 0–1 (default 0.7). */
   monkeySkill?: number;
-  /** RNG seed (default: the layout's). */
+  /** RNG seed (default 0). */
   seed?: number;
   /** The monkey is a person: no bot for it. */
   humanMonkey?: boolean;
@@ -43,7 +43,7 @@ export function createBotSet(sim: Sim, opts: BotSetOptions = {}): BotSet {
   const humanKeepers = opts.humanKeepers ?? [];
   const keeperBrain = opts.brain ?? 'team';
   const monkeyBrain = opts.monkeyBrain ?? keeperBrain;
-  const seed = opts.seed ?? sim.layout.seed;
+  const seed = opts.seed ?? 0;
 
   let legacy: ((state: Readonly<SimState>) => Inputs) | null = null;
   if (keeperBrain === 'legacy' || monkeyBrain === 'legacy') {
@@ -65,7 +65,7 @@ export function createBotSet(sim: Sim, opts: BotSetOptions = {}): BotSet {
     };
   }
   const world =
-    keeperBrain === 'team' || monkeyBrain === 'team' ? createBotWorld(sim.map, sim.layout) : null;
+    keeperBrain === 'team' || monkeyBrain === 'team' ? createBotWorld(sim.map) : null;
 
   let monkey: InputSource | null = null;
   if (!opts.humanMonkey)

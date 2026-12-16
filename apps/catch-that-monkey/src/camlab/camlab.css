@@ -128,22 +128,3 @@ body {
   border-radius: 50%;
   background: var(--brand-paper);
 }
-
-.camlab-climb {
-  position: absolute;
-  right: 6%;
-  bottom: 14%;
-  width: 96px;
-  height: 96px;
-  border: none;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-on);
-  font-family: var(--font-display);
-  font-size: 18px;
-  touch-action: none;
-}
-
-.camlab-climb.pressed {
-  filter: brightness(0.85);
-}

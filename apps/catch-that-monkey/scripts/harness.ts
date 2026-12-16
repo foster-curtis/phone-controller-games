@@ -100,8 +100,7 @@ const suite = runSuite({
   onCell: (s: Summary) =>
     console.log(
       `${s.mapId} × ${s.keepers} keepers: catch ${Math.round(s.catchRate * 100)}%, ` +
-        `median survival ${s.survivalS.median.toFixed(1)} s, spread ${s.spreadM.toFixed(1)} m, ` +
-        `gate+vine rounds ${Math.round(s.roundsWithBoth * 100)}%`,
+        `median survival ${s.survivalS.median.toFixed(1)} s, spread ${s.spreadM.toFixed(1)} m`,
     ),
 });
 

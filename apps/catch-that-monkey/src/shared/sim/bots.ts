@@ -18,6 +18,8 @@ export interface BotOptions {
   brain?: BotBrain;
   /** `play` only: 0–1 skill for keepers and monkey (default 0.7). */
   skill?: number;
+  /** RNG seed for the bots (default 0; the round's layout seed carried it before CTMR0). */
+  seed?: number;
 }
 
 export interface Bots {
@@ -33,6 +35,7 @@ export function createBots(sim: Sim, opts: BotOptions): Bots {
     monkeySkill: opts.skill,
     humanMonkey: opts.humanMonkey,
     humanKeepers: opts.humanKeepers,
+    seed: opts.seed,
   });
   return { fill: (inputs) => fillBotInputs(set, sim.state, inputs) };
 }

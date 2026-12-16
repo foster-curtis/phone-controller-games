@@ -58,33 +58,17 @@ export function createKeyboardPadInput(target: Window = window): LabInput {
   };
 }
 
-/** The monkey's phone controls: a floating joystick in `stickZone`, a hold button `button`. */
-export function createTouchInput(stickZone: HTMLElement, button: HTMLElement): LabInput {
-  let held = false;
+/** The monkey's phone controls: a floating joystick in `stickZone` (rev 7: the monkey has no button). */
+export function createTouchInput(stickZone: HTMLElement): LabInput {
   const joy = createJoystick(stickZone, { onChange: () => {} });
-  const press = (on: boolean) => (e: PointerEvent) => {
-    held = on;
-    button.classList.toggle('pressed', on);
-    e.preventDefault();
-  };
-  const onDown = press(true);
-  const onUp = press(false);
-  button.addEventListener('pointerdown', onDown);
-  button.addEventListener('pointerup', onUp);
-  button.addEventListener('pointercancel', onUp);
-  button.addEventListener('pointerleave', onUp);
   return {
     stick() {
       const [x, y] = joy.value();
       return { x: x / STICK_SCALE, y: y / STICK_SCALE };
     },
-    button: () => held,
+    button: () => false,
     destroy() {
       joy.destroy();
-      button.removeEventListener('pointerdown', onDown);
-      button.removeEventListener('pointerup', onUp);
-      button.removeEventListener('pointercancel', onUp);
-      button.removeEventListener('pointerleave', onUp);
     },
   };
 }

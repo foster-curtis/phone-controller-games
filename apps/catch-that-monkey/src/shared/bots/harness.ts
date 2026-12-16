@@ -1,11 +1,10 @@
 // Headless bot rounds and their numbers (BUILD_PLAN CTM7, CTM15; SPEC §6.2, §6.11, §7, §12.11):
-// a round runs the sim's real phases (the head start with the door locked for BALANCE.headStartS,
-// then `openDoor()` and the chase to a catch or time up) with bots on every body, seeded, and
+// a round runs the sim's real phases (the head start with the keepers frozen for
+// BALANCE.headStartS, then `startChase()` and the chase to a catch or time up) with bots on every body, seeded, and
 // records what the balance report needs. `scripts/harness.ts` parses the command line and writes
 // the files; this module is plain TS so the unit tests run the same rounds.
 import { BALANCE, ticks } from '../../content/balance';
 import { dist } from '../sim/geom';
-import { generateLayout } from '../sim/layout';
 import type { ZooMap } from '../sim/map';
 import { createSim } from '../sim/sim';
 import { survivalTicks } from '../sim/stats';
@@ -34,8 +33,6 @@ export interface RoundResult {
   misses: number;
   /** Each miss's closest net gap, meters (the near-miss stat). */
   missGaps: number[];
-  gatesClimbed: number;
-  vinesSwung: number;
   /** Mean over chase ticks of the mean pairwise keeper distance, meters. */
   spreadM: number;
   /** Share of chase ticks each keeper was the nearest keeper (sums to 1). */
@@ -43,8 +40,7 @@ export interface RoundResult {
 }
 
 export function runRound(spec: RoundSpec): RoundResult {
-  const layout = generateLayout(spec.map, spec.seed);
-  const sim = createSim(spec.map, layout, spec.keepers);
+  const sim = createSim(spec.map, spec.keepers);
   const n = sim.state.keepers.length;
   const bots = createBotSet(sim, {
     brain: spec.brain,
@@ -64,7 +60,7 @@ export function runRound(spec: RoundSpec): RoundResult {
   // Safety stop well past any possible ending (the sim always ends at time up).
   const limit = headStart + sim.state.roundTicks + 10;
   while (sim.state.simPhase !== 'frozen' && sim.state.tick < limit) {
-    if (sim.state.simPhase === 'headStart' && sim.state.tick >= headStart) sim.openDoor();
+    if (sim.state.simPhase === 'headStart' && sim.state.tick >= headStart) sim.startChase();
     fillBotInputs(bots, sim.state, inputs);
     for (const e of sim.step(inputs)) if (e.type === 'miss') missGaps.push(e.netDistance);
     if (sim.state.simPhase === 'chase' && n > 1) {
@@ -91,8 +87,6 @@ export function runRound(spec: RoundSpec): RoundResult {
     dives: s.keepers.reduce((a, k) => a + k.dives, 0),
     misses: s.keepers.reduce((a, k) => a + k.misses, 0),
     missGaps,
-    gatesClimbed: s.monkey.gatesClimbed,
-    vinesSwung: s.monkey.vinesSwung,
     spreadM: spreadTicks ? spreadSum / spreadTicks : 0,
     nearestShare: s.stats.nearestTicks.map((t) => t / nearestTotal),
   };
@@ -112,12 +106,6 @@ export interface Summary {
   /** Per round. */
   dives: number;
   misses: number;
-  gatesClimbed: number;
-  vinesSwung: number;
-  /** Share of rounds with at least one gate climb, one vine swing, both. */
-  roundsWithGate: number;
-  roundsWithVine: number;
-  roundsWithBoth: number;
   /** Mean pairwise keeper distance through the chase, meters (mean over rounds). */
   spreadM: number;
   /**
@@ -163,11 +151,6 @@ export function summarize(results: readonly RoundResult[]): Summary {
     nearMiss,
     dives: mean(results.map((r) => r.dives)),
     misses: mean(results.map((r) => r.misses)),
-    gatesClimbed: mean(results.map((r) => r.gatesClimbed)),
-    vinesSwung: mean(results.map((r) => r.vinesSwung)),
-    roundsWithGate: share((r) => r.gatesClimbed > 0),
-    roundsWithVine: share((r) => r.vinesSwung > 0),
-    roundsWithBoth: share((r) => r.gatesClimbed > 0 && r.vinesSwung > 0),
     spreadM: mean(results.map((r) => r.spreadM)),
     nearestSpread: mean(
       results.map((r) =>

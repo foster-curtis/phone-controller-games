@@ -1,6 +1,6 @@
 // Balance sheet (SPEC §7, §12): every tuning number, in seconds, meters and Hz unless named otherwise.
-// Frozen at CTM0 (BUILD_PLAN §3): the key names are frozen (new keys additive, logged); the values
-// are tuning and change freely here. Started from the spike's values; tuned in playtesting (C6).
+// Frozen at CTMR0 (BUILD_PLAN §3): additive changes only to the key names (new keys logged); the
+// values are tuning and change freely here. Started from the spike's values; tuned in playtesting (C6).
 // The player range is not here: it comes from game.meta.ts (PLATFORM decision #9).
 
 export const BALANCE = {
@@ -10,10 +10,10 @@ export const BALANCE = {
   // ---- Round flow (§6.2) ----
   /** Escape intro, scripted (§6.2 step 4). */
   escapeIntroS: 3,
-  /** Head start: keepers locked in, the round clock not yet running (§6.2 step 5). */
+  /** Head start: keepers frozen on the plaza, views covered, the round clock not running (§6.2). */
   headStartS: 10,
-  /** Gate-open beat: spare keys, the door swings, "GO!" (§6.2 step 6). */
-  gateOpenBeatS: 1,
+  /** "GO!" beat: the hats pop back up, the views open (§6.2 step 6). */
+  goBeatS: 1,
   /** Round clock (§6.2). */
   roundS: 90,
   /** The chase loop speeds up at these seconds left (§6.16). */
@@ -42,26 +42,24 @@ export const BALANCE = {
   /** Missed-dive recovery: the get-up plays over all of it (decision #63). */
   missRecoveryS: 1.0,
 
-  // ---- Climbs and swings (§6.8) ----
-  gateClimbS: 1.25,
-  vineSwingS: 1.5,
-  /** Catchable at the start and landing of a climb or swing. */
-  climbCatchableS: 0.3,
-  climbCooldownS: 2.0,
-  /** How close the monkey must be to a closed gate or a vine end for CLIMB to light up. */
-  climbReach: 1.5,
-  /** Where a gate climb lands, from the gate's center line. */
-  gateLandOffset: 1.2,
-
-  // ---- Per-round randomization (§6.6, §7) ----
-  /** Gates a map places by hand (map validator bound; each map lists its own). */
-  gatesPerMap: [4, 8] as const,
-  /** Closed gates per round as a fraction of the map's gates (each map's `closedGates` follows). */
-  closedFraction: [1 / 3, 1 / 2] as const,
-  /** Vines per round (each map's `vines` range follows, scaled with map size). */
-  vinesPerRound: [2, 2] as const,
-  /** Scaffold roll only: gates placed per round from the slots. CTM1 rolls every fixed gate. */
-  gatesPerRound: [5, 7] as const,
+  // ---- The map (§6.5, §7): one layout in three sizes, read by the generator at load ----
+  /** Path rings by keeper count (2 / 3 / 4 keepers). */
+  ringsByKeepers: { 2: 2, 3: 3, 4: 4 } as const,
+  /** Across (flat-to-flat of the octagon wall) by ring count, meters. */
+  mapAcrossM: { 2: 60, 3: 84, 4: 108 } as const,
+  /** Path width, meters (the main balance number with ring spacing). */
+  pathWidthM: 4,
+  /** Block depth of one row, meters (each ring adds pathWidthM + blockDepthM all round). */
+  blockDepthM: 8,
+  /** Distance between junctions, seconds of running (map test). */
+  junctionSpacingS: [2, 3] as const,
+  /** Plaza diameter and the water round it, meters (same on every size). */
+  plazaDiameterM: 18,
+  plazaWaterDiameterM: 28,
+  /** One height step (ledges, plaza, rings 3 and 4), meters. */
+  heightStepM: 1,
+  /** Slide speed as a multiple of run speed (same for everyone). */
+  slideSpeedMult: 1.5,
 
   // ---- Overview map and distance meter (§6.7, §6.9) ----
   /** TV overview map height, fraction of the TV's height (~15–20%). */
@@ -72,10 +70,6 @@ export const BALANCE = {
   meterGlowM: 15,
   /** Distance meter: brighter glow and shake under this (decision #58). Meters. */
   meterShakeM: 7,
-
-  // ---- Maps (§6.5, CTM8) ----
-  /** Map check: no walkable point is farther than this (path, m) from a loop around a structure. */
-  maxRunToLoopM: 12,
 
   // ---- Endings and results (§6.9–§6.11) ----
   /** Catch cam, including the catcher getting up and gloating. */
