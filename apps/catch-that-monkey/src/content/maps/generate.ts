@@ -83,6 +83,8 @@ const TAN_8TH = Math.tan(Math.PI / 8);
 const OVERSHOOT = 0.35;
 /** Ring and outline sampling: points per full turn (a multiple of 8 keeps the symmetry exact). */
 const RING_SAMPLES = 144;
+/** Radial steps of a cell's side-angle table (an 8 m row → 25 cm steps). */
+const CELL_GRID = 32;
 
 /**
  * The rounded octagon with apothem 1 (flats facing east, south-east, … at multiples of 45°) and
@@ -135,7 +137,8 @@ function halfAngle(f: Frame, r: number, th: number, half: number, sign: 1 | -1):
   const p = polar(f, r, th);
   let lo = 0;
   let hi = 1.2;
-  for (let i = 0; i < 40; i++) {
+  // 24 halvings: ~1e-7 rad, far below a millimeter at these radii.
+  for (let i = 0; i < 24; i++) {
     const mid = (lo + hi) / 2;
     const q = polar(f, r, th + sign * mid);
     if (Math.hypot(q.x - p.x, q.z - p.z) < half) lo = mid;
@@ -311,10 +314,21 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
     const cells = rowDef.blocks.map((landmark, j): Cell => {
       const left = courses[j]!;
       const right = courses[j + 1]!;
+      // The cell's side angles on a fine radial grid (edges() is a bisection: too slow per point).
+      const ls: number[] = [];
+      const rs: number[] = [];
+      for (let i = 0; i <= CELL_GRID; i++) {
+        const r = rIn + (i / CELL_GRID) * (rOut - rIn);
+        ls.push(edges(left, r)[1]);
+        rs.push(edges(right, r)[0]);
+      }
       const at = (a: number, b: number): Vec2 => {
-        const r = rIn + a * (rOut - rIn);
-        const l = edges(left, r)[1];
-        return polar(f, r, l + b * (edges(right, r)[0] - l));
+        const x = clamp01(a) * CELL_GRID;
+        const i = Math.min(CELL_GRID - 1, Math.floor(x));
+        const u = x - i;
+        const l = ls[i]! + (ls[i + 1]! - ls[i]!) * u;
+        const rr = rs[i]! + (rs[i + 1]! - rs[i]!) * u;
+        return polar(f, rIn + a * (rOut - rIn), l + b * (rr - l));
       };
       const court = landmark === 'court';
       // Level rows: organic all round. Raised rows: the low side lies on the ring's edge (the
@@ -343,7 +357,11 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
    * (heightAt clamps past them), so a wide ramp on a curved stretch meets the ring and the row floor
    * without a step.
    */
+  const rampCache = new Map<string, Ramp>();
   const rowRamp = (q: number, rowDef: RowDef, i: number): Ramp => {
+    const key = `${q}-${rowDef.row}-${i}`;
+    const hit = rampCache.get(key);
+    if (hit) return hit;
     const k = rowDef.row;
     const { courses, cells } = rowCells(q, rowDef);
     const prev = rowCells((q + 3) % 4, rowDef).cells;
@@ -368,12 +386,14 @@ export function generateZoo(rings: RingCount, dims: ZooDims = balanceDims()): Ma
     const t = (p: Vec2): number => ((p.x - A.x) * ax + (p.z - A.z) * az) / l2;
     const tFrom = Math.max(t(lEdge[0]!), t(rEdge[0]!));
     const tTo = Math.min(t(lEdge[n]!), t(rEdge[n]!));
-    return {
+    const ramp: Ramp = {
       id: i === 0 ? `ramp-${QUARTER_AVENUES[q]}-r${k}` : `${QUARTER_BIOMES[q]}-ramp-r${k}-${i}`,
       region: [...lEdge, ...rEdge.reverse()],
       from: { at: { x: A.x + ax * tFrom, z: A.z + az * tFrom }, h: ringH(k) },
       to: { at: { x: A.x + ax * tTo, z: A.z + az * tTo }, h: rowH(k) },
     };
+    rampCache.set(key, ramp);
+    return ramp;
   };
 
   for (let q = 0; q < 4; q++) {
