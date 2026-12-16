@@ -1490,7 +1490,7 @@ Rules:
   - [x] Layout definition → `zoo-r2`, `zoo-r3`, `zoo-r4` (biomes, rows, ramps, ledges, slides, heights)
   - [x] Compile (polygon colliders, height field, slide lanes) + map-check tests; draft block names
   - [x] Registry swap (`zoo-r{ringsByKeepers}` per keeper count; fixture debug-only) + the two test expectations it changed
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR2**
   - [x] Slides for every body (never catchable), ledges, the ledge rule + tests
   - [x] Frozen head start, `go`, events, stats + tests
