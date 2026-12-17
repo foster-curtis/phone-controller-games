@@ -33,16 +33,26 @@ All paths are under `src/shared/render/`. Status: **reviewed** = Foster reviewed
 | Test zoo (one map, 64 × 48 m)                                                                                                | `src/shared/sim/zoo.ts`: `TEST_ZOO`                                                                                    | §6.5                        | Spike                                                            |
 | Catalog card art                                                                                                             | `catalog/card.jpg`, `catalog/share.webp` from `dev/card.html`                                                          | PLATFORM #9                 | Rendered from this art (`node scripts/render-card.mjs`)          |
 
-### Rev 7 art pass (in progress, branch `art/catch-that-monkey-v1`)
+### Rev 7 art pass (branch `art/catch-that-monkey-v1`)
 
-| Piece                                                                                              | File                                     | Status                                          |
-| -------------------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------- |
-| Clips: key swipe, hat shove, hat down, hat pop, huh, slide (both)                                  | `characters.ts`, mapped in `boundary.ts` | Concept, waiting for review                     |
-| Dressed blocks, by silhouette kind (12 of 48: one enclosure, court and natural landmark per biome) | `models/dress.ts`                        | Concept; other kinds still show their block-out |
-| Animals, instanced, idle loops in `ZooModel.update(t)`: gorilla, penguin, tortoise, giraffe        | `models/animals.ts`                      | Concept                                         |
-| Ramp planks, fountain                                                                              | `models/ground.ts`                       | Concept                                         |
+| Piece                                                                                | File (`src/shared/render/`)                                                                                            | Status                                             |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Clips: key swipe, hat shove, hat down, hat pop, huh, slide (both)                    | `characters.ts`, mapped in `boundary.ts`                                                                               | Look approved (pass 1)                             |
+| All 48 blocks by silhouette kind: 24 enclosures, 16 natural landmarks, 8 shop courts | `models/{jungle,arctic,desert,savannah,courts}.ts`, registry in `models/dress.ts`, shared pieces in `models/common.ts` | Style approved (pass 1); pass 2 waiting for review |
+| 24 animal species, one per enclosure, with idle loops in `ZooModel.update(t)`        | `models/animals.ts` (`SPECIES` looks, `PENS` who stands where)                                                         | Pass 2                                             |
+| Ramp planks, fountain, wall coping and pillars                                       | `models/ground.ts`                                                                                                     | Pass 2                                             |
+| Detail levels: far views and the shadow pass draw only a block's bigger pieces       | `models/detail.ts`                                                                                                     | Pass 2                                             |
+| 2D: title, How to play, results, keeper previews, role reveal                        | `src/assets/2d/`                                                                                                       | Not started                                        |
 
-Scenery never uses a player color (cobalt, crimson, berry, sky, rose): those are the keepers' hats.
+Rules for this art (checked by `__tests__/models.test.ts` where marked *):
+
+- Centerpieces leave the animals room: at least half of every pen's ground is open from above.*
+- Stone animals only where the live ones are small, low or hard to see (gorilla, fox, tortoise, cobra, meerkat); the rest are habitats.
+- Below head height a block stays on its map footprint.*
+- Scenery never uses a player color (cobalt, crimson, berry, sky, rose): those are the keepers' hats.*
+- Goods on the kiosk roofs are all different things, never one thing in two colors.
+
+The animals share one `BatchedMesh` (one draw call a view where the browser has `WEBGL_multi_draw`, else one per visible part) and stand on their own patch of shade instead of casting shadows.
 
 ## Reviewing art
 

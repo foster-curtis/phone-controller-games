@@ -3,6 +3,7 @@
 // rails, and the octagon wall. Plain vertex-colored geometry in the brand's feature colors.
 import type { MapDef, Slide } from '../../../content/maps/types';
 import { heightAt, type Vec2 } from '../../sim/geom';
+import { addWallTrim } from '../models/ground';
 import { FEATURE_COLORS } from './colors';
 import type { GeoBuilder } from './mesh';
 import { band, centroid } from './poly';
@@ -138,6 +139,7 @@ export function addSlide(map: MapDef, sl: Slide, b: GeoBuilder): number {
 /** The octagon wall: a band per side, up past the highest ground beside it. */
 export function addWall(map: MapDef, b: GeoBuilder): void {
   const w = map.wall.outline;
+  const tops: number[] = [];
   for (let i = 0; i < w.length; i++) {
     const a = w[i]!;
     const e = w[(i + 1) % w.length]!;
@@ -151,6 +153,7 @@ export function addWall(map: MapDef, b: GeoBuilder): void {
       return heightAt(map, p.x + (dx / l) * k, p.z + (dz / l) * k);
     });
     const lo = Math.min(...hs, map.heightField.base) - 0.5;
+    tops.push(Math.max(...hs) + FEATURE_SIZES.wallM);
     b.prism(
       piece,
       lo,
@@ -159,4 +162,5 @@ export function addWall(map: MapDef, b: GeoBuilder): void {
       FEATURE_COLORS.ledge,
     );
   }
+  addWallTrim(map, b, (i) => tops[i]!);
 }

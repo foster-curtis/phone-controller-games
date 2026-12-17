@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import type { MapDef } from '../../../content/maps/types';
 import { buildAnimals, type AnimalsModel } from '../models/animals';
-import { addRampPlanks, fountainGeometry } from '../models/ground';
+import { addRampPlanks } from '../models/ground';
+import { dressPlaza, fountainGeometry, type PlazaStyle } from '../models/plaza';
 import { buildBlockMesh } from './blocks';
 import { addSlide, addWall, addWater } from './features';
 import { blockoutMaterial, GeoBuilder } from './mesh';
@@ -36,7 +37,7 @@ function meshOf(b: GeoBuilder, material: THREE.Material, name: string): THREE.Me
   return m;
 }
 
-export function buildBlockout(map: MapDef): Blockout {
+export function buildBlockout(map: MapDef, plaza?: PlazaStyle): Blockout {
   const material = blockoutMaterial();
   const root = new THREE.Group();
   root.name = 'blockout';
@@ -49,6 +50,7 @@ export function buildBlockout(map: MapDef): Blockout {
   const fb = new GeoBuilder();
   addWater(map, fb);
   addRampPlanks(map, fb);
+  const railings = dressPlaza(map, fb, plaza);
   let chevrons = 0;
   for (const sl of map.slides) chevrons += addSlide(map, sl, fb);
   const features = meshOf(fb, material, 'zoo-features');
@@ -60,7 +62,7 @@ export function buildBlockout(map: MapDef): Blockout {
   wall.castShadow = true;
   wall.receiveShadow = true;
 
-  const fountain = new THREE.Mesh(fountainGeometry(map), material);
+  const fountain = new THREE.Mesh(fountainGeometry(map, plaza), material);
   fountain.name = 'zoo-fountain';
   fountain.castShadow = true;
   fountain.receiveShadow = true;
@@ -69,6 +71,13 @@ export function buildBlockout(map: MapDef): Blockout {
   for (const block of map.blocks) blocks.set(block.id, buildBlockMesh(map, block, material));
 
   const animals = buildAnimals(map, material);
+  if (railings) {
+    const m = new THREE.Mesh(railings, material);
+    m.name = 'zoo-plaza';
+    m.castShadow = true;
+    m.receiveShadow = true;
+    root.add(m);
+  }
 
   root.add(terrain, features, wall, fountain, ...blocks.values(), animals.root);
   return {
@@ -82,6 +91,7 @@ export function buildBlockout(map: MapDef): Blockout {
     blockers: [...blocks.values(), fountain, wall],
     stats: { ...terrainStats, slides: map.slides.length, chevrons },
     dispose() {
+      animals.dispose();
       root.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         o.geometry.dispose();

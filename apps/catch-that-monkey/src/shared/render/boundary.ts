@@ -10,6 +10,7 @@ import { theme } from '../theme';
 import { CatchNet, KeeperRig, MonkeyRig, type KeeperPose, type MonkeyPose } from './characters';
 import { buildBlockout } from './blockout';
 import { flatMaterial } from './kit';
+import type { PlazaStyle } from './models/plaza';
 
 export type MonkeyClip = 'idle' | 'run' | 'caught' | 'dance' | 'keySwipe' | 'slide' | 'hatShove';
 export const MONKEY_CLIPS: readonly MonkeyClip[] = [
@@ -171,8 +172,8 @@ export interface ZooModel {
  * The zoo for one map (SPEC §6.5: one source of truth; no per-round part, #79): the block-out
  * (`./blockout`, CTMR4) until the art pass dresses it (CTM17). One mesh per block in `blocks`.
  */
-export function createZooModel(map: MapDef): ZooModel {
-  const zoo = buildBlockout(map);
+export function createZooModel(map: MapDef, plaza?: PlazaStyle): ZooModel {
+  const zoo = buildBlockout(map, plaza);
   return {
     root: zoo.root,
     blockers: zoo.blockers,

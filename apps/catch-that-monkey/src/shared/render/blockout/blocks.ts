@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Block, MapDef } from '../../../content/maps/types';
 import { heightAt, type Vec2 } from '../../sim/geom';
 import { BIOME_COLORS, FEATURE_COLORS } from './colors';
+import { addDetailLevels } from '../models/detail';
 import { dressBlock } from '../models/dress';
 import { GeoBuilder } from './mesh';
 import { centroid, inset } from './poly';
@@ -40,7 +41,11 @@ export function groundUnder(map: MapDef, outline: readonly Vec2[]): number {
 /** One block as one mesh named `block-<id>` (`userData.blockId`). */
 export function buildBlockMesh(map: MapDef, block: Block, material: THREE.Material): THREE.Mesh {
   const dressed = dressBlock(map, block);
-  if (dressed) return blockMesh(block, dressed, material);
+  if (dressed) {
+    const mesh = blockMesh(block, dressed, material);
+    addDetailLevels(mesh, block.kind);
+    return mesh;
+  }
   const b = new GeoBuilder();
   const accent = BIOME_COLORS[block.biome].accent;
   const floor = block.floorHeight;

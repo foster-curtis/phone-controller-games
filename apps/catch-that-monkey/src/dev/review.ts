@@ -22,6 +22,7 @@ import {
 import { mapById } from '../content/maps';
 import { centroid } from '../shared/render/blockout/poly';
 import { createZooModel } from '../shared/render/boundary';
+import type { PlazaStyle } from '../shared/render/models/plaza';
 import { Kit, PALETTE, PLAYER_COLORS } from '../shared/render/kit';
 import { heightAt } from '../shared/sim/geom';
 import { theme } from '../shared/theme';
@@ -421,13 +422,21 @@ if (ZOO) zooShot(ZOO);
  * 0 = from the plaza side); `who=x,z,yaw;…` puts keepers down for scale, `monkey=x,z,yaw` the monkey.
  */
 function zooShot(id: string): void {
-  const map = mapById(id);
+  const found = mapById(id);
+  // `fountain=` tries another fountain radius (m) without touching the map.
+  const map = found && {
+    ...found,
+    plaza: {
+      ...found.plaza,
+      fountainRadius: Number(q.get('fountain') ?? found.plaza.fountainRadius),
+    },
+  };
   if (!map) throw new Error(`No map ${id}`);
   const nums = (key: string) => q.get(key)?.split(',').map(Number);
   const t = Number(q.get('t') ?? 1);
   const s = stage();
   s.remove(s.children.at(-1)!); // the review stand
-  const zoo = createZooModel(map);
+  const zoo = createZooModel(map, (q.get('plaza') ?? undefined) as PlazaStyle | undefined);
   zoo.update(t);
   s.add(zoo.root);
   const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 50), W / H, 0.1, 400);

@@ -1,13 +1,13 @@
 // Ground dressing (SPEC §6.5, §6.17): plank lines across every ramp, so ramps read as "walk here" at
-// a glance next to ledges, and the plaza's fountain. Looks only: heights and footprints are the map's.
-import type * as THREE from 'three';
+// a glance next to ledges, and the outer wall's trim. Looks only: heights and footprints are the map's.
 import type { MapDef } from '../../../content/maps/types';
 import type { Vec2 } from '../../sim/geom';
 import { theme } from '../../theme';
+import { PALETTE as P } from '../kit';
 import type { GeoBuilder } from '../blockout/mesh';
 import { band } from '../blockout/poly';
-import { Kit, PALETTE as P } from '../kit';
-import { mix } from './dress';
+import { biomeAt } from '../blockout/terrain';
+import { mix, TONES } from './common';
 
 const Z = theme.zoo;
 /** One plank seam every this many meters along a ramp. */
@@ -60,27 +60,35 @@ export function addRampPlanks(map: MapDef, b: GeoBuilder): number {
   return n;
 }
 
-/** The plaza's fountain: an eight-sided basin, a stem, an upper bowl and falling water. */
-export function fountainGeometry(map: MapDef): THREE.BufferGeometry {
-  const { center, height, fountainRadius: r } = map.plaza;
-  const k = new Kit();
-  const stone = Z.stone.num;
-  const light = mix(stone, P.white, 0.45);
-  k.cyl(r * 0.94, r, 0.62, stone, { y: -0.05 }, 8);
-  k.cyl(r, r, 0.16, light, { y: 0.56 }, 8);
-  k.cyl(r * 0.84, r * 0.84, 0.03, Z.pool.num, { y: 0.72 }, 8);
-  k.cyl(0.2, 0.34, 1.1, stone, { y: 0.6 }, 8);
-  k.cyl(0.82, 0.3, 0.3, light, { y: 1.55 }, 8);
-  k.cyl(0.7, 0.7, 0.03, Z.pool.num, { y: 1.85 }, 8);
-  k.cyl(0.1, 0.16, 0.45, stone, { y: 1.8 }, 6);
-  k.ball(0.2, P.gold, { y: 2.35 }, 1);
-  for (let i = 0; i < 8; i++) {
-    const a = ((i + 0.5) / 8) * Math.PI * 2;
-    const at = { x: Math.cos(a) * 0.86, z: Math.sin(a) * 0.86 };
-    k.cyl(0.05, 0.09, 1.05, mix(Z.pool.num, P.white, 0.45), { ...at, y: 0.74 }, 5);
-    k.ball(0.14, P.white, { ...at, y: 0.76, sy: 0.4 }, 0);
-  }
-  const g = k.build();
-  g.translate(center.x, height, center.z);
-  return g;
+/** The zoo wall's trim: a coping in each biome's color, and a capped pillar every few meters. */
+export function addWallTrim(map: MapDef, b: GeoBuilder, topAt: (i: number) => number): void {
+  const w = map.wall.outline;
+  const t = map.wall.thickness;
+  const inward = (p: Vec2): Vec2 => ({
+    x: p.x + (map.center.x - p.x) * 0.05,
+    z: p.z + (map.center.z - p.z) * 0.05,
+  });
+  w.forEach((a, i) => {
+    const e = w[(i + 1) % w.length]!;
+    const len = Math.hypot(e.x - a.x, e.z - a.z);
+    const top = topAt(i);
+    const n = Math.max(2, 2 * Math.round(len / 14));
+    const at = (s: number): Vec2 => ({ x: a.x + (e.x - a.x) * s, z: a.z + (e.z - a.z) * s });
+    for (let j = 0; j < n; j++) {
+      const p = at(j / n);
+      const q = at((j + 1) / n);
+      const mid = at((j + 0.5) / n);
+      const color = TONES[biomeAt(map, inward(mid))].accent;
+      b.prism(band(p, q, t + 0.24), top, top + 0.24, color, mix(color, P.white, 0.15));
+      const u = { x: (e.x - a.x) / len, z: (e.z - a.z) / len };
+      const post = (half: number): Vec2[] =>
+        band(
+          { x: p.x - u.x * half, z: p.z - u.z * half },
+          { x: p.x + u.x * half, z: p.z + u.z * half },
+          half * 2,
+        );
+      b.prism(post(t / 2 + 0.2), top - 0.6, top + 0.6, Z.stone.num, Z.stone.num);
+      b.prism(post(t / 2 + 0.3), top + 0.6, top + 0.8, P.white, P.white);
+    }
+  });
 }
