@@ -142,16 +142,6 @@ export function finer(path: readonly Section[], n: number): Section[] {
   return out;
 }
 
-/** Small set-in eyes: a dark almond under a brow, with a glint. */
-const eyes = (k: Kit, x: number, y: number, z: number, r: number, iris: number = INK): void => {
-  for (const s of [-1, 1]) {
-    const at = { x: s * x * 0.94, z, ry: s * 0.55 };
-    k.box(r * 0.9, r * 1.3, r * 1.5, iris, { ...at, y: y - r * 0.65 });
-    if (iris !== INK) k.box(r, r * 1.3, r * 0.65, INK, { ...at, y: y - r * 0.65, z: z + r * 0.1 });
-    k.box(r * 0.95, r * 0.4, r * 0.4, WHITE, { ...at, y: y + r * 0.15, z: z + r * 0.35 });
-  }
-};
-
 /** Leaf-shaped ears, cupped forward. */
 const leafEars = (
   k: Kit,
@@ -182,13 +172,16 @@ const leafEars = (
  */
 function loft(
   k: Kit,
-  color: number,
+  skin: Skin,
   sections: readonly (readonly [z: number, w: number, lo: number, hi: number, rise?: number])[],
   sides = 10,
+  /** Turned half a side: a flat brow and nose rather than a ridge. */
+  flat = false,
 ): void {
+  const turn = Math.PI / 2 + (flat ? Math.PI / sides : 0);
   const ring = ([z, w, lo, hi, rise = 0]: (typeof sections)[number]): THREE.Vector3[] =>
     Array.from({ length: sides }, (_, i) => {
-      const a = (i / sides) * Math.PI * 2 + Math.PI / 2;
+      const a = (i / sides) * Math.PI * 2 + turn;
       const up = Math.max(0, Math.sin(a));
       const mid = (lo + hi) / 2;
       return new THREE.Vector3(
@@ -197,28 +190,140 @@ function loft(
         z,
       );
     });
-  const pos: number[] = [];
-  const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3): void => {
-    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  const byColor = new Map<number, number[]>();
+  const tri = (c: number, ...v: THREE.Vector3[]): void => {
+    const list = byColor.get(c) ?? [];
+    byColor.set(c, list);
+    for (const p of v) list.push(p.x, p.y, p.z);
   };
   const rings = sections.map(ring);
+  const color = (span: number, j: number): number => {
+    if (typeof skin === 'number') return skin;
+    const a = ((j + 0.5) / sides) * Math.PI * 2 + turn;
+    return skin(span, new THREE.Vector3(Math.cos(a), Math.sin(a), 0), j);
+  };
   const middle = (g: THREE.Vector3[]): THREE.Vector3 =>
     g.reduce((m, v) => m.add(v), new THREE.Vector3()).divideScalar(g.length);
   for (let j = 0; j < sides; j++) {
     const n = (j + 1) % sides;
     for (let i = 0; i + 1 < rings.length; i++) {
       const [a, b] = [rings[i]!, rings[i + 1]!];
-      tri(a[j]!, a[n]!, b[j]!);
-      tri(a[n]!, b[n]!, b[j]!);
+      const c = color(i, j);
+      tri(c, a[j]!, a[n]!, b[j]!);
+      tri(c, a[n]!, b[n]!, b[j]!);
     }
     const [first, last] = [rings[0]!, rings[rings.length - 1]!];
-    tri(middle(first), first[n]!, first[j]!);
-    tri(middle(last), last[j]!, last[n]!);
+    tri(color(0, j), middle(first), first[n]!, first[j]!);
+    tri(color(rings.length - 2, j), middle(last), last[j]!, last[n]!);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  k.add(g, color);
+  for (const [c, pos] of byColor) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    k.add(g, c);
+  }
 }
+
+/** Puts an oval on a head's skin: `u` and `v` slide it sideways and up, `lift` raises it. */
+type Dab = (
+  color: number,
+  w: number,
+  h: number,
+  at?: { u?: number; v?: number; lift?: number; roll?: number; deep?: number },
+) => void;
+/** Where on the head: looking out from (0, y, z), `yaw` round to the side and `pitch` up. */
+type Spot = readonly [y: number, z: number, yaw: number, pitch?: number];
+
+/**
+ * A head's skin, and a way to set eyes, noses and markings flush into it: each is dropped onto the
+ * surface and lies along it, so nothing floats or sticks out. Spots off the midline come in pairs.
+ */
+function hide(k: Kit, part: (k: Kit) => void): (spot: Spot, draw: (dab: Dab) => void) => void {
+  const own = new Kit();
+  part(own);
+  const geo = own.build();
+  k.raw(geo);
+  const skin = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const ray = new THREE.Raycaster();
+  return ([y, z, yaw, pitch = 0], draw) => {
+    for (const s of yaw ? [-1, 1] : [1]) {
+      const out = new THREE.Vector3(
+        Math.sin(yaw * s) * Math.cos(pitch),
+        Math.sin(pitch),
+        Math.cos(yaw) * Math.cos(pitch),
+      );
+      ray.set(new THREE.Vector3(0, y, z).addScaledVector(out, 4), out.clone().negate());
+      const hit = ray.intersectObject(skin)[0];
+      if (!hit) throw new Error(`no skin at ${y}, ${z}, ${yaw}`);
+      const n = hit.face!.normal.clone();
+      if (n.dot(out) < 0) n.negate();
+      const side = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+      const up = new THREE.Vector3().crossVectors(n, side);
+      draw((color, w, h, { u = 0, v = 0, lift = 0, roll = 0, deep = 0.35 } = {}) => {
+        const g =
+          Math.max(w, h) < 0.016
+            ? new THREE.OctahedronGeometry(1, 0)
+            : new THREE.IcosahedronGeometry(1, 0);
+        g.scale(w, h, Math.min(w, h) * deep);
+        g.rotateZ(roll * s);
+        g.applyMatrix4(new THREE.Matrix4().makeBasis(side, up, n));
+        const p = hit.point
+          .clone()
+          .addScaledVector(side, u * s)
+          .addScaledVector(up, v)
+          .addScaledVector(n, lift);
+        k.add(g, color, { x: p.x, y: p.y, z: p.z });
+      });
+    }
+  };
+}
+
+/** A calm, round eye with a glint; an `iris` leaves a dark pupil in it. */
+const eye =
+  (r: number, iris?: number) =>
+  (dab: Dab): void => {
+    dab(INK, r, r * 1.08);
+    if (iris !== undefined) {
+      dab(iris, r * 0.84, r * 0.9, { lift: r * 0.12 });
+      dab(INK, r * 0.48, r * 0.6, { lift: r * 0.3 });
+    }
+    dab(WHITE, r * 0.26, r * 0.26, { u: r * 0.25, v: r * 0.35, lift: r * 0.42 });
+  };
+
+/** Rounded ears set into the skull, cupped forward. */
+const roundEars = (
+  k: Kit,
+  c: number,
+  inner: number,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+): void => {
+  for (const s of [-1, 1]) {
+    const at = { x: s * x, ry: s * 0.35, rz: -s * 0.35 };
+    k.ball(r, c, { ...at, y, z, sz: 0.42 }, 1);
+    k.ball(
+      r * 0.62,
+      inner,
+      { ...at, x: s * (x + r * 0.06), y: y + r * 0.04, z: z + r * 0.27, sz: 0.32 },
+      0,
+    );
+  }
+};
+
+/** Paws, broad and low, growing out of the bottom of the leg. */
+const paws = (k: Kit, c: number, x: number, z: number, r: number): void =>
+  pair(
+    k,
+    c,
+    [
+      [x, r * 0.55, z - r * 0.9, r * 0.7, r * 0.5],
+      [x, r * 0.62, z + r * 0.1, r * 1.08, r * 0.62],
+      [x, r * 0.5, z + r * 1.1, r * 1.0, r * 0.5],
+      [x, r * 0.4, z + r * 1.55, r * 0.6, r * 0.3],
+    ],
+    6,
+  );
 
 const bask = (t: number) => ({
   nod: -0.1 - Math.max(0, Math.sin(t * 2.6)) * 0.22,
@@ -250,77 +355,121 @@ const LION = mix(Z.path.num, Z.padlock.num, 0.4);
 const IVORY = mix(WHITE, Z.sand.num, 0.45);
 const MANE = mix(Z.woodDark.num, Z.desertAccent.num, 0.22);
 
-/** A big cat's lean body: deep chest, tucked waist, muscled shoulders and haunches, square paws. */
-function bigCat(k: Kit, chest: number, c = LION, tip = MANE, paw = mix(c, P.white, 0.25)): void {
-  loft(k, c, [
-    [-0.78, 0.15, 0.64, 0.92],
-    [-0.64, 0.27, 0.5, 1.02],
-    [-0.4, 0.29, 0.52, 1.02],
-    [-0.1, 0.26, 0.54, 1.0],
-    [0.16, 0.31 * chest, 0.44, 1.06],
-    [0.42, 0.37 * chest, 0.38, 1.18],
-    [0.64, 0.31 * chest, 0.46, 1.2],
-    [0.8, 0.16, 0.66, 1.1],
-  ]);
-  for (const s of [-1, 1]) {
-    // Straight, heavy forelegs under the shoulder blade.
-    k.cyl(0.17, 0.125, 0.44, c, { x: s * 0.22 * chest, y: 0.34, z: 0.46, rz: s * 0.05 }, 6);
-    k.cyl(0.125, 0.105, 0.36, c, { x: s * 0.22 * chest, z: 0.46 }, 6);
-    k.box(0.24, 0.12, 0.32, paw, { x: s * 0.22 * chest, z: 0.52 });
-    // Haunch, then the hock angled back.
-    k.ball(0.25, c, { x: s * 0.17, y: 0.68, z: -0.5, sx: 0.6, sy: 1.2, sz: 1.1 }, 1);
-    k.cyl(0.14, 0.095, 0.36, c, { x: s * 0.2, y: 0.24, z: -0.66, rx: 0.35 }, 6);
-    k.cyl(0.095, 0.095, 0.3, c, { x: s * 0.2, z: -0.62, rx: -0.12 }, 6);
-    k.box(0.21, 0.11, 0.3, paw, { x: s * 0.2, z: -0.55 });
-  }
-  // The tail, carried in a curve.
-  for (const [y, z, rx] of [
-    [0.86, -0.76, -1.9],
-    [0.75, -1.02, -1.35],
-    [0.8, -1.3, -0.7],
-  ] as const)
-    k.cyl(0.03, 0.038, 0.32, c, { y, z, rx }, 5);
-  if (tip === MANE) k.cone(0.085, 0.26, tip, { y: 1.02, z: -1.5, rx: -0.6 }, 5);
-  else
-    for (const [y, z, rx] of [
-      [0.8, -0.96, -1.6],
-      [0.79, -1.16, -1.2],
-      [0.9, -1.36, -0.7],
-      [1.02, -1.48, -0.6],
-    ] as const)
-      k.cyl(0.042, 0.042, 0.07, tip, { y, z, rx }, 6);
-}
-
-/** A long square muzzle, a straight nose and a heavy brow: no round cheeks. */
-function bigCatFace(k: Kit, c = LION, pale = mix(c, P.white, 0.28)): void {
-  // Skull and muzzle in one piece: flat brow, straight nose, deep square jaw.
+/** A big cat's lean body: deep chest, tucked waist, muscled shoulders and haunches. */
+function bigCat(
+  k: Kit,
+  chest: number,
+  c = LION,
+  tip = MANE,
+  pale = mix(c, WHITE, 0.3),
+  limb: Skin = c,
+): void {
+  loft(
+    k,
+    (_i, n) => (n.y < -0.75 ? pale : c),
+    [
+      [-0.78, 0.14, 0.66, 0.92],
+      [-0.64, 0.26, 0.52, 1.02],
+      [-0.4, 0.29, 0.5, 1.04],
+      [-0.1, 0.27, 0.5, 1.02],
+      [0.16, 0.3 * chest, 0.45, 1.07],
+      [0.42, 0.33 * chest, 0.42, 1.16],
+      [0.64, 0.29 * chest, 0.5, 1.2],
+      [0.8, 0.2, 0.66, 1.16],
+    ],
+    10,
+    true,
+  );
+  const x = 0.22 * chest;
+  pair(
+    k,
+    limb,
+    finer(
+      [
+        [x * 0.85, 0.88, 0.44, 0.12, 0.17],
+        [x, 0.62, 0.44, 0.125, 0.15],
+        [x, 0.34, 0.46, 0.095],
+        [x, 0.06, 0.46, 0.09],
+      ],
+      limb === c ? 1 : 3,
+    ),
+    6,
+  );
+  pair(
+    k,
+    limb,
+    finer(
+      [
+        [0.14, 0.82, -0.5, 0.12, 0.19],
+        [0.19, 0.56, -0.44, 0.13, 0.19],
+        [0.2, 0.32, -0.62, 0.08, 0.1],
+        [0.2, 0.06, -0.57, 0.08],
+      ],
+      limb === c ? 1 : 3,
+    ),
+    6,
+  );
+  paws(k, pale, x, 0.5, 0.11);
+  paws(k, pale, 0.2, -0.54, 0.1);
+  // One tail, low then curling up, ending in a tuft or rings.
   tube(
     k,
-    (n, d) => (n > 1 && d.y < 0.3 ? pale : c),
-    [
-      [0, -0.04, -0.12, 0.17, 0.18],
-      [0, -0.01, 0.06, 0.195, 0.18],
-      [0, -0.02, 0.19, 0.165, 0.16],
-      [0, -0.055, 0.29, 0.125, 0.13],
-      [0, -0.07, 0.4, 0.112, 0.115],
-      [0, -0.085, 0.45, 0.085, 0.08],
-    ],
-    8,
+    (i) => (tip === INK && i > 2 && i % 3 === 0 ? INK : c),
+    finer(
+      [
+        [0, 0.9, -0.72, 0.06],
+        [0, 0.74, -0.94, 0.045],
+        [0, 0.66, -1.2, 0.04],
+        [0, 0.74, -1.44, 0.038],
+        [0, 0.94, -1.56, 0.036],
+      ],
+      tip === INK ? 4 : 1,
+    ),
+    5,
   );
-  k.box(0.13, 0.065, 0.05, INK, { y: 0.0, z: 0.415, rx: -0.25 });
-  k.box(0.018, 0.07, 0.02, INK, { y: -0.075, z: 0.452 });
-  for (const s of [-1, 1]) {
-    k.box(0.085, 0.016, 0.1, INK, { x: s * 0.06, y: -0.1, z: 0.41, ry: s * 0.55, rz: -s * 0.1 });
-    k.box(0.14, 0.05, 0.1, mix(c, INK, 0.2), {
-      x: s * 0.1,
-      y: 0.115,
-      z: 0.19,
-      rz: s * 0.28,
-      rx: 0.2,
-    });
-    k.box(0.06, 0.04, 0.03, P.gold, { x: s * 0.112, y: 0.075, z: 0.23, ry: s * 0.5, rz: s * 0.2 });
-    k.box(0.024, 0.04, 0.034, INK, { x: s * 0.108, y: 0.075, z: 0.234, ry: s * 0.5 });
-  }
+  const end = tip === INK ? 0.038 : 0.062;
+  tube(
+    k,
+    tip,
+    [
+      [0, 0.9, -1.545, 0.034],
+      [0, 1.0, -1.58, end],
+      [0, 1.07, -1.59, end * 0.85],
+      [0, 1.14, -1.58, 0.01],
+    ],
+    6,
+  );
+}
+
+/**
+ * A big cat's head on its neck, all one skin: round skull, straight nose, a short broad muzzle. Calm
+ * amber eyes under a smooth brow, and a mouth that turns up at the corners.
+ */
+function bigCatFace(k: Kit, c: number, pale: number, paint?: Skin): ReturnType<typeof hide> {
+  const on = hide(k, (g) =>
+    tube(
+      g,
+      (i, n, j) => (i > 3 && n.y < 0.35 ? pale : typeof paint === 'function' ? paint(i, n, j) : c),
+      [
+        [0, -0.26, -0.24, 0.25, 0.27],
+        [0, -0.12, -0.09, 0.215, 0.24],
+        [0, 0.0, 0.03, 0.195, 0.2],
+        [0, 0.02, 0.13, 0.198, 0.185],
+        [0, 0.0, 0.22, 0.168, 0.155],
+        [0, -0.04, 0.29, 0.118, 0.11],
+        [0, -0.052, 0.36, 0.108, 0.095],
+        [0, -0.06, 0.4, 0.07, 0.065],
+      ],
+      10,
+    ),
+  );
+  on([0.035, 0.13, 0.62], eye(0.034, mix(P.gold, Z.path.num, 0.2)));
+  on([-0.005, 0.3, 0, 0.12], (dab) => {
+    dab(mix(INK, Z.woodDark.num, 0.35), 0.046, 0.03);
+  });
+  on([-0.06, 0.2, 0], (dab) => dab(INK, 0.007, 0.024, { v: -0.004 }));
+  on([-0.085, 0.24, 0.24], (dab) => dab(INK, 0.034, 0.007, { roll: 0.35 }));
+  return on;
 }
 
 const MEERKAT = mix(Z.path.num, Z.woodDark.num, 0.22);
@@ -353,56 +502,48 @@ function reptile(k: Kit, skin: Skin, limb: number, fat: number, tail: number): v
         k,
         limb,
         [
-          [s * 0.1, 0.2, z, 0.06 * fat],
-          [s * 0.32, 0.24, z + knee + swing, 0.05 * fat],
-          [s * 0.4, 0.05, z + foot + swing, 0.035 * fat],
+          [s * 0.06, 0.18, z, 0.07 * fat],
+          [s * 0.2, 0.185, z + knee * 0.7 + swing, 0.062 * fat],
+          [s * 0.29, 0.14, z + knee + swing, 0.056 * fat],
+          [s * 0.33, 0.05, z + foot + swing, 0.046 * fat],
+          [s * 0.34, 0.015, z + foot + swing + 0.02, 0.05 * fat, 0.03],
         ],
-        5,
+        6,
       );
       for (const a of [-0.5, 0, 0.5])
-        k.box(0.025, 0.03, 0.13, limb, {
-          x: s * 0.41 + Math.sin(a) * 0.05,
-          z: z + foot + swing + 0.05,
-          ry: a + s * 0.3,
-        });
+        tube(
+          k,
+          limb,
+          [
+            [s * 0.34, 0.02, z + foot + swing, 0.02, 0.016],
+            [s * 0.34 + Math.sin(a + s * 0.3) * 0.12, 0.014, z + foot + swing + 0.2, 0.009, 0.008],
+          ],
+          4,
+        );
     }
   };
   step(0.3, -0.08, 0.06);
   step(-0.3, 0.1, -0.02);
 }
-/** A flat wedge of a head with a jaw line. */
-function reptileHead(k: Kit, c: number, jaw: number, s: number): void {
-  tube(
-    k,
-    c,
-    [
-      [0, 0.0, -0.06, 0.08 * s, 0.07 * s],
-      [0, 0.02, 0.06, 0.125 * s, 0.075 * s],
-      [0, 0.005, 0.2, 0.085 * s, 0.055 * s],
-      [0, -0.01, 0.33, 0.045 * s, 0.035 * s],
-    ],
-    6,
+/** A lizard's head running straight on from the neck: broad at the jaw, blunt at the nose. */
+function reptileHead(k: Kit, c: number, jaw: number, s: number, iris: number = P.gold): void {
+  const on = hide(k, (g) =>
+    tube(
+      g,
+      (_i, n) => (n.y < -0.3 ? jaw : c),
+      [
+        [0, -0.03, -0.1, 0.1 * s, 0.085 * s],
+        [0, 0.0, 0.0, 0.118 * s, 0.1 * s],
+        [0, 0.015, 0.09, 0.14 * s, 0.105 * s],
+        [0, 0.005, 0.18, 0.118 * s, 0.085 * s],
+        [0, -0.01, 0.27, 0.085 * s, 0.06 * s],
+        [0, -0.015, 0.31, 0.045 * s, 0.035 * s],
+      ],
+      8,
+    ),
   );
-  k.box(0.13 * s, 0.03, 0.26, jaw, { y: -0.065 * s, z: 0.14 });
-  eyes(k, 0.095 * s, 0.065, 0.08, 0.034, P.gold);
-}
-
-/** A skull on a long neck: built around `from` (y, z), then sized and set on the neck's end at `to`. */
-function skull(
-  k: Kit,
-  at: {
-    from: readonly [number, number];
-    to: readonly [number, number];
-    size: number;
-    snout: number;
-  },
-  part: (k: Kit) => void,
-): void {
-  const own = new Kit();
-  part(own);
-  const geo = own.build();
-  geo.translate(0, -at.from[0], -at.from[1]);
-  k.raw(geo, { y: at.to[0], z: at.to[1], s: at.size, sz: at.snout });
+  on([0.02, 0.12, 1.1, 0.42], eye(0.026 * s, iris));
+  on([0.0, 0.2, 0.22, 0.12], (dab) => dab(INK, 0.008, 0.006));
 }
 
 // ─── The animals ───────────────────────────────────────────────────────────────────────────
@@ -430,7 +571,8 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         k,
         FUR,
         [
-          [0.36, 0.98, 0.26, 0.17, 0.2],
+          [0.2, 1.06, 0.26, 0.08, 0.1],
+          [0.34, 0.99, 0.26, 0.16, 0.18],
           [0.5, 0.74, 0.3, 0.155],
           [0.53, 0.5, 0.28, 0.12],
           [0.49, 0.3, 0.38, 0.13],
@@ -449,41 +591,56 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         7,
       );
       const skin = mix(FUR, WHITE, 0.16);
+      paws(k, skin, 0.27, -0.27, 0.09);
       for (const s of [-1, 1]) {
-        k.box(0.2, 0.13, 0.17, skin, { x: s * 0.45, z: 0.49 });
-        k.box(0.17, 0.09, 0.3, skin, { x: s * 0.27, z: -0.26 });
+        k.ball(0.1, skin, { x: s * 0.45, y: 0.075, z: 0.49, sx: 1.05, sy: 0.8, sz: 1.05 }, 1);
       }
     },
     head: (k) => {
       const face = mix(FUR, WHITE, 0.24);
-      // The skull rises to a crest at the back.
-      tube(
-        k,
-        FUR,
-        [
-          [0, -0.16, 0.0, 0.2, 0.18],
-          [0, 0.04, 0.06, 0.22, 0.21],
-          [0, 0.22, 0.02, 0.19, 0.2],
-          [0, 0.38, -0.06, 0.1, 0.14],
-          [0, 0.45, -0.1, 0.03, 0.06],
-        ],
-        8,
-      );
-      k.box(0.36, 0.085, 0.13, FUR, { y: 0.155, z: 0.23, rx: 0.15 }); // brow
-      k.box(0.27, 0.16, 0.1, face, { y: 0.02, z: 0.24 });
-      tube(
-        k,
-        face,
-        [
-          [0, -0.08, 0.18, 0.16, 0.12],
-          [0, -0.09, 0.33, 0.135, 0.095],
-          [0, -0.1, 0.39, 0.09, 0.06],
-        ],
-        7,
-      );
-      for (const s of [-1, 1]) k.box(0.045, 0.035, 0.03, INK, { x: s * 0.05, y: -0.045, z: 0.385 });
-      k.box(0.19, 0.016, 0.03, INK, { y: -0.125, z: 0.37 });
-      eyes(k, 0.085, 0.125, 0.285, 0.026, mix(Z.wood.num, INK, 0.3));
+      // No neck to speak of: the back of the head runs down into the shoulders.
+      const on = hide(k, (g) => {
+        tube(
+          g,
+          (i, n) => (i > 0 && i < 3 && n.z > 0.8 ? face : FUR),
+          [
+            [0, -0.3, -0.14, 0.3, 0.24],
+            [0, -0.12, 0.0, 0.26, 0.23],
+            [0, 0.06, 0.06, 0.245, 0.23],
+            [0, 0.2, 0.05, 0.235, 0.235],
+            [0, 0.32, 0.0, 0.17, 0.2],
+            [0, 0.4, -0.05, 0.08, 0.12],
+          ],
+          10,
+        );
+        tube(
+          g,
+          face,
+          [
+            [0, -0.08, 0.16, 0.18, 0.15],
+            [0, -0.085, 0.31, 0.155, 0.12],
+            [0, -0.1, 0.39, 0.11, 0.08],
+          ],
+          8,
+        );
+        // One heavy brow, wrapped round the skull.
+        tube(
+          g,
+          FUR,
+          [
+            [-0.22, 0.15, 0.12, 0.03, 0.03],
+            [-0.12, 0.18, 0.26, 0.045, 0.045],
+            [0.12, 0.18, 0.26, 0.045, 0.045],
+            [0.22, 0.15, 0.12, 0.03, 0.03],
+          ],
+          6,
+        );
+      });
+      on([0.1, 0.05, 0.36], eye(0.026, mix(Z.wood.num, INK, 0.2)));
+      on([-0.04, 0.25, 0.28], (dab) => dab(INK, 0.026, 0.018, { roll: 0.3 }));
+      on([-0.125, 0.2, 0], (dab) => dab(INK, 0.075, 0.008));
+      for (const s of [-1, 1])
+        k.ball(0.05, face, { x: s * 0.245, y: 0.08, z: 0.02, sx: 0.4, sy: 1.2 }, 0);
     },
     neck: [0, 1.06, 0.52],
     idle: (t) => ({
@@ -540,48 +697,65 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         );
     },
     head: (k) => {
-      tube(
-        k,
-        Z.foliage.num,
-        [
-          [0, -0.06, -0.01, 0.085, 0.085],
-          [0, 0.04, 0.0, 0.11, 0.115],
-          [0, 0.12, 0.0, 0.09, 0.1],
-          [0, 0.17, -0.02, 0.04, 0.05],
-        ],
-        8,
+      // Neck and head in one: no wider than the shoulders it grows from.
+      const on = hide(k, (g) =>
+        tube(
+          g,
+          Z.foliage.num,
+          [
+            [0, -0.13, 0.0, 0.118, 0.112],
+            [0, -0.05, 0.005, 0.114, 0.114],
+            [0, 0.03, 0.012, 0.122, 0.128],
+            [0, 0.11, 0.008, 0.106, 0.116],
+            [0, 0.165, -0.006, 0.06, 0.07],
+            [0, 0.185, -0.015, 0.02],
+          ],
+          10,
+        ),
       );
-      for (const s of [-1, 1])
-        k.box(0.02, 0.085, 0.09, WHITE, { x: s * 0.098, y: 0.0, z: 0.055, ry: s * 0.25 });
-      // The hooked bill.
+      on([0.035, 0.03, 1.1], (dab) => {
+        dab(WHITE, 0.05, 0.042, { deep: 0.2, v: -0.008 });
+        dab(INK, 0.018, 0.019, { v: 0.008, lift: 0.006 });
+        dab(WHITE, 0.005, 0.005, { u: 0.004, v: 0.014, lift: 0.013 });
+      });
+      // The hooked bill, as deep as the face at its root.
       tube(
         k,
-        INK,
+        mix(INK, Z.gate.num, 0.2),
         [
-          [0, 0.06, 0.08, 0.05, 0.055],
-          [0, 0.045, 0.16, 0.04, 0.05],
-          [0, 0.0, 0.205, 0.028, 0.035],
-          [0, -0.065, 0.2, 0.006],
+          [0, 0.04, 0.09, 0.052, 0.062],
+          [0, 0.038, 0.16, 0.046, 0.056],
+          [0, 0.008, 0.215, 0.034, 0.042],
+          [0, -0.045, 0.232, 0.018, 0.024],
+          [0, -0.085, 0.222, 0.004],
+        ],
+        7,
+      );
+      tube(
+        k,
+        mix(INK, Z.gate.num, 0.4),
+        [
+          [0, -0.025, 0.1, 0.036, 0.026],
+          [0, -0.04, 0.17, 0.024, 0.018],
         ],
         6,
       );
-      k.box(0.05, 0.03, 0.07, INK, { y: -0.035, z: 0.1 });
-      for (const [i, l] of [
-        [0, 0.13],
-        [1, 0.15],
-        [2, 0.12],
+      // A short crest lying back along the crown.
+      for (const [z, y, l] of [
+        [0.055, 0.145, 0.1],
+        [0.02, 0.165, 0.12],
+        [-0.02, 0.165, 0.11],
       ] as const)
         tube(
           k,
           P.yellow,
           [
-            [0, 0.14, 0.03 - i * 0.04, 0.02, 0.02],
-            [0, 0.14 + l * 0.8, -0.02 - i * 0.06, 0.014, 0.018],
-            [0, 0.14 + l, -0.06 - i * 0.07, 0.003],
+            [0, y - 0.02, z, 0.026, 0.02],
+            [0, y + l * 0.45, z - l * 0.45, 0.022, 0.016],
+            [0, y + l * 0.7, z - l * 1.0, 0.004],
           ],
-          4,
+          5,
         );
-      eyes(k, 0.1, 0.062, 0.05, 0.022);
     },
     neck: [0, 0.52, 0.03],
     idle: (t) => ({
@@ -592,15 +766,17 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
   },
   tiger: {
     body: (k) => {
-      bigCat(k, 1.02, ORANGE, INK, IVORY);
+      bigCat(k, 1.02, ORANGE, INK, IVORY, (i, n) =>
+        Math.abs(n.x) > 0.45 && i < 7 && i % 3 === 2 ? INK : ORANGE,
+      );
       // Stripes wrap down from the spine, thin, uneven and broken.
       const line: readonly (readonly [number, number, number, number])[] = [
-        [-0.64, 0.27, 0.5, 1.02],
-        [-0.4, 0.29, 0.52, 1.02],
-        [-0.1, 0.26, 0.54, 1.0],
-        [0.16, 0.316, 0.44, 1.06],
-        [0.42, 0.377, 0.38, 1.18],
-        [0.64, 0.316, 0.46, 1.2],
+        [-0.64, 0.26, 0.52, 1.02],
+        [-0.4, 0.29, 0.5, 1.04],
+        [-0.1, 0.27, 0.5, 1.02],
+        [0.16, 0.306, 0.45, 1.07],
+        [0.42, 0.337, 0.42, 1.16],
+        [0.64, 0.296, 0.5, 1.2],
       ];
       const at = (z: number): [number, number, number] => {
         const i = Math.max(0, line.findIndex((l) => l[0] >= z) - 1);
@@ -627,61 +803,25 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
           tube(k, INK, path, 3);
         }
       });
-      for (const s of [-1, 1])
-        for (const [y, z, w] of [
-          [0.62, -0.5, 0.2],
-          [0.52, -0.56, 0.16],
-          [0.42, 0.46, 0.15],
-          [0.3, 0.46, 0.13],
-        ] as const)
-          k.box(0.02, 0.035, w, INK, { x: s * (z > 0 ? 0.345 : 0.315), y, z, rx: 0.15 });
-      tube(
-        k,
-        IVORY,
-        [
-          [0, 0.5, -0.4, 0.13, 0.03],
-          [0, 0.47, 0.1, 0.17, 0.04],
-          [0, 0.42, 0.45, 0.17, 0.05],
-        ],
-        6,
-      );
     },
     head: (k) => {
-      bigCatFace(k, ORANGE, IVORY);
-      tube(
-        k,
-        ORANGE,
-        [
-          [0, -0.05, -0.24, 0.2, 0.2],
-          [0, 0.03, -0.06, 0.23, 0.21],
-          [0, 0.05, 0.1, 0.19, 0.17],
-        ],
-        8,
+      // White cheeks and brows, and stripes painted on the skin itself.
+      const on = bigCatFace(k, ORANGE, IVORY, (i, n) =>
+        (i === 1 || i === 2) && Math.abs(n.x) > 0.6 && n.y < 0.1 ? IVORY : ORANGE,
       );
-      for (const s of [-1, 1]) {
-        // White cheek ruffs, striped, and round black-backed ears.
-        tube(
-          k,
-          IVORY,
-          [
-            [s * 0.15, -0.02, 0.1, 0.03, 0.1],
-            [s * 0.25, -0.08, 0.0, 0.03, 0.12],
-            [s * 0.23, -0.2, -0.04, 0.01, 0.03],
-          ],
-          5,
-        );
-        for (const y of [0.02, -0.08])
-          k.box(0.02, 0.028, 0.12, INK, { x: s * 0.245, y, z: 0.02, ry: s * 0.5 });
-        k.cyl(0.075, 0.08, 0.05, INK, { x: s * 0.155, y: 0.22, z: -0.02, rx: Math.PI / 2 }, 7);
-        k.cyl(0.045, 0.05, 0.02, IVORY, { x: s * 0.155, y: 0.22, z: 0.025, rx: Math.PI / 2 }, 6);
-        k.box(0.08, 0.035, 0.03, IVORY, { x: s * 0.1, y: 0.17, z: 0.22, rz: s * 0.3 });
-      }
-      for (const [x, y, w] of [
-        [0, 0.225, 0.15],
-        [0, 0.18, 0.1],
-        [0, 0.265, 0.1],
+      roundEars(k, ORANGE, IVORY, 0.135, 0.2, 0.03, 0.068);
+      for (const [z, w, pitch] of [
+        [0.1, 0.085, 1.45],
+        [0.03, 0.1, 1.45],
+        [0.16, 0.05, 1.35],
       ] as const)
-        k.box(w, 0.018, 0.14, INK, { x, y, z: 0.03 });
+        on([0, z, 0, pitch], (dab) => dab(INK, w, 0.013, { deep: 0.5 }));
+      on([0.1, 0.12, 0.6], (dab) => dab(IVORY, 0.036, 0.013, { deep: 0.5, roll: -0.15 }));
+      for (const [y, z] of [
+        [0.0, 0.06],
+        [-0.07, 0.05],
+      ] as const)
+        on([y, z, 1.45], (dab) => dab(INK, 0.05, 0.011, { deep: 0.5, roll: -0.2 }));
     },
     neck: [0, 1.12, 0.78],
     idle: look,
@@ -689,7 +829,6 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
   orangutan: {
     body: (k) => {
       const dark = mix(APE, INK, 0.5);
-      const shag = mix(APE, Z.woodDark.num, 0.35);
       // Sitting back on its haunches, shoulders rounded, arms long enough to lean on.
       tube(
         k,
@@ -716,16 +855,6 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         ],
         7,
       );
-      for (const s of [-1, 1]) {
-        // Long hair hanging off the arms.
-        for (const [x, y, z, h] of [
-          [0.42, 0.6, 0.0, 0.3],
-          [0.52, 0.48, 0.04, 0.34],
-          [0.56, 0.34, 0.1, 0.26],
-        ] as const)
-          k.cone(0.08, h, shag, { x: s * x, y, z, rx: Math.PI, sz: 1.3, sx: 0.6 }, 4);
-        k.box(0.12, 0.06, 0.19, dark, { x: s * 0.45, z: 0.4 });
-      }
       pair(
         k,
         APE,
@@ -736,59 +865,61 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         ],
         6,
       );
-      for (const s of [-1, 1]) k.box(0.11, 0.06, 0.22, dark, { x: s * 0.25, z: 0.48 });
+      paws(k, dark, 0.25, 0.46, 0.065);
+      paws(k, dark, 0.45, 0.38, 0.062);
     },
     head: (k) => {
-      const face = mix(APE, INK, 0.5);
-      tube(
-        k,
-        APE,
-        [
-          [0, -0.12, -0.02, 0.17, 0.17],
-          [0, 0.06, 0.0, 0.21, 0.2],
-          [0, 0.24, -0.02, 0.17, 0.17],
-          [0, 0.35, -0.03, 0.06, 0.08],
-        ],
-        8,
-      );
-      // The flat cheek pads of a grown male.
-      for (const s of [-1, 1])
+      const face = mix(APE, INK, 0.45);
+      const lip = mix(face, WHITE, 0.16);
+      const on = hide(k, (g) => {
         tube(
-          k,
+          g,
+          APE,
+          [
+            [0, -0.24, -0.05, 0.24, 0.2],
+            [0, -0.08, 0.0, 0.235, 0.215],
+            [0, 0.1, 0.01, 0.25, 0.23],
+            [0, 0.26, -0.01, 0.21, 0.2],
+            [0, 0.38, -0.03, 0.1, 0.11],
+          ],
+          10,
+        );
+        // The face, with a grown male's cheek pads framing it like a plate.
+        tube(
+          g,
           face,
           [
-            [s * 0.1, 0.06, 0.15, 0.02, 0.13],
-            [s * 0.22, 0.05, 0.14, 0.03, 0.17],
-            [s * 0.29, 0.03, 0.1, 0.015, 0.1],
+            [0, 0.05, 0.1, 0.31, 0.24],
+            [0, 0.05, 0.19, 0.28, 0.21],
+            [0, 0.05, 0.22, 0.17, 0.14],
+          ],
+          10,
+        );
+        tube(
+          g,
+          lip,
+          [
+            [0, -0.05, 0.17, 0.15, 0.12],
+            [0, -0.07, 0.32, 0.13, 0.095],
+            [0, -0.08, 0.39, 0.085, 0.06],
           ],
           8,
         );
-      k.box(0.22, 0.2, 0.06, face, { y: 0.02, z: 0.16 });
-      k.box(0.22, 0.045, 0.06, face, { y: 0.17, z: 0.18 });
-      const lip = mix(face, WHITE, 0.16);
-      tube(
-        k,
-        lip,
-        [
-          [0, -0.04, 0.17, 0.115, 0.09],
-          [0, -0.06, 0.29, 0.1, 0.075],
-          [0, -0.07, 0.34, 0.06, 0.045],
-        ],
-        7,
-      );
-      k.box(0.15, 0.014, 0.03, INK, { y: -0.085, z: 0.325 });
-      for (const s of [-1, 1]) k.box(0.025, 0.02, 0.02, INK, { x: s * 0.03, y: 0.02, z: 0.235 });
+      });
+      on([0.15, 0.05, 0.4], eye(0.026, mix(Z.wood.num, INK, 0.2)));
+      on([0.0, 0.2, 0.13], (dab) => dab(INK, 0.016, 0.011));
+      on([-0.095, 0.2, 0], (dab) => dab(INK, 0.07, 0.008));
+      // The beard grows from under the lip.
       tube(
         k,
         mix(APE, P.gold, 0.2),
         [
-          [0, -0.12, 0.2, 0.09, 0.07],
-          [0, -0.26, 0.2, 0.05, 0.04],
-          [0, -0.36, 0.18, 0.008],
+          [0, -0.1, 0.2, 0.13, 0.11],
+          [0, -0.24, 0.2, 0.09, 0.08],
+          [0, -0.38, 0.17, 0.02],
         ],
-        5,
+        7,
       );
-      eyes(k, 0.06, 0.145, 0.205, 0.022);
     },
     neck: [0, 0.97, 0.1],
     idle: (t) => ({
@@ -843,46 +974,54 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
     },
     head: (k) => {
       const lip = mix(HIPPO, Z.desertGround.num, 0.35);
-      // Deep at the cheeks, pinched before the eyes, then the huge square muzzle.
-      tube(
-        k,
-        (i, n) => (n.y < -0.4 || i > 4 ? lip : HIPPO),
-        [
-          [0, 0.0, -0.18, 0.28, 0.28],
-          [0, 0.02, 0.02, 0.29, 0.27],
-          [0, 0.02, 0.2, 0.24, 0.22],
-          [0, -0.02, 0.38, 0.22, 0.19],
-          [0, -0.05, 0.54, 0.31, 0.21],
-          [0, -0.07, 0.7, 0.32, 0.19],
-          [0, -0.09, 0.78, 0.24, 0.13],
-        ],
-        9,
-      );
-      k.box(0.5, 0.018, 0.36, INK, { y: -0.14, z: 0.6 });
+      // As broad as the neck it grows from, pinched before the eyes, then the great square muzzle.
+      const on = hide(k, (g) => {
+        loft(
+          g,
+          (i, n) => (n.y < -0.45 || i > 5 ? lip : HIPPO),
+          [
+            [-0.26, 0.42, -0.4, 0.24],
+            [-0.08, 0.38, -0.36, 0.27],
+            [0.08, 0.33, -0.31, 0.27],
+            [0.22, 0.28, -0.28, 0.2],
+            [0.34, 0.31, -0.29, 0.14],
+            [0.46, 0.36, -0.3, 0.12],
+            [0.56, 0.34, -0.27, 0.07],
+            [0.61, 0.23, -0.2, 0.0],
+          ],
+          10,
+          true,
+        );
+        // Eyes sit high on low mounds.
+        pair(
+          g,
+          HIPPO,
+          [
+            [0.15, 0.15, -0.08, 0.07, 0.07],
+            [0.165, 0.215, 0.06, 0.08, 0.07],
+            [0.165, 0.21, 0.13, 0.07, 0.06],
+            [0.15, 0.14, 0.22, 0.05, 0.04],
+          ],
+          7,
+        );
+      });
+      on([0.205, 0.04, 1.15, 0.05], eye(0.03));
+      on([0.0, 0.42, 0.26, 0.62], (dab) => dab(mix(HIPPO, INK, 0.6), 0.036, 0.03));
       for (const s of [-1, 1]) {
+        // The mouth line, curling up at the cheek.
         tube(
           k,
-          HIPPO,
+          mix(HIPPO, INK, 0.7),
           [
-            [s * 0.14, 0.12, 0.6, 0.07, 0.05],
-            [s * 0.14, 0.16, 0.7, 0.055, 0.04],
+            [0, -0.15, 0.6, 0.008],
+            [s * 0.23, -0.15, 0.585, 0.008],
+            [s * 0.345, -0.13, 0.48, 0.008],
+            [s * 0.315, -0.07, 0.34, 0.005],
           ],
-          6,
+          4,
         );
-        k.box(0.055, 0.03, 0.03, INK, { x: s * 0.14, y: 0.155, z: 0.725 });
-        tube(
-          k,
-          HIPPO,
-          [
-            [s * 0.15, 0.2, 0.04, 0.075, 0.07],
-            [s * 0.16, 0.25, 0.14, 0.06, 0.055],
-          ],
-          6,
-        );
-        k.cone(0.045, 0.11, IVORY, { x: s * 0.23, y: -0.17, z: 0.74, rx: 0.1 }, 5);
       }
-      leafEars(k, HIPPO, lip, 0.2, 0.24, -0.1, 0.13, 0.6);
-      eyes(k, 0.2, 0.25, 0.15, 0.03);
+      roundEars(k, HIPPO, lip, 0.25, 0.24, -0.16, 0.055);
     },
     neck: [0, 0.8, 0.86],
     idle: (t) => ({
@@ -927,23 +1066,25 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
     },
     head: (k) => {
       const black = mix(INK, Z.gate.num, 0.3);
-      tube(
-        k,
-        black,
-        [
-          [0, -0.06, -0.14, 0.15, 0.18],
-          [0, 0.0, 0.04, 0.155, 0.17],
-          [0, -0.04, 0.22, 0.11, 0.125],
-          [0, -0.08, 0.36, 0.075, 0.085],
-          [0, -0.16, 0.46, 0.055, 0.06],
-          [0, -0.27, 0.49, 0.045, 0.045],
-        ],
-        8,
+      const on = hide(k, (g) =>
+        tube(
+          g,
+          black,
+          [
+            [0, -0.17, -0.27, 0.215, 0.185],
+            [0, -0.06, -0.08, 0.215, 0.225],
+            [0, 0.0, 0.07, 0.19, 0.195],
+            [0, -0.02, 0.19, 0.15, 0.155],
+            [0, -0.06, 0.3, 0.11, 0.115],
+            [0, -0.12, 0.385, 0.08, 0.085],
+            [0, -0.21, 0.42, 0.062, 0.062],
+          ],
+          9,
+        ),
       );
-      k.box(0.1, 0.07, 0.2, mix(black, WHITE, 0.14), { y: -0.2, z: 0.22 });
-      leafEars(k, black, mix(black, WHITE, 0.4), 0.12, 0.12, -0.06, 0.14, 0.35);
-      for (const s of [-1, 1]) k.box(0.03, 0.03, 0.03, WHITE, { x: s * 0.155, y: 0.245, z: -0.06 });
-      eyes(k, 0.125, 0.04, 0.14, 0.026, mix(Z.wood.num, WHITE, 0.2));
+      on([0.05, 0.14, 1.0, 0.1], eye(0.028, mix(Z.wood.num, WHITE, 0.15)));
+      on([-0.15, 0.2, 0.2, -0.1], (dab) => dab(mix(black, WHITE, 0.3), 0.012, 0.016));
+      roundEars(k, black, mix(black, WHITE, 0.5), 0.13, 0.2, 0.0, 0.065);
     },
     neck: [0, 0.84, 0.74],
     idle: graze,
@@ -996,32 +1137,46 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       );
     },
     head: (k) => {
-      const coat = mix(INK, Z.gate.num, 0.1);
-      tube(
-        k,
-        coat,
-        [
-          [0, -0.06, 0.0, 0.095, 0.1],
-          [0, 0.04, 0.02, 0.115, 0.125],
-          [0, 0.13, 0.02, 0.09, 0.1],
-          [0, 0.17, 0.01, 0.035, 0.04],
-        ],
-        8,
+      const coat = mix(INK, Z.gate.num, 0.25);
+      const on = hide(k, (g) =>
+        tube(
+          g,
+          (i, n) => (i < 2 && Math.abs(n.x) > 0.75 ? P.gold : coat),
+          [
+            [0, -0.13, -0.015, 0.125, 0.128],
+            [0, -0.05, 0.0, 0.116, 0.122],
+            [0, 0.04, 0.01, 0.128, 0.134],
+            [0, 0.12, 0.01, 0.112, 0.12],
+            [0, 0.175, 0.0, 0.065, 0.07],
+            [0, 0.195, -0.005, 0.02],
+          ],
+          10,
+        ),
       );
-      for (const s of [-1, 1])
-        k.box(0.02, 0.15, 0.06, P.gold, { x: s * 0.108, y: -0.06, z: -0.02, rx: 0.35 });
+      on([0.07, 0.03, 0.85], (dab) => {
+        dab(mix(coat, WHITE, 0.75), 0.018, 0.019);
+        dab(INK, 0.012, 0.013, { lift: 0.005 });
+      });
       tube(
         k,
         coat,
         [
-          [0, 0.06, 0.11, 0.045, 0.04],
-          [0, 0.05, 0.21, 0.022, 0.022],
-          [0, 0.015, 0.31, 0.005],
+          [0, 0.045, 0.11, 0.044, 0.042],
+          [0, 0.035, 0.19, 0.026, 0.026],
+          [0, 0.005, 0.27, 0.005],
+        ],
+        6,
+      );
+      tube(
+        k,
+        P.gold,
+        [
+          [0, 0.018, 0.12, 0.032, 0.02],
+          [0, 0.008, 0.2, 0.014, 0.01],
+          [0, -0.002, 0.24, 0.004],
         ],
         5,
       );
-      k.box(0.03, 0.015, 0.13, P.gold, { y: 0.015, z: 0.18, rx: 0.12 });
-      eyes(k, 0.095, 0.085, 0.085, 0.018, WHITE);
     },
     neck: [0, 0.88, 0.02],
     idle: (t) => ({
@@ -1076,26 +1231,36 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       }
     },
     head: (k) => {
-      tube(
-        k,
-        SEAL,
-        [
-          [0, -0.07, -0.05, 0.125, 0.125],
-          [0, 0.04, 0.0, 0.135, 0.125],
-          [0, 0.08, 0.1, 0.115, 0.1],
-          [0, 0.05, 0.2, 0.075, 0.065],
-          [0, 0.04, 0.26, 0.04, 0.035],
-        ],
-        8,
+      const pad = mix(SEAL, WHITE, 0.4);
+      const on = hide(k, (g) =>
+        tube(
+          g,
+          (i, n) => (i < 2 && n.z > 0.75 ? mix(SEAL, WHITE, 0.4) : i > 3 && n.y < 0.3 ? pad : SEAL),
+          [
+            [0, -0.24, -0.09, 0.16, 0.12],
+            [0, -0.08, -0.01, 0.16, 0.14],
+            [0, 0.03, 0.03, 0.165, 0.155],
+            [0, 0.07, 0.11, 0.15, 0.135],
+            [0, 0.045, 0.19, 0.11, 0.1],
+            [0, 0.03, 0.25, 0.07, 0.062],
+          ],
+          10,
+        ),
       );
-      const pad = mix(SEAL, WHITE, 0.45);
-      for (const s of [-1, 1]) {
-        k.box(0.07, 0.055, 0.07, pad, { x: s * 0.035, y: -0.015, z: 0.215 });
-        for (const y of [0.0, 0.025])
-          k.box(0.13, 0.006, 0.006, WHITE, { x: s * 0.11, y, z: 0.23, ry: s * 0.4, rz: s * 0.1 });
-      }
-      k.box(0.05, 0.035, 0.03, INK, { y: 0.045, z: 0.255 });
-      eyes(k, 0.085, 0.12, 0.13, 0.032);
+      on([0.09, 0.1, 0.75, 0.1], eye(0.032));
+      on([0.06, 0.15, 0, 0.1], (dab) => dab(INK, 0.026, 0.018));
+      on([0.02, 0.15, 0], (dab) => dab(INK, 0.022, 0.005, { v: -0.012 }));
+      for (const s of [-1, 1])
+        for (const y of [0.0, 0.022])
+          tube(
+            k,
+            WHITE,
+            [
+              [s * 0.06, y + 0.01, 0.23, 0.004],
+              [s * 0.16, y, 0.22, 0.002],
+            ],
+            3,
+          );
     },
     neck: [0, 0.72, 0.52],
     idle: (t) => ({
@@ -1114,7 +1279,7 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
           [0, 0.82, -0.96, 0.14, 0.14],
           [0, 0.82, -0.84, 0.31, 0.29],
           [0, 0.8, -0.52, 0.39, 0.37],
-          [0, 0.75, -0.1, 0.38, 0.34],
+          [0, 0.77, -0.1, 0.385, 0.355],
           [0, 0.77, 0.26, 0.4, 0.37],
           [0, 0.82, 0.52, 0.35, 0.33],
           [0, 0.88, 0.76, 0.24, 0.24],
@@ -1145,42 +1310,32 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         ],
         7,
       );
-      for (const s of [-1, 1])
-        for (const z of [0.5, -0.54]) {
-          k.box(0.26, 0.11, 0.34, shade, { x: s * 0.26, z });
-          for (const a of [-0.08, 0, 0.08])
-            k.box(0.03, 0.035, 0.06, INK, { x: s * 0.26 + a, z: z + 0.19 });
-        }
-      k.box(0.1, 0.14, 0.08, ICE_WHITE, { y: 0.8, z: -1.0 });
+      paws(k, shade, 0.26, 0.46, 0.13);
+      paws(k, shade, 0.25, -0.58, 0.125);
+      k.ball(0.08, ICE_WHITE, { y: 0.86, z: -1.0, sz: 0.9 }, 1);
     },
     head: (k) => {
-      tube(
-        k,
-        ICE_WHITE,
-        [
-          [0, -0.03, -0.12, 0.18, 0.18],
-          [0, 0.04, 0.06, 0.18, 0.165],
-          [0, 0.03, 0.2, 0.135, 0.125],
-          [0, -0.01, 0.34, 0.09, 0.085],
-          [0, -0.02, 0.46, 0.07, 0.065],
-        ],
-        8,
+      const shade = mix(ICE_WHITE, Z.stone.num, 0.3);
+      const on = hide(k, (g) =>
+        tube(
+          g,
+          (i, n) => (i > 3 && n.y < -0.5 ? shade : ICE_WHITE),
+          [
+            [0, -0.12, -0.3, 0.31, 0.28],
+            [0, -0.05, -0.12, 0.25, 0.235],
+            [0, 0.01, 0.04, 0.22, 0.205],
+            [0, 0.01, 0.15, 0.185, 0.17],
+            [0, -0.03, 0.24, 0.125, 0.12],
+            [0, -0.045, 0.34, 0.105, 0.095],
+            [0, -0.05, 0.385, 0.07, 0.065],
+          ],
+          10,
+        ),
       );
-      k.box(0.1, 0.05, 0.22, mix(ICE_WHITE, Z.stone.num, 0.3), { y: -0.12, z: 0.32 });
-      k.box(0.085, 0.06, 0.05, INK, { y: 0.0, z: 0.46 });
-      k.box(0.09, 0.012, 0.06, INK, { y: -0.065, z: 0.44 });
-      for (const s of [-1, 1]) {
-        k.cyl(0.05, 0.055, 0.05, ICE_WHITE, { x: s * 0.13, y: 0.18, z: -0.02, rx: Math.PI / 2 }, 7);
-        k.cyl(
-          0.028,
-          0.03,
-          0.02,
-          mix(INK, WHITE, 0.4),
-          { x: s * 0.13, y: 0.18, z: 0.025, rx: Math.PI / 2 },
-          6,
-        );
-      }
-      eyes(k, 0.095, 0.115, 0.2, 0.022);
+      on([0.05, 0.14, 0.6, 0.1], eye(0.026));
+      on([-0.005, 0.26, 0, 0.1], (dab) => dab(INK, 0.042, 0.03));
+      on([-0.085, 0.22, 0.22], (dab) => dab(INK, 0.036, 0.007, { roll: 0.3 }));
+      roundEars(k, ICE_WHITE, mix(INK, WHITE, 0.55), 0.155, 0.195, 0.02, 0.062);
     },
     neck: [0, 0.96, 0.96],
     idle: look,
@@ -1233,49 +1388,51 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
     },
     head: (k) => {
       const pad = mix(WALRUS, WHITE, 0.35);
-      tube(
-        k,
-        WALRUS,
-        [
-          [0, -0.08, -0.08, 0.23, 0.22],
-          [0, 0.06, 0.0, 0.22, 0.2],
-          [0, 0.1, 0.12, 0.17, 0.15],
-          [0, 0.04, 0.24, 0.15, 0.12],
-        ],
-        8,
-      );
-      for (const s of [-1, 1]) {
-        // Bristled pads, and the tusks curving down out of them.
+      const on = hide(k, (g) => {
         tube(
-          k,
-          pad,
+          g,
+          WALRUS,
           [
-            [s * 0.085, 0.02, 0.18, 0.1, 0.1],
-            [s * 0.09, -0.01, 0.31, 0.085, 0.085],
-            [s * 0.085, -0.02, 0.35, 0.04, 0.05],
+            [0, -0.24, -0.08, 0.31, 0.29],
+            [0, -0.06, -0.02, 0.27, 0.255],
+            [0, 0.07, 0.05, 0.25, 0.23],
+            [0, 0.09, 0.16, 0.215, 0.185],
+            [0, 0.03, 0.27, 0.16, 0.13],
           ],
-          7,
+          10,
         );
-        for (const [x, y] of [
-          [0.05, 0.0],
-          [0.11, 0.02],
-          [0.08, -0.05],
-          [0.13, -0.03],
-        ] as const)
-          k.box(0.012, 0.012, 0.07, INK, { x: s * x, y, z: 0.35 });
+        // Whisker pads swelling out of the muzzle.
+        for (const s of [-1, 1])
+          tube(
+            g,
+            pad,
+            [
+              [s * 0.09, 0.02, 0.18, 0.11, 0.11],
+              [s * 0.095, -0.005, 0.31, 0.1, 0.095],
+              [s * 0.09, -0.01, 0.37, 0.055, 0.055],
+            ],
+            8,
+          );
+      });
+      for (const s of [-1, 1])
         tube(
           k,
           IVORY,
           [
-            [s * 0.09, -0.06, 0.28, 0.034],
-            [s * 0.1, -0.28, 0.32, 0.028],
-            [s * 0.095, -0.5, 0.29, 0.007],
+            [s * 0.1, -0.04, 0.3, 0.038],
+            [s * 0.115, -0.26, 0.34, 0.032],
+            [s * 0.11, -0.46, 0.31, 0.008],
           ],
-          6,
+          7,
         );
-      }
-      k.box(0.09, 0.05, 0.04, INK, { y: 0.1, z: 0.29 });
-      eyes(k, 0.135, 0.16, 0.14, 0.024);
+      on([0.11, 0.1, 0.72, 0.1], eye(0.027));
+      on([0.08, 0.2, 0, 0.15], (dab) => dab(INK, 0.045, 0.026));
+      for (const [y, yaw] of [
+        [0.02, 0.22],
+        [-0.02, 0.36],
+        [0.03, 0.42],
+      ] as const)
+        on([y, 0.12, yaw], (dab) => dab(INK, 0.008, 0.008, { deep: 1 }));
     },
     neck: [0, 1.06, 0.56],
     idle: (t) => ({
@@ -1286,84 +1443,78 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
   },
   arcticFox: {
     body: (k) => {
+      // A winter coat: deep, rounded and close to the ground.
       const shade = mix(ICE_WHITE, Z.stone.num, 0.4);
       tube(
         k,
         (_i, n) => (n.y < -0.6 ? shade : ICE_WHITE),
         [
-          [0, 0.46, -0.42, 0.06, 0.07],
-          [0, 0.45, -0.34, 0.13, 0.18],
-          [0, 0.45, -0.12, 0.14, 0.185],
-          [0, 0.46, 0.12, 0.155, 0.205],
-          [0, 0.5, 0.28, 0.135, 0.185],
-          [0, 0.58, 0.38, 0.09, 0.11],
+          [0, 0.43, -0.42, 0.06, 0.08],
+          [0, 0.4, -0.34, 0.14, 0.19],
+          [0, 0.39, -0.12, 0.155, 0.205],
+          [0, 0.4, 0.12, 0.16, 0.215],
+          [0, 0.45, 0.28, 0.145, 0.205],
+          [0, 0.48, 0.35, 0.1, 0.13],
         ],
-        8,
+        9,
       );
       pair(
         k,
         ICE_WHITE,
         [
-          [0.08, 0.42, 0.2, 0.065, 0.085],
-          [0.09, 0.22, 0.2, 0.053],
-          [0.09, 0.03, 0.21, 0.042],
-          [0.09, 0, 0.24, 0.056, 0.07],
+          [0.07, 0.38, 0.2, 0.07, 0.1],
+          [0.085, 0.2, 0.2, 0.055],
+          [0.085, 0.03, 0.21, 0.044],
         ],
-        5,
+        6,
       );
       pair(
         k,
         ICE_WHITE,
         [
-          [0.08, 0.43, -0.27, 0.075, 0.12],
-          [0.1, 0.27, -0.23, 0.07],
-          [0.1, 0.16, -0.33, 0.042],
-          [0.1, 0, -0.28, 0.053, 0.07],
+          [0.07, 0.4, -0.27, 0.075, 0.13],
+          [0.09, 0.24, -0.23, 0.065, 0.08],
+          [0.09, 0.14, -0.32, 0.042],
+          [0.09, 0.03, -0.28, 0.044],
         ],
-        5,
+        6,
       );
-      // The brush: thick in the middle, carried low and curling up.
+      paws(k, shade, 0.085, 0.22, 0.045);
+      paws(k, shade, 0.09, -0.27, 0.045);
+      // The brush: as long as the back, thick in the middle, the tip turned up.
       tube(
         k,
         (i) => (i > 3 ? shade : ICE_WHITE),
         [
-          [0, 0.5, -0.4, 0.045],
-          [0, 0.46, -0.54, 0.1, 0.1],
-          [0, 0.42, -0.72, 0.125, 0.12],
-          [0, 0.46, -0.9, 0.1, 0.1],
-          [0, 0.56, -1.02, 0.055],
-          [0, 0.64, -1.08, 0.008],
+          [0, 0.46, -0.36, 0.06],
+          [0, 0.42, -0.54, 0.1, 0.11],
+          [0, 0.37, -0.74, 0.12, 0.135],
+          [0, 0.4, -0.94, 0.1, 0.115],
+          [0, 0.5, -1.08, 0.055, 0.065],
+          [0, 0.58, -1.14, 0.008],
         ],
-        7,
+        8,
       );
     },
     head: (k) => {
-      tube(
-        k,
-        ICE_WHITE,
-        [
-          [0, -0.04, -0.07, 0.1, 0.1],
-          [0, 0.02, 0.03, 0.12, 0.1],
-          [0, 0.0, 0.13, 0.07, 0.065],
-          [0, -0.025, 0.24, 0.035, 0.035],
-          [0, -0.03, 0.3, 0.022, 0.022],
-        ],
-        7,
-      );
-      for (const s of [-1, 1])
+      const on = hide(k, (g) =>
         tube(
-          k,
+          g,
           ICE_WHITE,
           [
-            [s * 0.08, -0.01, 0.06, 0.02, 0.055],
-            [s * 0.15, -0.05, -0.01, 0.015, 0.05],
-            [s * 0.16, -0.1, -0.04, 0.004],
+            [0, -0.19, -0.13, 0.165, 0.15],
+            [0, -0.05, -0.02, 0.17, 0.17],
+            [0, 0.005, 0.06, 0.16, 0.142],
+            [0, -0.005, 0.13, 0.115, 0.1],
+            [0, -0.03, 0.19, 0.06, 0.058],
+            [0, -0.038, 0.245, 0.038, 0.036],
           ],
-          5,
-        ); // ruff
-      leafEars(k, ICE_WHITE, mix(INK, WHITE, 0.35), 0.075, 0.09, -0.02, 0.135, 0.25);
-      k.box(0.034, 0.028, 0.03, INK, { y: -0.025, z: 0.3 });
-      eyes(k, 0.06, 0.045, 0.105, 0.02, P.gold);
+          9,
+        ),
+      );
+      on([0.03, 0.08, 0.6, 0.1], eye(0.02, P.gold));
+      on([-0.025, 0.15, 0, 0.1], (dab) => dab(INK, 0.022, 0.018));
+      leafEars(k, ICE_WHITE, mix(INK, WHITE, 0.6), 0.085, 0.105, 0.015, 0.125, 0.25);
     },
     neck: [0, 0.62, 0.4],
     idle: (t) => ({
@@ -1377,7 +1528,7 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       const coat = mix(INK, Z.gate.num, 0.2);
       tube(
         k,
-        (i, n) => (n.z > 0.3 && i < 4 ? WHITE : coat),
+        (i, n) => (n.z > 0.3 && i < 3 ? WHITE : coat),
         [
           [0, 0.07, -0.06, 0.08, 0.08],
           [0, 0.14, -0.02, 0.14, 0.14],
@@ -1414,34 +1565,37 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       );
     },
     head: (k) => {
-      const coat = mix(INK, Z.gate.num, 0.1);
-      tube(
-        k,
-        (i, n) => (i > 0 && i < 3 && Math.abs(n.x) > 0.45 && n.z > -0.35 ? WHITE : coat),
-        [
-          [0, -0.06, 0.0, 0.09, 0.095],
-          [0, 0.02, 0.02, 0.115, 0.12],
-          [0, 0.09, 0.02, 0.105, 0.11],
-          [0, 0.15, 0.01, 0.06, 0.07],
-          [0, 0.17, 0.0, 0.02],
-        ],
-        10,
+      const coat = mix(INK, Z.gate.num, 0.2);
+      const on = hide(k, (g) =>
+        tube(
+          g,
+          (i, n) => (i > 0 && i < 4 && Math.abs(n.x) > 0.45 && n.z > -0.35 ? WHITE : coat),
+          [
+            [0, -0.12, -0.01, 0.132, 0.13],
+            [0, -0.045, 0.0, 0.12, 0.124],
+            [0, 0.03, 0.015, 0.128, 0.132],
+            [0, 0.1, 0.015, 0.112, 0.118],
+            [0, 0.155, 0.005, 0.07, 0.08],
+            [0, 0.18, -0.005, 0.02],
+          ],
+          10,
+        ),
       );
-      // The bill: tall, thin and banded.
+      // The bill: tall, thin and banded, as deep as the face where it meets it.
       const bands = [mix(Z.gate.num, WHITE, 0.1), P.yellow, ORANGE, ORANGE];
       tube(
         k,
         (i) => bands[i]!,
         [
-          [0, 0.03, 0.11, 0.034, 0.085],
-          [0, 0.03, 0.15, 0.03, 0.088],
-          [0, 0.025, 0.17, 0.028, 0.082],
-          [0, 0.015, 0.23, 0.02, 0.055],
-          [0, -0.005, 0.28, 0.005, 0.012],
+          [0, 0.025, 0.11, 0.04, 0.085],
+          [0, 0.025, 0.165, 0.034, 0.085],
+          [0, 0.02, 0.185, 0.032, 0.08],
+          [0, 0.01, 0.24, 0.022, 0.052],
+          [0, -0.01, 0.285, 0.005, 0.012],
         ],
-        6,
+        7,
       );
-      eyes(k, 0.105, 0.065, 0.065, 0.018);
+      on([0.05, 0.03, 0.9], eye(0.018));
     },
     neck: [0, 0.52, 0.04],
     idle: (t) => ({
@@ -1499,34 +1653,25 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
     head: (k) => {
       const skin = mix(Z.stoneDark.num, Z.hedge.num, 0.25);
       const crease = mix(skin, INK, 0.18);
-      tube(
-        k,
-        (i) => (i % 2 ? crease : skin),
-        finer(
-          [
-            [0, -0.05, -0.12, 0.12, 0.115],
-            [0, 0.02, 0.04, 0.105, 0.105],
-            [0, 0.09, 0.12, 0.095, 0.09],
-          ],
-          2,
-        ),
-        7,
-      );
-      skull(k, { from: [0.13, 0.17], to: [0.1, 0.1], size: 1.45, snout: 0.85 }, (k) => {
+      const on = hide(k, (g) =>
         tube(
-          k,
-          skin,
+          g,
+          (i) => (i < 3 && i % 2 ? crease : skin),
           [
-            [0, 0.12, 0.14, 0.08, 0.07],
-            [0, 0.15, 0.24, 0.095, 0.08],
-            [0, 0.13, 0.34, 0.07, 0.06],
-            [0, 0.11, 0.4, 0.035, 0.035],
+            [0, -0.05, -0.14, 0.115, 0.11],
+            [0, -0.02, -0.04, 0.108, 0.105],
+            [0, 0.02, 0.05, 0.1, 0.1],
+            [0, 0.06, 0.12, 0.102, 0.1],
+            [0, 0.09, 0.2, 0.12, 0.108],
+            [0, 0.085, 0.29, 0.112, 0.092],
+            [0, 0.06, 0.36, 0.072, 0.06],
           ],
-          7,
-        );
-        k.box(0.09, 0.012, 0.1, INK, { y: 0.095, z: 0.35 });
-        eyes(k, 0.082, 0.175, 0.28, 0.022);
-      });
+          9,
+        ),
+      );
+      on([0.11, 0.23, 0.95, 0.1], eye(0.024));
+      on([0.05, 0.2, 0.28], (dab) => dab(INK, 0.034, 0.006, { roll: 0.25 }));
+      on([0.09, 0.24, 0.1, 0.1], (dab) => dab(INK, 0.007, 0.006));
     },
     neck: [0, 0.3, 0.46],
     idle: (t) => ({ nod: -0.05 + Math.sin(t * 0.7) * 0.16, turn: Math.sin(t * 0.45) * 0.45 }),
@@ -1548,11 +1693,18 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
           0.02 + 0.07 * Math.min(1, t * 4),
         ]);
       }
-      path.push([0.0, 0.42, 0.0, 0.075], [0, 0.56, 0.05, 0.065], [0, 0.66, 0.12, 0.055]);
+      path.push(
+        [0.0, 0.42, 0.0, 0.075],
+        [0, 0.55, 0.03, 0.066],
+        [0, 0.64, 0.08, 0.06],
+        [0, 0.675, 0.16, 0.056],
+      );
       tube(k, (i, dir) => (dir.y > 0.2 && i % 3 === 0 ? d : GREEN), path, 6);
     },
-    head: (k) => viperHead(k, 1),
-    neck: [0, 0.68, 0.14],
+    head: (k) => {
+      viperHead(k, 1.35);
+    },
+    neck: [0, 0.685, 0.18],
     idle: (t) => ({
       roll: Math.sin(t * 1.8) * 0.1,
       nod: Math.sin(t * 1.1) * 0.12,
@@ -1577,7 +1729,7 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
     },
     head: (k) => {
       const g = new Kit();
-      viperHead(g, 1.2);
+      viperHead(g, 1.4);
       k.raw(g.build(), { y: 0.1 });
     },
     neck: [0, 0, 0],
@@ -1594,14 +1746,16 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       );
       for (let i = 0; i < 7; i++)
         k.cone(
-          0.03,
-          0.1 - i * 0.006,
+          0.05,
+          0.075 - i * 0.004,
           P.yellow,
-          { x: 0.02 - i * 0.008, y: 0.29, z: 0.34 - i * 0.09, sx: 0.4 },
+          { x: 0.02 - i * 0.008, y: 0.29, z: 0.34 - i * 0.09, sx: 0.35 },
           4,
         );
     },
-    head: (k) => reptileHead(k, GREEN, P.yellow, 0.95),
+    head: (k) => {
+      reptileHead(k, GREEN, mix(GREEN, P.yellow, 0.6), 0.9);
+    },
     neck: [0.02, 0.22, 0.52],
     idle: bask,
   },
@@ -1619,18 +1773,8 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
     },
     head: (k) => {
       const c = mix(Z.gate.num, Z.stoneDark.num, 0.45);
-      reptileHead(k, c, mix(c, Z.path.num, 0.4), 1.05);
-      tube(
-        k,
-        P.yellow,
-        [
-          [0, -0.03, 0.3, 0.012, 0.006],
-          [0, -0.05, 0.44, 0.01, 0.006],
-        ],
-        4,
-      );
-      for (const s of [-1, 1])
-        k.box(0.01, 0.008, 0.08, P.yellow, { x: s * 0.018, y: -0.055, z: 0.47, ry: s * 0.4 });
+      reptileHead(k, c, mix(c, Z.path.num, 0.4), 1.15);
+      tongue(k, P.yellow, 0.3, 0.12);
     },
     neck: [0.02, 0.22, 0.52],
     idle: (t) => ({ nod: Math.sin(t * 0.8) * 0.12, turn: Math.sin(t * 0.6) * 0.6 }),
@@ -1645,8 +1789,7 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         1.6,
       ),
     head: (k) => {
-      reptileHead(k, mix(INK, Z.woodDark.num, 0.15), INK, 1.15);
-      k.box(0.16, 0.025, 0.09, ORANGE, { y: 0.085, z: -0.01 });
+      reptileHead(k, mix(INK, Z.woodDark.num, 0.3), mix(INK, Z.woodDark.num, 0.15), 1.15, ORANGE);
     },
     neck: [0.02, 0.22, 0.52],
     idle: bask,
@@ -1680,30 +1823,72 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         12,
       );
       const foot = mix(CAMEL, Z.woodDark.num, 0.4);
-      for (const s of [-1, 1])
-        for (const z of [-0.48, 0.46]) {
-          k.cyl(0.15, 0.105, 0.5, CAMEL, { x: s * 0.2, y: 0.5, z }, 6);
-          k.ball(0.11, CAMEL, { x: s * 0.2, y: 0.5, z }, 0);
-          k.cyl(0.1, 0.09, 0.48, CAMEL, { x: s * 0.2, z }, 6);
-          k.cyl(0.12, 0.14, 0.08, foot, { x: s * 0.2, z: z + 0.02 }, 6);
-        }
-      k.cyl(0.02, 0.03, 0.45, foot, { y: 0.72, z: -0.76 }, 4);
+      for (const z of [-0.48, 0.46]) {
+        pair(
+          k,
+          CAMEL,
+          [
+            [0.17, 1.02, z, 0.15, 0.2],
+            [0.2, 0.68, z, 0.12, 0.14],
+            [0.2, 0.52, z, 0.105],
+            [0.2, 0.44, z, 0.09],
+            [0.2, 0.1, z, 0.08],
+          ],
+          7,
+        );
+        paws(k, foot, 0.2, z, 0.1);
+      }
+      tube(
+        k,
+        CAMEL,
+        [
+          [0, 1.16, -0.72, 0.045],
+          [0, 0.9, -0.82, 0.028],
+          [0, 0.72, -0.81, 0.045],
+          [0, 0.6, -0.8, 0.008],
+        ],
+        5,
+      );
     },
     head: (k) => {
-      // The neck dips forward, then climbs: a soft S.
-      for (const [y, z, r0, r1, rx] of [
-        [-0.12, -0.1, 0.21, 0.18, 1.05],
-        [0.04, 0.18, 0.18, 0.155, 0.6],
-        [0.22, 0.31, 0.16, 0.145, 0.2],
-      ] as const)
-        k.cyl(r1, r0, 0.4, CAMEL, { y, z, rx }, 8);
-      skull(k, { from: [0.72, 0.42], to: [0.6, 0.35], size: 1.55, snout: 0.82 }, (k) => {
-        k.ball(0.15, CAMEL, { y: 0.74, z: 0.5, sz: 1.25 }, 1);
-        k.box(0.17, 0.15, 0.24, CAMEL, { y: 0.6, z: 0.66, rx: 0.15 });
-        k.box(0.15, 0.1, 0.1, mix(CAMEL, P.white, 0.35), { y: 0.59, z: 0.79 });
-        leafEars(k, CAMEL, mix(CAMEL, WHITE, 0.3), 0.09, 0.84, 0.4, 0.13, 0.6);
-        eyes(k, 0.115, 0.79, 0.58, 0.03);
-      });
+      const pale = mix(CAMEL, P.white, 0.35);
+      // The neck dips forward out of the chest, then climbs: a soft S.
+      tube(
+        k,
+        CAMEL,
+        [
+          [0, -0.05, -0.26, 0.24, 0.25],
+          [0, -0.1, -0.06, 0.2, 0.22],
+          [0, -0.02, 0.12, 0.165, 0.185],
+          [0, 0.16, 0.24, 0.142, 0.155],
+          [0, 0.36, 0.29, 0.126, 0.138],
+          [0, 0.52, 0.31, 0.115, 0.125],
+        ],
+        10,
+      );
+      const skull = new Kit();
+      const on = hide(skull, (g) =>
+        loft(
+          g,
+          (i, n) => (i > 4 || (i > 2 && n.y < -0.5) ? pale : CAMEL),
+          [
+            [-0.13, 0.08, -0.1, 0.06],
+            [-0.05, 0.135, -0.16, 0.115],
+            [0.05, 0.14, -0.15, 0.125],
+            [0.14, 0.112, -0.12, 0.085],
+            [0.22, 0.095, -0.115, 0.05],
+            [0.3, 0.1, -0.12, 0.04],
+            [0.345, 0.07, -0.09, 0.015],
+          ],
+          10,
+          true,
+        ),
+      );
+      on([0.04, 0.06, 0.95, 0.1], eye(0.028));
+      on([0.01, 0.2, 0.3, 0.1], (dab) => dab(mix(CAMEL, INK, 0.6), 0.016, 0.009, { roll: 0.4 }));
+      on([-0.06, 0.2, 0.3], (dab) => dab(mix(CAMEL, INK, 0.6), 0.045, 0.006, { roll: 0.2 }));
+      roundEars(skull, CAMEL, pale, 0.105, 0.1, -0.05, 0.04);
+      k.raw(skull.build(), { y: 0.56, z: 0.34, rx: 0.14, s: 1.14 });
     },
     neck: [0, 1.15, 0.62],
     idle: (t) => ({ nod: Math.sin(t * 0.7) * 0.08, turn: Math.sin(t * 0.45) * 0.35 }),
@@ -1752,7 +1937,7 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       ]);
       for (const s of [-1, 1])
         for (const z of [0.37, -0.46])
-          k.box(0.11, 0.09, 0.14, mix(SPOT, INK, 0.4), { x: s * 0.17, z, s: 1.3 });
+          k.cyl(0.075, 0.1, 0.12, mix(SPOT, INK, 0.4), { x: s * 0.17, z, sz: 1.2 }, 7);
       tube(
         k,
         SPOT,
@@ -1787,32 +1972,47 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         [
           [0, 0.06, -0.16, 0.03, 0.06],
           [0, 0.55, 0.07, 0.03, 0.06],
-          [0, 0.95, 0.22, 0.028, 0.055],
+          [0, 0.9, 0.2, 0.026, 0.05],
         ],
         4,
       ); // mane
-      skull(k, { from: [1.38, 0.42], to: [0.93, 0.35], size: 1.85, snout: 0.74 }, (k) => {
-        const pale = mix(TAN, WHITE, 0.4);
-        tube(
-          k,
-          (i) => (i > 2 ? pale : TAN),
+      const pale = mix(TAN, WHITE, 0.4);
+      // A wide brow between the horns, a short taper, soft broad lips.
+      const skull = new Kit();
+      const on = hide(skull, (g) =>
+        loft(
+          g,
+          (i, n) => (i > 3 || (i > 1 && n.y < -0.5) ? pale : TAN),
           [
-            [0, 1.4, 0.36, 0.085, 0.09],
-            [0, 1.43, 0.48, 0.105, 0.1],
-            [0, 1.39, 0.6, 0.08, 0.075],
-            [0, 1.32, 0.74, 0.058, 0.055],
-            [0, 1.28, 0.82, 0.05, 0.045],
+            [-0.13, 0.08, -0.1, 0.07],
+            [-0.04, 0.135, -0.14, 0.125],
+            [0.06, 0.14, -0.14, 0.12],
+            [0.15, 0.108, -0.115, 0.075],
+            [0.23, 0.088, -0.1, 0.04],
+            [0.31, 0.09, -0.1, 0.025],
+            [0.355, 0.06, -0.075, 0.0],
+          ],
+          10,
+          true,
+        ),
+      );
+      on([0.03, 0.06, 0.95, 0.1], eye(0.028));
+      on([-0.01, 0.22, 0.28, 0.1], (dab) => dab(mix(SPOT, INK, 0.4), 0.014, 0.01));
+      on([-0.06, 0.2, 0.28], (dab) => dab(mix(SPOT, INK, 0.4), 0.04, 0.006, { roll: 0.2 }));
+      for (const s of [-1, 1])
+        tube(
+          skull,
+          (i) => (i > 0 ? SPOT : TAN),
+          [
+            [s * 0.06, 0.09, -0.01, 0.036],
+            [s * 0.066, 0.21, -0.035, 0.028],
+            [s * 0.068, 0.235, -0.04, 0.042],
+            [s * 0.07, 0.275, -0.048, 0.034],
           ],
           7,
         );
-        for (const s of [-1, 1]) {
-          k.cyl(0.02, 0.024, 0.15, TAN, { x: s * 0.05, y: 1.5, z: 0.44, rx: -0.2 }, 5);
-          k.cyl(0.034, 0.03, 0.045, SPOT, { x: s * 0.05, y: 1.64, z: 0.41, rx: -0.2 }, 6);
-          k.box(0.016, 0.016, 0.02, INK, { x: s * 0.03, y: 1.3, z: 0.83 });
-        }
-        leafEars(k, TAN, pale, 0.1, 1.46, 0.38, 0.17, 1.15);
-        eyes(k, 0.092, 1.45, 0.53, 0.024);
-      });
+      leafEars(skull, TAN, pale, 0.12, 0.06, -0.06, 0.16, 1.2);
+      k.raw(skull.build(), { y: 0.98, z: 0.4, rx: 0.4, s: 1.28 });
     },
     neck: [0, 1.8, 0.58],
     idle: (t) => ({ nod: 0.06 + Math.sin(t * 0.6) * 0.12, turn: Math.sin(t * 0.4) * 0.4 }),
@@ -1868,7 +2068,8 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         ),
       );
       for (const s of [-1, 1])
-        for (const z of [0.44, -0.48]) k.cyl(0.065, 0.085, 0.08, black, { x: s * 0.14, z }, 6);
+        for (const z of [0.44, -0.48])
+          k.cyl(0.06, 0.085, 0.1, black, { x: s * 0.14, z, sz: 1.15 }, 7);
       tube(
         k,
         (i) => (i > 1 ? black : white),
@@ -1905,31 +2106,42 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
           [
             [0, 0.04, -0.14, 0.028, 0.07],
             [0, 0.26, -0.01, 0.03, 0.1],
-            [0, 0.52, 0.1, 0.028, 0.09],
+            [0, 0.4, 0.08, 0.026, 0.07],
           ],
           4,
         ),
         4,
       ); // stiff mane
-      skull(k, { from: [0.46, 0.2], to: [0.4, 0.17], size: 1.6, snout: 0.74 }, (k) => {
-        tube(
-          k,
-          (i) => (i > 5 ? black : i % 2 ? black : white),
-          finer(
-            [
-              [0, 0.46, 0.14, 0.09, 0.1],
-              [0, 0.47, 0.27, 0.1, 0.115],
-              [0, 0.36, 0.44, 0.07, 0.08],
-              [0, 0.26, 0.58, 0.058, 0.062],
-              [0, 0.22, 0.64, 0.045, 0.045],
-            ],
-            2,
-          ),
-          8,
-        );
-        leafEars(k, white, black, 0.065, 0.54, 0.18, 0.16, 0.2);
-        eyes(k, 0.09, 0.49, 0.33, 0.024);
+      // A pony's head: deep round cheeks, a straight short face, a soft black nose.
+      const skull = new Kit();
+      const on = hide(skull, (g) =>
+        loft(
+          g,
+          (i) => (i > 6 ? black : i % 2 ? black : white),
+          [
+            [-0.12, 0.07, -0.1, 0.07],
+            [-0.06, 0.115, -0.155, 0.105],
+            [0.0, 0.122, -0.165, 0.115],
+            [0.045, 0.12, -0.155, 0.112],
+            [0.09, 0.11, -0.135, 0.1],
+            [0.135, 0.1, -0.115, 0.085],
+            [0.18, 0.09, -0.1, 0.068],
+            [0.225, 0.085, -0.095, 0.055],
+            [0.29, 0.087, -0.095, 0.045],
+            [0.33, 0.058, -0.07, 0.015],
+          ],
+          10,
+          true,
+        ),
+      );
+      on([0.03, 0.05, 1.0, 0.1], (dab) => {
+        dab(white, 0.036, 0.034, { deep: 0.2 });
+        dab(INK, 0.025, 0.027, { lift: 0.005 });
+        dab(WHITE, 0.007, 0.007, { u: 0.006, v: 0.009, lift: 0.015 });
       });
+      on([0.0, 0.2, 0.3, 0.1], (dab) => dab(mix(black, WHITE, 0.35), 0.012, 0.014));
+      leafEars(skull, white, black, 0.07, 0.085, -0.045, 0.14, 0.2);
+      k.raw(skull.build(), { y: 0.38, z: 0.22, rx: 0.46, s: 1.24 });
     },
     neck: [0, 1.08, 0.5],
     idle: graze,
@@ -1957,7 +2169,8 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       }
     },
     head: (k) => {
-      bigCatFace(k);
+      const on = bigCatFace(k, LION, mix(LION, WHITE, 0.3));
+      on([0.1, 0.12, 0.62], (dab) => dab(mix(LION, WHITE, 0.3), 0.034, 0.012, { roll: -0.15 }));
       // Layered locks swept back from the face, darker and longer behind.
       const layer = (
         n: number,
@@ -1983,7 +2196,7 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       layer(11, 0.27, -0.07, 0.4, 0.2, 1.1, MANE);
       layer(10, 0.27, -0.2, 0.52, 0.24, 1.3, mix(MANE, INK, 0.28));
       for (const s of [-1, 1])
-        k.cone(0.065, 0.12, LION, { x: s * 0.2, y: 0.25, z: 0.08, rz: -s * 0.4 }, 4);
+        k.ball(0.06, LION, { x: s * 0.17, y: 0.21, z: 0.1, sz: 0.45, ry: s * 0.4 }, 1);
     },
     neck: [0, 1.2, 0.76],
     // Slow and unhurried: chin up, surveying.
@@ -1992,15 +2205,12 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
   lioness: {
     body: (k) => {
       bigCat(k, 1);
-      k.cyl(0.15, 0.22, 0.34, LION, { y: 0.94, z: 0.66, rx: 0.6 }, 7);
     },
     head: (k) => {
-      bigCatFace(k);
-      k.ball(0.22, LION, { y: 0.06, z: -0.04, sz: 0.95 }, 1);
-      for (const s of [-1, 1]) {
-        k.ball(0.075, LION, { x: s * 0.17, y: 0.25, z: -0.02, sz: 0.5 }, 0);
-        k.ball(0.045, MANE, { x: s * 0.17, y: 0.25, z: 0.02, sz: 0.4 }, 0);
-      }
+      const pale = mix(LION, WHITE, 0.3);
+      const on = bigCatFace(k, LION, pale);
+      on([0.1, 0.12, 0.62], (dab) => dab(pale, 0.034, 0.012, { roll: -0.15 }));
+      roundEars(k, LION, mix(LION, MANE, 0.6), 0.135, 0.2, 0.03, 0.068);
     },
     neck: [0, 1.14, 0.8],
     idle: (t) => ({ nod: 0.04 + Math.sin(t * 0.5) * 0.08, turn: Math.sin(t * 0.4) * 0.55 }),
@@ -2053,17 +2263,31 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       k.cone(0.045, 0.2, INK, { y: 0.54, z: -1.07 }, 5);
     },
     head: (k) => {
+      const on = hide(k, (g) =>
+        tube(
+          g,
+          ELEPHANT,
+          [
+            [0, -0.1, -0.28, 0.32, 0.31],
+            [0, 0.14, 0.02, 0.36, 0.38],
+            [0, 0.18, 0.2, 0.32, 0.34],
+            [0, 0.06, 0.36, 0.24, 0.26],
+            [0, -0.06, 0.46, 0.17, 0.18],
+          ],
+          9,
+        ),
+      );
+      on([0.12, 0.22, 1.15], eye(0.03, mix(Z.wood.num, INK, 0.2)));
+      // The lower jaw, tucked under the trunk.
       tube(
         k,
-        ELEPHANT,
+        mix(ELEPHANT, INK, 0.07),
         [
-          [0, 0.0, -0.18, 0.3, 0.34],
-          [0, 0.14, 0.02, 0.36, 0.38],
-          [0, 0.18, 0.2, 0.32, 0.34],
-          [0, 0.06, 0.36, 0.24, 0.26],
-          [0, -0.06, 0.46, 0.17, 0.18],
+          [0, -0.12, 0.08, 0.2, 0.16],
+          [0, -0.2, 0.3, 0.13, 0.11],
+          [0, -0.24, 0.44, 0.06, 0.05],
         ],
-        9,
+        8,
       );
       // Trunk: one taper, curling at the tip.
       tube(
@@ -2109,7 +2333,6 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         if (s < 0) g.rotateY(Math.PI).translate(0, 0, 0.05);
         k.add(g, mix(ELEPHANT, INK, 0.09), { x: s * 0.28, y: 0.14, z: -0.06, ry: s * 0.8 });
       }
-      eyes(k, 0.285, 0.14, 0.3, 0.032);
     },
     neck: [0, 1.4, 0.94],
     idle: (t) => ({
@@ -2170,45 +2393,50 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
     },
     head: (k) => {
       const horn = mix(IVORY, Z.stoneDark.num, 0.35);
-      // Long and low, dished behind the horns, with a square lip.
-      tube(
-        k,
-        RHINO,
-        [
-          [0, 0.02, -0.14, 0.23, 0.26],
-          [0, -0.02, 0.1, 0.215, 0.23],
-          [0, -0.08, 0.32, 0.17, 0.18],
-          [0, -0.11, 0.52, 0.155, 0.16],
-          [0, -0.15, 0.68, 0.14, 0.13],
-          [0, -0.18, 0.76, 0.09, 0.08],
-        ],
-        8,
+      // Short, deep and square: a heavy cheek, a dip behind the horns, a blunt lip.
+      const on = hide(k, (g) =>
+        loft(
+          g,
+          RHINO,
+          [
+            [-0.3, 0.38, -0.36, 0.33],
+            [-0.12, 0.31, -0.35, 0.28],
+            [0.04, 0.26, -0.34, 0.21],
+            [0.17, 0.225, -0.32, 0.12],
+            [0.28, 0.19, -0.3, 0.06],
+            [0.38, 0.185, -0.29, 0.045],
+            [0.46, 0.17, -0.27, 0.01],
+            [0.5, 0.11, -0.22, -0.06],
+          ],
+          10,
+          true,
+        ),
       );
       tube(
         k,
         horn,
         [
-          [0, 0.0, 0.62, 0.085, 0.1],
-          [0, 0.17, 0.68, 0.06, 0.07],
-          [0, 0.36, 0.68, 0.036, 0.042],
-          [0, 0.56, 0.62, 0.006],
+          [0, -0.02, 0.38, 0.1, 0.1],
+          [0, 0.1, 0.415, 0.066, 0.07],
+          [0, 0.24, 0.425, 0.038, 0.042],
+          [0, 0.38, 0.39, 0.006],
         ],
-        6,
+        7,
       );
       tube(
         k,
         horn,
         [
-          [0, 0.06, 0.4, 0.065, 0.08],
-          [0, 0.17, 0.42, 0.04, 0.05],
-          [0, 0.28, 0.4, 0.006],
+          [0, 0.06, 0.2, 0.075, 0.08],
+          [0, 0.15, 0.215, 0.044, 0.048],
+          [0, 0.23, 0.2, 0.006],
         ],
-        6,
+        7,
       );
-      k.box(0.2, 0.014, 0.22, INK, { y: -0.215, z: 0.66 });
-      for (const s of [-1, 1]) k.box(0.02, 0.04, 0.04, INK, { x: s * 0.125, y: -0.12, z: 0.69 });
-      leafEars(k, RHINO, mix(RHINO, INK, 0.3), 0.14, 0.19, -0.06, 0.2, 0.25);
-      eyes(k, 0.185, 0.02, 0.28, 0.028);
+      on([-0.02, 0.12, 1.0, 0.05], eye(0.028));
+      on([-0.1, 0.3, 0.55], (dab) => dab(mix(RHINO, INK, 0.7), 0.02, 0.014));
+      on([-0.2, 0.28, 0.36], (dab) => dab(mix(RHINO, INK, 0.7), 0.07, 0.007, { roll: 0.2 }));
+      leafEars(k, RHINO, mix(RHINO, INK, 0.3), 0.17, 0.2, -0.06, 0.17, 0.3);
     },
     neck: [0, 0.84, 0.84],
     idle: graze,
@@ -2248,7 +2476,8 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         k,
         MEERKAT,
         [
-          [0.085, 0.48, 0.01, 0.034],
+          [0.045, 0.505, 0.0, 0.03],
+          [0.085, 0.46, 0.01, 0.034],
           [0.11, 0.36, 0.04, 0.026],
           [0.06, 0.28, 0.11, 0.02],
           [0.05, 0.25, 0.12, 0.022],
@@ -2269,30 +2498,45 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       );
     },
     head: (k) => {
+      const belly = mix(MEERKAT, WHITE, 0.5);
+      const mask = mix(INK, Z.woodDark.num, 0.3);
+      // A slim neck straight up out of the shoulders, then a neat wedge of a head.
       tube(
         k,
-        MEERKAT,
+        (_i, n) => (n.z > 0.5 ? belly : MEERKAT),
         [
-          [0, -0.04, -0.03, 0.055, 0.06],
-          [0, 0.04, 0.0, 0.082, 0.078],
-          [0, 0.065, 0.06, 0.066, 0.06],
-          [0, 0.045, 0.12, 0.036, 0.036],
-          [0, 0.035, 0.175, 0.016, 0.018],
+          [0, -0.15, -0.002, 0.105, 0.074],
+          [0, -0.08, 0.0, 0.085, 0.07],
+          [0, 0.0, 0.005, 0.07, 0.066],
+          [0, 0.05, 0.01, 0.06, 0.058],
         ],
-        7,
+        8,
       );
-      k.box(0.05, 0.02, 0.09, mix(MEERKAT, WHITE, 0.5), { y: 0.005, z: 0.11 });
-      k.box(0.028, 0.024, 0.02, INK, { y: 0.03, z: 0.172 });
-      for (const s of [-1, 1]) {
-        k.box(0.04, 0.045, 0.03, mix(INK, Z.woodDark.num, 0.3), {
-          x: s * 0.047,
-          y: 0.05,
-          z: 0.078,
-          ry: s * 0.5,
-        });
-        k.box(0.016, 0.016, 0.02, P.gold, { x: s * 0.05, y: 0.066, z: 0.09, ry: s * 0.5 });
-        k.box(0.02, 0.035, 0.035, INK, { x: s * 0.085, y: 0.04, z: -0.01 });
-      }
+      const on = hide(k, (g) =>
+        loft(
+          g,
+          (i, n) => (i > 2 && n.y < -0.3 ? belly : MEERKAT),
+          [
+            [-0.085, 0.045, 0.0, 0.085],
+            [-0.05, 0.08, -0.025, 0.125],
+            [0.01, 0.09, -0.032, 0.138],
+            [0.06, 0.078, -0.028, 0.115],
+            [0.105, 0.048, -0.02, 0.068],
+            [0.15, 0.03, -0.012, 0.04],
+            [0.172, 0.016, 0.0, 0.028],
+          ],
+          9,
+          true,
+        ),
+      );
+      on([0.07, 0.035, 0.75], (dab) => {
+        dab(mask, 0.03, 0.026, { deep: 0.25, roll: -0.2 });
+        dab(mix(P.gold, Z.woodDark.num, 0.3), 0.014, 0.015, { lift: 0.005 });
+        dab(INK, 0.009, 0.01, { lift: 0.009 });
+        dab(WHITE, 0.004, 0.004, { u: 0.003, v: 0.005, lift: 0.014 });
+      });
+      on([0.02, 0.1, 0], (dab) => dab(INK, 0.014, 0.011));
+      on([0.05, -0.02, 1.5], (dab) => dab(mask, 0.02, 0.026, { deep: 0.5 }));
     },
     neck: [0, 0.59, 0.01],
     idle: (t) => ({
@@ -2308,79 +2552,55 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
 interface Build {
   /** The body's width, height and length against its shape above. */
   body: readonly [w: number, h: number, l: number];
-  /** The head's size, and its length on top of that (a shorter snout is under 1). */
-  head: number;
-  snout?: number;
-  /** The head runs straight on from the neck: its back end keeps the body's girth. */
-  thick?: true;
+  /** The head's size, if it isn't modelled at its own. */
+  head?: number;
 }
 
 /**
- * Zoo-toy proportions, all in one place: stocky bodies and heads big enough to read from the couch.
+ * Zoo-toy proportions, all in one place: stocky bodies under heads modelled to read from the couch.
  */
 const BUILDS: Readonly<Record<SpeciesId, Build>> = {
-  gorilla: { body: [1.06, 1, 1], head: 1.26 },
-  parrot: { body: [1.12, 0.92, 1.05], head: 1.25 },
-  tiger: { body: [1.2, 1, 0.77], head: 1.36, snout: 0.88 },
-  orangutan: { body: [1.06, 0.95, 1], head: 1.25 },
-  hippo: { body: [1.1, 1, 0.74], head: 1.36, snout: 0.72, thick: true },
-  tapir: { body: [1.2, 0.97, 0.73], head: 1.45, snout: 0.7, thick: true },
-  penguin: { body: [1.18, 0.86, 1.18], head: 1.35, snout: 0.85 },
-  seal: { body: [1.35, 1.08, 0.68], head: 1.6, snout: 0.8 },
-  polarBear: { body: [1.14, 0.97, 0.7], head: 1.6, snout: 0.64, thick: true },
-  walrus: { body: [1.05, 1, 0.78], head: 1.36 },
-  arcticFox: { body: [1.4, 0.95, 0.7], head: 1.6, snout: 0.7 },
-  puffin: { body: [1.12, 0.92, 1.1], head: 1.1 },
-  tortoise: { body: [1.05, 1, 0.92], head: 1 },
-  snake: { body: [1, 1, 1], head: 1.5, snout: 0.8 },
-  slither: { body: [1, 1, 1], head: 1.3, snout: 0.8 },
-  lizard: { body: [1.4, 1.5, 0.58], head: 1.8, snout: 0.64, thick: true },
-  komodo: { body: [1.4, 1.5, 0.58], head: 1.8, snout: 0.64, thick: true },
-  gila: { body: [1.2, 1.3, 0.66], head: 1.6, snout: 0.7, thick: true },
-  camel: { body: [1.16, 0.94, 0.82], head: 1 },
-  giraffe: { body: [1.2, 0.86, 0.85], head: 1 },
-  zebra: { body: [1.2, 0.95, 0.77], head: 1 },
-  lion: { body: [1.15, 1, 0.78], head: 1.2, snout: 0.9 },
-  lioness: { body: [1.2, 1, 0.76], head: 1.36, snout: 0.88 },
+  gorilla: { body: [1.06, 1, 1] },
+  parrot: { body: [1.12, 0.92, 1.05] },
+  tiger: { body: [1.2, 1, 0.77] },
+  orangutan: { body: [1.06, 0.95, 1] },
+  hippo: { body: [1.1, 1, 0.74] },
+  tapir: { body: [1.2, 0.97, 0.73] },
+  penguin: { body: [1.18, 0.86, 1.18] },
+  seal: { body: [1.35, 1.08, 0.68] },
+  polarBear: { body: [1.14, 0.97, 0.7], head: 1.1 },
+  walrus: { body: [1.05, 1, 0.78] },
+  arcticFox: { body: [1.4, 0.95, 0.7] },
+  puffin: { body: [1.12, 0.92, 1.1] },
+  tortoise: { body: [1.05, 1, 0.92] },
+  snake: { body: [1, 1, 1] },
+  slither: { body: [1, 1, 1] },
+  lizard: { body: [1.4, 1.5, 0.58] },
+  komodo: { body: [1.4, 1.5, 0.58] },
+  gila: { body: [1.2, 1.3, 0.66] },
+  camel: { body: [1.16, 0.94, 0.82] },
+  giraffe: { body: [1.2, 0.86, 0.85] },
+  zebra: { body: [1.2, 0.95, 0.77] },
+  lion: { body: [1.15, 1, 0.78] },
+  lioness: { body: [1.2, 1, 0.76] },
   elephant: { body: [1.08, 1, 0.82], head: 1.3 },
-  rhino: { body: [1.12, 1, 0.73], head: 1.42, snout: 0.72, thick: true },
-  meerkat: { body: [1.28, 0.86, 1.1], head: 1.4, snout: 0.85 },
+  rhino: { body: [1.12, 1, 0.73] },
+  meerkat: { body: [1.28, 0.86, 1.1] },
 };
 
-const smooth = (t: number): number => t * t * (3 - 2 * t);
-
-function reshaped(
-  part: (k: Kit) => void,
-  move: (v: THREE.Vector3, back: number, reach: number) => void,
-) {
-  return (k: Kit): void => {
+const scaled =
+  (part: (k: Kit) => void, sx: number, sy: number, sz: number) =>
+  (k: Kit): void => {
     const own = new Kit();
     part(own);
-    const geo = own.build();
-    geo.computeBoundingBox();
-    const { min, max } = geo.boundingBox!;
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      move(v.fromBufferAttribute(pos, i), min.z, (max.z - min.z) * 0.35);
-      pos.setXYZ(i, v.x, v.y, v.z);
-    }
-    k.raw(geo);
+    k.raw(own.build(), { sx, sy, sz });
   };
-}
 
-function built(shape: Species, { body: [w, h, l], head, snout = 1, thick }: Build): Species {
+function built(shape: Species, { body: [w, h, l], head = 1 }: Build): Species {
   return {
     ...shape,
-    body: reshaped(shape.body, (v) => v.set(v.x * w, v.y * h, v.z * l)),
-    head: reshaped(shape.head, (v, back, reach) => {
-      const t = thick ? smooth(Math.min(1, (v.z - back) / reach)) : 1;
-      v.set(
-        v.x * (w + (head - w) * t),
-        v.y * (h + (head - h) * t),
-        v.z * head * (v.z > 0 ? snout : 1),
-      );
-    }),
+    body: scaled(shape.body, w, h, l),
+    head: scaled(shape.head, head, head, head),
     neck: [shape.neck[0] * w, shape.neck[1] * h, shape.neck[2] * l],
   };
 }
@@ -2389,30 +2609,41 @@ export const SPECIES = Object.fromEntries(
   (Object.keys(SHAPES) as SpeciesId[]).map((id) => [id, built(SHAPES[id], BUILDS[id])]),
 ) as Readonly<Record<SpeciesId, Species>>;
 
-/** A viper's head: narrow neck, broad jaw, blunt snout, forked tongue. */
+/** A forked tongue, flicked out of a mouth at `z`. */
+function tongue(k: Kit, c: number, z: number, l: number): void {
+  for (const s of [-1, 1])
+    tube(
+      k,
+      c,
+      [
+        [0, -0.02, z - 0.04, 0.008, 0.005],
+        [0, -0.025, z + l * 0.6, 0.007, 0.004],
+        [s * l * 0.2, -0.03, z + l, 0.002],
+      ],
+      4,
+    );
+}
+
+/** A viper's head: it widens out of the neck to the jaw, then a blunt snout. */
 export function viperHead(k: Kit, s: number): void {
   const d = mix(GREEN, Z.jungleAccent.num, 0.55);
-  tube(
-    k,
-    (i, n) => (n.y > 0.75 && i < 3 ? d : GREEN),
-    [
-      [0, -0.02, -0.06, 0.055 * s, 0.05 * s],
-      [0, 0.0, 0.03 * s, 0.1 * s, 0.06 * s],
-      [0, 0.0, 0.11 * s, 0.092 * s, 0.056 * s],
-      [0, -0.005, 0.2 * s, 0.055 * s, 0.042 * s],
-      [0, -0.01, 0.25 * s, 0.03 * s, 0.026 * s],
-    ],
-    8,
+  const on = hide(k, (g) =>
+    tube(
+      g,
+      (i, n) => (n.y > 0.75 && i > 0 && i < 4 ? d : GREEN),
+      [
+        [0, -0.02 * s, -0.08 * s, 0.045 * s, 0.045 * s],
+        [0, -0.005 * s, -0.02 * s, 0.062 * s, 0.054 * s],
+        [0, 0, 0.05 * s, 0.092 * s, 0.062 * s],
+        [0, 0, 0.11 * s, 0.09 * s, 0.06 * s],
+        [0, -0.004 * s, 0.18 * s, 0.062 * s, 0.046 * s],
+        [0, -0.008 * s, 0.22 * s, 0.032 * s, 0.026 * s],
+      ],
+      8,
+    ),
   );
-  k.box(0.012, 0.008, 0.1 * s, Z.desertAccent.num, { y: -0.015, z: 0.28 * s });
-  for (const x of [-1, 1])
-    k.box(0.008, 0.008, 0.06 * s, Z.desertAccent.num, {
-      x: x * 0.016,
-      y: -0.015,
-      z: 0.35 * s,
-      ry: x * 0.45,
-    });
-  eyes(k, 0.063 * s, 0.035 * s, 0.13 * s, 0.02 * s, P.gold);
+  on([0.012 * s, 0.11 * s, 1.0, 0.3], eye(0.017 * s, P.gold));
+  tongue(k, Z.desertAccent.num, 0.22 * s, 0.09 * s);
 }
 
 /** A piece recut in one stone: eyes, mouths and nostrils stay a shade deeper. */

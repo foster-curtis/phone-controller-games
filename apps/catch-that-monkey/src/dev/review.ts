@@ -417,12 +417,13 @@ names.forEach((name, row) => {
 if (ZOO === 'animals') animalSheet();
 else if (ZOO) zooShot(ZOO);
 
-/** `?zoo=animals`: every species alone, side-on and three-quarter (`only=a,b`, `t=`, `cell=`). */
+/** `?zoo=animals`: every species alone, side-on, three-quarter and head-on (`only=a,b`, `t=`, `cell=`). */
 function animalSheet(): void {
   const only = q.get('only')?.split(',');
   const ids = (Object.keys(SPECIES) as SpeciesId[]).filter((id) => !only || only.includes(id));
-  const cols = Number(q.get('cols') ?? 3) * 2;
-  const rows = Math.ceil((ids.length * 2) / cols);
+  const VIEWS = [Math.PI / 2, 0.65, 0.04];
+  const cols = Number(q.get('cols') ?? 2) * VIEWS.length;
+  const rows = Math.ceil((ids.length * VIEWS.length) / cols);
   renderer.setSize(cols * CELL, rows * CELL, false);
   canvas.style.width = `${cols * CELL}px`;
   canvas.style.height = `${rows * CELL}px`;
@@ -443,17 +444,16 @@ function animalSheet(): void {
     const mid = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();
     const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 60);
-    for (const k of [0, 1]) {
-      const a = k ? 0.65 : Math.PI / 2;
+    for (const [k, a] of VIEWS.entries()) {
       const d = size * 1.95;
       cam.position.set(
         mid.x + Math.sin(a) * d,
-        mid.y + size * (k ? 0.75 : 0.2),
+        mid.y + size * [0.2, 0.75, 0.35][k]!,
         mid.z + Math.cos(a) * d,
       );
       cam.lookAt(mid);
-      const c = (i * 2 + k) % cols;
-      const row = Math.floor((i * 2 + k) / cols);
+      const c = (i * VIEWS.length + k) % cols;
+      const row = Math.floor((i * VIEWS.length + k) / cols);
       renderer.setViewport(c * CELL, (rows - 1 - row) * CELL, CELL, CELL);
       renderer.setScissor(c * CELL, (rows - 1 - row) * CELL, CELL, CELL);
       renderer.render(s, cam);
@@ -461,8 +461,8 @@ function animalSheet(): void {
     const lab = document.createElement('div');
     Object.assign(lab.style, {
       position: 'absolute',
-      left: `${((i * 2) % cols) * CELL + 6}px`,
-      top: `${Math.floor((i * 2) / cols) * CELL + 4}px`,
+      left: `${((i * VIEWS.length) % cols) * CELL + 6}px`,
+      top: `${Math.floor((i * VIEWS.length) / cols) * CELL + 4}px`,
       font: '600 14px system-ui, sans-serif',
       color: '#14161a',
     });

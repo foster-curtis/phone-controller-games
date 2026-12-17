@@ -125,7 +125,7 @@ describe('animals', () => {
     for (const id of Object.keys(SPECIES) as SpeciesId[]) {
       const g = speciesGeometry(id);
       const tris = (g.body.index!.count + g.head.index!.count) / 3;
-      expect(tris, id).toBeLessThan(1800);
+      expect(tris, id).toBeLessThan(2100);
     }
     const a = buildAnimals(ZOO_R4, blockoutMaterial());
     expect(a.root.children).toHaveLength(1);
