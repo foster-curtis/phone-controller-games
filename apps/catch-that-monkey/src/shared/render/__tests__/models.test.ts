@@ -11,7 +11,7 @@ import { blockoutMaterial, GeoBuilder } from '../blockout/mesh';
 import { buildAnimals, PENS, SPECIES, speciesGeometry, type SpeciesId } from '../models/animals';
 import { PEN_GROUND_M } from '../models/common';
 import { dressBlock, DRESSED_KINDS, spotIn } from '../models/dress';
-import { dressPlaza, fountainGeometry, PLAZA_STYLES } from '../models/plaza';
+import { dressPlaza, fountainGeometry } from '../models/plaza';
 
 const dressed = ZOO_R4.blocks.map((block) => ({ block, geo: dressBlock(ZOO_R4, block)! }));
 
@@ -125,7 +125,7 @@ describe('animals', () => {
     for (const id of Object.keys(SPECIES) as SpeciesId[]) {
       const g = speciesGeometry(id);
       const tris = (g.body.index!.count + g.head.index!.count) / 3;
-      expect(tris, id).toBeLessThan(1400);
+      expect(tris, id).toBeLessThan(1800);
     }
     const a = buildAnimals(ZOO_R4, blockoutMaterial());
     expect(a.root.children).toHaveLength(1);
@@ -164,44 +164,38 @@ describe('plaza', () => {
   const { center, height, fountainRadius } = ZOO_R4.plaza;
 
   it('keeps every railing, pot and lamp out of reach: on the ledge or past it', () => {
-    for (const style of PLAZA_STYLES) {
-      const geo = dressPlaza(ZOO_R4, new GeoBuilder(), style)!;
-      const pos = geo.getAttribute('position');
-      let nearest = Infinity;
-      for (let i = 0; i < pos.count; i++)
-        nearest = Math.min(nearest, Math.hypot(pos.getX(i) - center.x, pos.getZ(i) - center.z));
-      // The plaza's edge is 9 m out at its closest and a body's middle stops half a meter short.
-      expect(nearest, style).toBeGreaterThan(8.45);
-    }
+    const geo = dressPlaza(ZOO_R4, new GeoBuilder())!;
+    const pos = geo.getAttribute('position');
+    let nearest = Infinity;
+    for (let i = 0; i < pos.count; i++)
+      nearest = Math.min(nearest, Math.hypot(pos.getX(i) - center.x, pos.getZ(i) - center.z));
+    // The plaza's edge is 9 m out at its closest and a body's middle stops half a meter short.
+    expect(nearest).toBeGreaterThan(8.45);
   });
 
   it('keeps ramps and slide mouths clear', () => {
-    for (const style of PLAZA_STYLES) {
-      const pos = dressPlaza(ZOO_R4, new GeoBuilder(), style)!.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) {
-        const p = { x: pos.getX(i), z: pos.getZ(i) };
-        for (const r of ZOO_R4.ramps) expect(pointInPoly(p, r.region), style).toBe(false);
-        for (const s of ZOO_R4.slides) {
-          if (s.kind !== 'plaza') continue;
-          const l = Math.hypot(s.bottom.x - s.top.x, s.bottom.z - s.top.z);
-          const ux = (s.bottom.x - s.top.x) / l;
-          const uz = (s.bottom.z - s.top.z) / l;
-          const t = (p.x - s.top.x) * ux + (p.z - s.top.z) * uz;
-          const off = Math.abs((p.x - s.top.x) * -uz + (p.z - s.top.z) * ux);
-          expect(t > 0 && t < l && off < s.width / 2, `${style} ${s.id}`).toBe(false);
-        }
+    const pos = dressPlaza(ZOO_R4, new GeoBuilder())!.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const p = { x: pos.getX(i), z: pos.getZ(i) };
+      for (const r of ZOO_R4.ramps) expect(pointInPoly(p, r.region)).toBe(false);
+      for (const s of ZOO_R4.slides) {
+        if (s.kind !== 'plaza') continue;
+        const l = Math.hypot(s.bottom.x - s.top.x, s.bottom.z - s.top.z);
+        const ux = (s.bottom.x - s.top.x) / l;
+        const uz = (s.bottom.z - s.top.z) / l;
+        const t = (p.x - s.top.x) * ux + (p.z - s.top.z) * uz;
+        const off = Math.abs((p.x - s.top.x) * -uz + (p.z - s.top.z) * ux);
+        expect(t > 0 && t < l && off < s.width / 2, s.id).toBe(false);
       }
     }
   });
 
   it('keeps the fountain on its own footprint up to head height', () => {
-    for (const style of PLAZA_STYLES) {
-      const pos = fountainGeometry(ZOO_R4, style).getAttribute('position');
-      for (let i = 0; i < pos.count; i++)
-        if (pos.getY(i) - height < 2)
-          expect(Math.hypot(pos.getX(i) - center.x, pos.getZ(i) - center.z)).toBeLessThan(
-            fountainRadius + 0.2,
-          );
-    }
+    const pos = fountainGeometry(ZOO_R4).getAttribute('position');
+    for (let i = 0; i < pos.count; i++)
+      if (pos.getY(i) - height < 2)
+        expect(Math.hypot(pos.getX(i) - center.x, pos.getZ(i) - center.z)).toBeLessThan(
+          fountainRadius + 0.2,
+        );
   });
 });

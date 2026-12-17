@@ -16,6 +16,7 @@ import {
   type Pt,
   wallTrim,
 } from './common';
+import { carved, pair, SPECIES, tube } from './species';
 
 /** A leaning ice crystal. */
 export function shard(
@@ -222,21 +223,37 @@ export function foxDen(c: Ctx): void {
     for (const z of [-1, 1])
       g.ball(0.45, mix(INK, Z.waterDeep.num, 0.35), { y: y + 0.3, z: z * 1.15, sz: 0.6 }, 1);
     const f = new Kit();
-    f.ball(0.55, ice, { y: 0.5, sy: 1.2, sz: 0.9 }); // haunches
-    f.ball(0.42, ice, { y: 1.1, z: 0.14, sy: 1.15 }); // chest
-    f.ball(0.3, pale, { y: 1.0, z: 0.34, sy: 1.2, sz: 0.6 }, 1);
-    f.ball(0.42, ice, { y: 1.75, z: 0.2, sy: 0.88 }); // head
-    const snout = new THREE.ConeGeometry(0.22, 0.5, 6);
-    snout.rotateX(Math.PI / 2);
-    f.add(snout, pale, { y: 1.65, z: 0.7 });
-    f.ball(0.07, INK, { y: 1.67, z: 0.96 }, 0);
-    for (const s of [-1, 1]) {
-      f.cone(0.19, 0.5, ice, { x: s * 0.26, y: 2.0, z: 0.12, rz: -s * 0.15 }, 4);
-      f.ball(0.055, INK, { x: s * 0.18, y: 1.85, z: 0.56 }, 0);
-      f.cyl(0.1, 0.11, 0.75, ice, { x: s * 0.2, z: 0.42 }, 6);
-    }
-    f.ball(0.3, ice, { x: 0.55, y: 0.35, z: 0.05, sz: 1.9, sy: 0.9 }); // tail round the feet
-    f.ball(0.22, WHITE, { x: 0.5, y: 0.35, z: 0.6 }, 1);
+    tube(f, (n, d) => (d.z > 0.6 && n > 0 ? pale : ice), [
+      [0, 0.1, -0.28, 0.36, 0.34],
+      [0, 0.5, -0.2, 0.39, 0.38],
+      [0, 1.0, 0.0, 0.29, 0.29],
+      [0, 1.4, 0.12, 0.22, 0.23],
+      [0, 1.7, 0.18, 0.17, 0.18],
+    ]);
+    pair(f, ice, [
+      [0.15, 1.0, 0.16, 0.14],
+      [0.16, 0.5, 0.32, 0.09],
+      [0.16, 0.08, 0.34, 0.08],
+      [0.16, 0.04, 0.46, 0.09, 0.05],
+    ]);
+    pair(f, ice, [
+      [0.26, 0.5, -0.25, 0.18, 0.26],
+      [0.37, 0.26, 0.02, 0.17],
+      [0.32, 0.07, 0.3, 0.1, 0.07],
+    ]);
+    tube(
+      f,
+      (n) => (n > 2 ? WHITE : ice),
+      [
+        [0.1, 0.12, -0.55, 0.1],
+        [0.5, 0.17, -0.5, 0.18],
+        [0.75, 0.18, -0.1, 0.21],
+        [0.68, 0.15, 0.28, 0.16],
+        [0.48, 0.1, 0.55, 0.02],
+      ],
+      7,
+    );
+    f.raw(carved(ice, SPECIES.arcticFox.head), { y: 1.82, z: 0.22, s: 2.3 });
     g.raw(f.build(), { y: y + 1.1, ry: Math.PI, s: 1.02 });
   });
 }

@@ -19,6 +19,7 @@ import {
   palm,
   wallTrim,
 } from './common';
+import { carved, tube, viperHead, type Section } from './species';
 
 export function cactus(k: Kit, p: Pt, y: number, s: number, ry: number): void {
   const g = new Kit();
@@ -65,11 +66,27 @@ export function tortoiseGarden(c: Ctx): void {
   for (let i = 0; i < 6; i++) scute((i / 6) * TAU, 0.66, 0.62);
   for (let i = 0; i < 9; i++) scute((i / 9) * TAU + 0.2, 1.22, 0.6);
   // Its head and feet: a stone tortoise, looking toward the plaza.
-  g.cyl(0.26, 0.34, 0.9, skin, { y: 0.42, z: 1.75, rx: 0.75 }, 7);
-  g.ball(0.46, skin, { y: 1.2, z: 2.35, sz: 1.2, sy: 0.9 }, 1);
+  tube(g, skin, [
+    [0, 0.5, 1.5, 0.4, 0.36],
+    [0, 0.85, 2.05, 0.3, 0.3],
+    [0, 1.15, 2.35, 0.38, 0.32],
+    [0, 1.1, 2.75, 0.3, 0.25],
+    [0, 1.0, 3.0, 0.15, 0.14],
+  ]);
+  g.box(0.44, 0.05, 0.4, INK, { y: 0.93, z: 2.75 });
   for (const s of [-1, 1]) {
-    g.ball(0.085, INK, { x: s * 0.27, y: 1.36, z: 2.66 }, 0);
-    for (const z of [-1.35, 1.3]) g.ball(0.46, skin, { x: s * 1.5, y: 0.12, z, sy: 0.75 }, 0);
+    g.box(0.06, 0.12, 0.14, INK, { x: s * 0.35, y: 1.2, z: 2.55, ry: s * 0.3 });
+    for (const z of [-1.2, 1.2])
+      tube(
+        g,
+        skin,
+        [
+          [s * 1.2, 0.55, z, 0.42],
+          [s * 1.85, 0.4, z * 1.15, 0.34],
+          [s * 1.9, 0.0, z * 1.2, 0.36],
+        ],
+        6,
+      );
   }
   c.k.raw(g.build(), { y: 0.5, ry: c.yaw + Math.PI, s: 0.68 });
   cactus(c.k, c.at(0.4, 0.76), PEN_GROUND_M, 0.75, 1);
@@ -107,23 +124,37 @@ export function snakeHouse(c: Ctx): void {
   const d = mix(c.tone.rock, Z.sand.num, 0.25);
   local(c, (g) => {
     const y = PEN_GROUND_M;
-    for (const [r, h, i] of [
-      [0.98, 0.28, 0],
-      [0.82, 0.76, 1],
-      [0.62, 1.2, 0],
-    ] as const)
-      g.add(new THREE.TorusGeometry(r, 0.31, 6, 14), i ? d : s, { y: y + h, rx: Math.PI / 2 });
     const f = new Kit();
-    f.cyl(0.24, 0.3, 1.1, s, { rx: 0.18 }, 7);
-    f.cyl(0.22, 0.24, 0.7, s, { y: 1.0, z: 0.2, rx: -0.2 }, 7);
-    f.ball(0.55, d, { y: 1.45, z: 0.05, sx: 1.15, sy: 1.15, sz: 0.3 }, 1); // hood
-    f.ball(0.36, s, { y: 1.85, z: 0.26, sy: 0.75, sz: 1.25 }, 1); // head
-    for (const x of [-1, 1]) {
-      f.ball(0.075, INK, { x: x * 0.21, y: 1.95, z: 0.56 }, 0);
-      f.ball(0.13, INK, { x: x * 0.3, y: 1.5, z: 0.2, sz: 0.5 }, 0);
+    // One body wound up on itself, then rearing into a spread hood.
+    const path: Section[] = [];
+    const n = 40;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const a = t * TAU * 2.7;
+      const r = 1.02 - 0.52 * t;
+      path.push([
+        Math.sin(a) * r,
+        0.24 + 1.0 * t ** 1.15,
+        Math.cos(a) * r,
+        0.06 + 0.2 * Math.min(1, t * 3),
+      ]);
     }
-    f.box(0.05, 0.02, 0.34, Z.desertAccent.num, { y: 1.72, z: 0.8 });
-    g.raw(f.build(), { y: y + 1.15, ry: Math.PI });
+    path.push(
+      [0, 1.55, 0.05, 0.27],
+      [0, 2.05, -0.08, 0.26, 0.21],
+      [0, 2.4, -0.12, 0.42, 0.16],
+      [0, 2.72, -0.06, 0.55, 0.13],
+      [0, 3.02, 0.06, 0.44, 0.14],
+      [0, 3.2, 0.2, 0.22, 0.16],
+    );
+    tube(f, (i, dir) => (dir.y > -0.1 && i % 4 === 0 ? d : s), path, 7);
+    for (const x of [-1, 1])
+      f.box(0.16, 0.2, 0.05, INK, { x: x * 0.28, y: 2.6, z: 0.07, rx: 0.25, rz: x * 0.3 });
+    f.raw(
+      carved(s, (g2) => viperHead(g2, 3)),
+      { y: 3.22, z: 0.22, rx: 0.1 },
+    );
+    g.raw(f.build(), { y, ry: Math.PI });
   });
 }
 

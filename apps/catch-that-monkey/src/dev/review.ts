@@ -22,7 +22,7 @@ import {
 import { mapById } from '../content/maps';
 import { centroid } from '../shared/render/blockout/poly';
 import { createZooModel } from '../shared/render/boundary';
-import type { PlazaStyle } from '../shared/render/models/plaza';
+import { SPECIES, speciesGeometry, type SpeciesId } from '../shared/render/models/animals';
 import { Kit, PALETTE, PLAYER_COLORS } from '../shared/render/kit';
 import { heightAt } from '../shared/sim/geom';
 import { theme } from '../shared/theme';
@@ -414,7 +414,62 @@ names.forEach((name, row) => {
     renderer.render(s, cam);
   }
 });
-if (ZOO) zooShot(ZOO);
+if (ZOO === 'animals') animalSheet();
+else if (ZOO) zooShot(ZOO);
+
+/** `?zoo=animals`: every species alone, side-on and three-quarter (`only=a,b`, `t=`, `cell=`). */
+function animalSheet(): void {
+  const only = q.get('only')?.split(',');
+  const ids = (Object.keys(SPECIES) as SpeciesId[]).filter((id) => !only || only.includes(id));
+  const cols = Number(q.get('cols') ?? 3) * 2;
+  const rows = Math.ceil((ids.length * 2) / cols);
+  renderer.setSize(cols * CELL, rows * CELL, false);
+  canvas.style.width = `${cols * CELL}px`;
+  canvas.style.height = `${rows * CELL}px`;
+  const t = Number(q.get('t') ?? 0.4);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  ids.forEach((id, i) => {
+    const s = stage();
+    const g = speciesGeometry(id);
+    const body = new THREE.Mesh(g.body, material);
+    const head = new THREE.Mesh(g.head, material);
+    body.castShadow = head.castShadow = true;
+    const p = SPECIES[id].idle(t);
+    head.position.set(...SPECIES[id].neck);
+    head.rotation.set(p.nod ?? 0, (p.turn ?? 0) * 0.4, 0, 'YXZ');
+    body.add(head);
+    s.add(body);
+    const box = new THREE.Box3().setFromObject(body);
+    const mid = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3()).length();
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 60);
+    for (const k of [0, 1]) {
+      const a = k ? 0.65 : Math.PI / 2;
+      const d = size * 1.95;
+      cam.position.set(
+        mid.x + Math.sin(a) * d,
+        mid.y + size * (k ? 0.75 : 0.2),
+        mid.z + Math.cos(a) * d,
+      );
+      cam.lookAt(mid);
+      const c = (i * 2 + k) % cols;
+      const row = Math.floor((i * 2 + k) / cols);
+      renderer.setViewport(c * CELL, (rows - 1 - row) * CELL, CELL, CELL);
+      renderer.setScissor(c * CELL, (rows - 1 - row) * CELL, CELL, CELL);
+      renderer.render(s, cam);
+    }
+    const lab = document.createElement('div');
+    Object.assign(lab.style, {
+      position: 'absolute',
+      left: `${((i * 2) % cols) * CELL + 6}px`,
+      top: `${Math.floor((i * 2) / cols) * CELL + 4}px`,
+      font: '600 14px system-ui, sans-serif',
+      color: '#14161a',
+    });
+    lab.textContent = id;
+    document.body.appendChild(lab);
+  });
+}
 
 /**
  * `?zoo=<map id>`: the dressed zoo from any camera. `cam=x,y,z&look=x,y,z&fov=` is a free camera;
@@ -436,7 +491,7 @@ function zooShot(id: string): void {
   const t = Number(q.get('t') ?? 1);
   const s = stage();
   s.remove(s.children.at(-1)!); // the review stand
-  const zoo = createZooModel(map, (q.get('plaza') ?? undefined) as PlazaStyle | undefined);
+  const zoo = createZooModel(map);
   zoo.update(t);
   s.add(zoo.root);
   const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 50), W / H, 0.1, 400);

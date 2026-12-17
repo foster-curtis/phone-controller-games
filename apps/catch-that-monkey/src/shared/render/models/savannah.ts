@@ -1,6 +1,6 @@
 // Savannah blocks (SPEC §6.5, §6.17): enclosures and natural landmarks by silhouette kind.
 import * as THREE from 'three';
-import { Kit } from '../kit';
+import type { Kit } from '../kit';
 import {
   INK,
   local,
@@ -17,6 +17,7 @@ import {
   type Pt,
   wallTrim,
 } from './common';
+import { statue } from './species';
 
 /** An acacia: a forked trunk under a wide, flat, two-layer crown. */
 export function acacia(c: Ctx, p: Pt, y: number, h: number, r: number): void {
@@ -210,21 +211,7 @@ export function meerkatMound(c: Ctx): void {
     burrow(0, 0.3, 1.45);
     burrow(-3.3, 0.5, 1.0);
     burrow(3.4, 0.2, 0.95);
-    const f = new Kit();
-    f.ball(0.48, s, { y: 0.55, sy: 1.25, sz: 0.85 });
-    f.ball(0.38, s, { y: 1.25, sy: 1.4, sz: 0.82 });
-    f.ball(0.28, mix(s, WHITE, 0.35), { y: 1.0, z: 0.2, sy: 1.9, sz: 0.6 }, 1);
-    f.ball(0.36, s, { y: 2.0, z: 0.05, sy: 0.92 });
-    f.ball(0.18, mix(s, WHITE, 0.35), { y: 1.92, z: 0.36, sz: 1.3 }, 1);
-    f.ball(0.06, INK, { y: 1.96, z: 0.6 }, 0);
-    for (const x of [-1, 1]) {
-      f.ball(0.12, INK, { x: x * 0.16, y: 2.07, z: 0.3, sz: 0.5 }, 0);
-      f.ball(0.045, WHITE, { x: x * 0.16, y: 2.1, z: 0.37 }, 0);
-      f.ball(0.1, INK, { x: x * 0.34, y: 2.12, z: -0.02, sx: 0.6 }, 0);
-      f.cyl(0.08, 0.09, 0.6, s, { x: x * 0.3, y: 1.1, z: 0.28, rx: 0.5, rz: x * 0.2 }, 5);
-      f.ball(0.17, s, { x: x * 0.24, y: 0.08, z: 0.3, sz: 1.5, sy: 0.6 }, 0);
-    }
-    g.raw(f.build(), { z: 0.3, y: y + 0.78, ry: Math.PI, s: 1.02 });
+    statue(g, 'meerkat', s, { z: 0.3, y: y + 0.76, ry: Math.PI, s: 3.5 });
     tussock(g, -5.0, -0.2, y, 0.8, 0.25, 7);
   });
 }

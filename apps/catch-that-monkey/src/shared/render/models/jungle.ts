@@ -17,33 +17,22 @@ import {
   palm,
   wallTrim,
 } from './common';
+import { carved, SPECIES, statue } from './species';
 
 export function gorillaGrove(c: Ctx): void {
   pen(c);
   wallTrim(c);
-  // The core: a mossy boulder carved like a gorilla's head and shoulders, facing the plaza.
-  const t = c.tone;
-  const g = new Kit();
-  const stone = t.rock;
-  const pale = mix(t.rockLight, WHITE, 0.15);
-  g.ball(1.55, stone, { y: 1.0, sx: 1.2, sy: 0.95, sz: 0.85 }); // shoulders
-  g.ball(1.12, stone, { y: 2.75, sx: 0.98, sy: 1.08, sz: 0.92 }); // head
-  g.ball(0.62, stone, { y: 3.8, z: -0.12, sx: 0.85, sy: 0.75, sz: 1.1 }, 1); // crest
-  g.box(1.65, 0.34, 0.5, mix(stone, INK, 0.2), { y: 2.95, z: 0.78, rx: 0.12 }); // brow
-  g.ball(0.62, pale, { y: 2.2, z: 0.78, sx: 1.15, sy: 0.82, sz: 0.75 }, 1); // muzzle
-  for (const s of [-1, 1]) {
-    g.ball(0.17, INK, { x: s * 0.36, y: 2.78, z: 0.98 }, 0); // eye hollows
-    g.ball(0.1, INK, { x: s * 0.15, y: 2.42, z: 1.2 }, 0); // nostrils
-    g.ball(0.3, stone, { x: s * 1.08, y: 2.75, sx: 0.5 }, 0); // ears
-    g.ball(0.68, stone, { x: s * 1.45, y: 0.9, z: 0.25, sy: 1.15 }, 1); // arms
-  }
-  g.box(0.72, 0.07, 0.1, INK, { y: 1.98, z: 1.2 }); // mouth
-  g.ball(0.66, Z.foliage.num, { y: 4.1, z: -0.2, sy: 0.4 }, 1); // moss cap
-  g.ball(0.5, Z.foliageDark.num, { x: -1.2, y: 1.95, z: -0.2, sy: 0.4 }, 1);
-  c.k.raw(g.build(), { y: 0.42, ry: c.yaw + Math.PI, s: 0.68 });
+  // The core: a silverback in mossy stone, up on his knuckles on a plinth, facing the plaza.
+  const stone = mix(c.tone.rock, Z.stone.num, 0.35);
+  local(c, (g) => {
+    g.cyl(1.25, 1.4, 0.45, mix(stone, INK, 0.2), { z: 0.15, y: 0.4, sz: 1.15 }, 8);
+    statue(g, 'gorilla', stone, { z: 0.35, y: 0.85, ry: Math.PI, s: 1.85 });
+    g.cyl(0.28, 0.5, 0.12, Z.foliage.num, { y: 2.78, z: 0.02, rx: -0.35 }, 7);
+    g.cyl(0.35, 0.5, 0.1, Z.foliageDark.num, { x: 0.8, y: 0.83, z: 0.9 }, 7);
+  });
   for (const [a, f] of [
     [0.4, 0.66],
-    [-0.5, 0.7],
+    [-1.95, 0.74],
     [2.1, 0.72],
   ] as const)
     leafFan(c, c.at(a, f), PEN_GROUND_M, 7, 1.0, Z.foliageDark.num, 0.75);
@@ -140,13 +129,13 @@ export function tigerTemple(c: Ctx): void {
       g.box(0.8, 1.1, 0.1, INK, { y: y + 0.55, z: z * 1.0 });
       for (let i = 0; i < 3; i++)
         g.box(1.1, 0.24 * (3 - i), 0.24, s, { y, z: z * (1.42 + i * 0.22) });
-      // The face: ears, brow and a mouth band, cut in relief.
-      g.ball(0.4, Z.stone.num, { y: y + 2.5, z: z * 0.72, sz: 0.5, sx: 1.15 }, 1);
-      for (const x of [-1, 1]) {
-        g.ball(0.14, Z.stone.num, { x: x * 0.34, y: y + 2.85, z: z * 0.74, sz: 0.5 }, 0);
-        g.ball(0.07, INK, { x: x * 0.17, y: y + 2.58, z: z * 0.92 }, 0);
-        g.box(0.22, 0.04, 0.05, INK, { x: x * 0.3, y: y + 2.4, z: z * 0.9, rz: x * 0.2 });
-      }
+      // The face over the door: a tiger's head in stone.
+      g.raw(carved(Z.stone.num, SPECIES.tiger.head), {
+        y: y + 2.5,
+        z: z * 0.72,
+        ry: z < 0 ? Math.PI : 0,
+        s: 1.5,
+      });
     }
     for (const [x, z, h] of [
       [2.7, -1.5, 2.3],
