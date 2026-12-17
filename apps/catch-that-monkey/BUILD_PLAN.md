@@ -1426,6 +1426,7 @@ Rules:
 - [x] Pre-flight green (S2)
 - [x] Pre-flight green (S3)
 - [x] Pre-flight green (S4)
+- [x] Pre-flight green (S8)
 - [x] Rev 7 plan update (BUILD_PLAN.md) committed and pushed
 - [x] User answered the rev 7 open questions Q1–Q8 (§8 `[plan] rev 7 answers`)
 - [x] User approved [R]: rev 7 plan and the one-time freeze exception; Q9 and the bushes answered (2026-12-15)
@@ -1493,7 +1494,7 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR1-fix-1**
   - [x] Simple, clockwise outlines (blocks clipped, ramp tops along the ring edge, feet tucked) + a map check over every polygon on `zoo-r2`/`r3`/`r4` and the fixture
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR2**
   - [x] Slides for every body (never catchable), ledges, the ledge rule + tests
   - [x] Frozen head start, `go`, events, stats + tests
