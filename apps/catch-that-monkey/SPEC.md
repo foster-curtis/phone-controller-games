@@ -565,7 +565,14 @@ Spike branch `spike/catch-that-monkey-3d` (never merged); code and full notes in
 - **Phone result:** see "Phone results (C1, 2026-12-14)" below.
 - **Sizes (gzip):** `tv.html` JS ~180 KB; monkey phone initial JS ~2 KB, lazy scene chunk ~179 KB (three.js is ~150 KB of it). Keeper phones never load it.
 - **Decision:** 3D with three.js, art built in code (decisions #53, #54).
-- **Phone numbers below are from the pre-rev 7 zoo** (about 31 draw calls). They are re-measured on `zoo-r4` at C3 (`/spike?debug=1` on the same phone) and recorded here then.
+- **C3 re-measure (2026-12-17, `zoo-r4`, `/spike`):**
+  - **Device:** Android 10, Adreno 650 (ANGLE, OpenGL ES 3.2), Edge 158 (Chromium 158)
+  - **Network:** RTT 58 ms; snapshots 0.0 Hz · 143 B; prediction error 0.00 m · p95 0.00 m
+  - **Render:** FPS 60 · frame p95 16.8 ms; predict on · resyncs 0 · unacked 600
+  - **Quality:** dpr 1.50 (cap 1.5) · shadows blob · far 60 m · fps display
+  - **Scene:** 52 draw calls · 23.5k tris · blocks 48/48
+  - **User verdict:** approved (C3).
+  - The snapshot rate 0.0 Hz and unacked 600 point to the spike page receiving no host snapshots during the copy (prediction ran alone, so the 0.00 m error is not a real measurement); re-check prediction error at C4 with the wired round.
 - **Worth carrying into the app:** the sim (`src/sim/`, with its tests), the map data and layout validator (updated for fixed gate positions, #55), the split-screen renderer, follow cameras, catch-cam angle picker, overview map, the bench and HUD as debug tools, and the procedural art as the starting point for the art pass.
 - **Known issues to fix in the build:** follow cameras can be blocked by trees or buildings for a moment (no fade-out or pull-in yet); camera-relative steering drifts when the camera turns behind the character (compare with `?cam=fixed`); keeper bots bunch up; the escape intro and door rattle aren't built.
 
