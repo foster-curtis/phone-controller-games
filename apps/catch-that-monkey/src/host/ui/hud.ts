@@ -87,10 +87,10 @@ export function createQuadrantOverlay(): { el: HTMLElement; update(o: QuadrantOv
   };
 }
 
-/** One keeper's quadrant: tag top left, meter bottom center, countdown center, "Reconnecting…". */
+/** One keeper's quadrant: tag in the outer top corner, meter bottom center, countdown center, "Reconnecting…". */
 export function createQuadrant(): {
   el: HTMLElement;
-  update(rect: Rect, vm: QuadrantVM, overlay: QuadrantOverlay): void;
+  update(rect: Rect, vm: QuadrantVM, overlay: QuadrantOverlay, screenW?: number): void;
 } {
   const el = h('div', 'tv-quad');
   el.dataset.role = 'quadrant';
@@ -102,8 +102,11 @@ export function createQuadrant(): {
   el.append(tag.el, overlay.el, meter.el, reconnect);
   return {
     el,
-    update(rect, vm, o) {
+    update(rect, vm, o, screenW = rect.x * 2 + rect.w) {
       place(el, rect);
+      // Right-half views carry the tag in their top-right corner, clear of the timer and the
+      // central overview map (C3 note, CTMR5-fix-2).
+      el.dataset.side = rect.x + rect.w / 2 > screenW / 2 ? 'right' : 'left';
       tag.update(vm.name, vm.color);
       meter.update(vm.distanceM);
       // The meter stays off until "GO!" (§6.9, #84): the head start shows only the cover.
@@ -166,7 +169,12 @@ export function createHud(): Hud {
         el.insertBefore(q.el, timer.el);
       }
       for (const extra of quads.splice(model.quadrants.length)) extra.el.remove();
-      model.quadrants.forEach((q, i) => quads[i]!.update(q.rect, q.vm, overlay));
+      // The quadrants tile the screen, so its width is the far edge of the rects given.
+      const screenW = Math.max(
+        ...model.quadrants.map((q) => q.rect.x + q.rect.w),
+        model.panel ? model.panel.x + model.panel.w : 0,
+      );
+      model.quadrants.forEach((q, i) => quads[i]!.update(q.rect, q.vm, overlay, screenW));
 
       el.dataset.keepers = String(model.keepers);
       panel.el.hidden = model.panel === null;

@@ -295,6 +295,12 @@ body {
     inset 0 calc(-1 * var(--bevel-edge-small)) 0 var(--surface-edge);
 }
 
+/* Right-half views: the tag sits in the top-right corner, same inset (C3 note). */
+.tv-quad[data-side='right'] > .tv-tag {
+  left: auto;
+  right: var(--space-3);
+}
+
 .tv-meter {
   position: absolute;
   bottom: var(--space-3);

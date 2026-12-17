@@ -1519,6 +1519,9 @@ Rules:
   - [x] Round machine (map by count, `go`, survival from GO) + tests
   - [x] TV HUD (covered head start, meter off until GO) + phone screens + tests (checks pending CTMR1/CTMR4: title scene on `zoo-r3` shows the fixture until they merge)
   - [x] Merged to `catch-that-monkey` and pushed
+- **CTMR5-fix-2**
+  - [x] Right-half keepers' name tags in the top-right corner (2/3/4 layouts) + tests
+  - [ ] Merged to `catch-that-monkey` and pushed
 - **CTMR6**
   - [x] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
   - [x] Harness on all sizes; `reports/balance-c3.md`
@@ -1940,6 +1943,7 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR5] decision: the keeper phone keeps the raw stick vector and sends zero while `headStart` shows, then sends it at once on `keeper` (a held thumb counts from GO), because the host's 250 ms staleness rule needs a steady stream and #84 makes the stick inert.
 - [CTMR5] decision: the title scene reads `mapById('zoo-r3') ?? FIXTURE_MAP`, staged from `plaza.center`, `fountainRadius` and `plaza.height`, because CTMR1 may not be merged yet; no contract changed.
 - [CTMR5-fix-1] decision: a `miss` with `blocked` set still counts in `dives`/`misses` but is skipped for the closest near-miss, because SPEC §6.11 lists dives and misses unqualified and rev 7 answers Q5 only excludes blocked dives from the near-miss stat.
+- [CTMR5-fix-2] decision: a quadrant is on the right when its rect center x is past half the screen width, and the width is the far edge of the rects the HUD is given (they tile the screen), so no new contract; only the tag mirrors (the meter is bottom center and never collides).
 - [CTMR2] decision: a slide starts when a running body is on the uphill side of the top line, within the lane's width, its own run velocity points downhill and this tick's run would bring its front edge to the top line (`slideEntered`, `src/shared/sim/slides.ts`), because "walking into the top" needs a test that works where a ledge already stops bodies just short of the top (the fixture) and where nothing does.
 - [CTMR2] decision: the sim adds its own thin barrier across each slide's top (lane-wide, 0.3 m down the lane) to its colliders, because a dive, a downed keeper or a body walking up the lane must stop at the top whatever the map's ledges do there (rev 7 answers Q6); CTMR1's colliders need not provide it.
 - [CTMR2] decision: a slider follows the path entry point → the lane's points after its top → `bottom` at exactly `slideSpeedMult` × `runSpeed` per tick (the landing tick may be shorter); `Move.from` is the entry point, `Move.to` the bottom, `start` the tick before the entry tick and `end` the landing tick, and `slidePosAt(map, move, tick)` gives the position (fractional ticks allowed) for the viewer and renderers, because `Move` has no lane field and the id finds the lane.
