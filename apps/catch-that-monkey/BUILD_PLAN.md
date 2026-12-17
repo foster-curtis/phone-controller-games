@@ -1543,7 +1543,7 @@ Rules:
   - [x] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
   - [x] Phone wiring (keeper sender, monkey chunk, seq inputs)
   - [x] Spike removed; round + guards e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C4 (slice, 3 people in a room)
 - **CTM11**
   - [ ] Lobby rules, room full, late joins + tests
