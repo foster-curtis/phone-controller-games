@@ -374,6 +374,26 @@ body {
   justify-content: center;
   gap: var(--space-3);
   padding: var(--space-4);
+  /* The overview map is drawn on the stage canvas under this DOM; punch its rect out of the panel
+     so the map reads above it (CTMR5-fix-3). The hole is set in px by hud.ts. */
+  -webkit-mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+  mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+  -webkit-mask-size:
+    100% 100%,
+    var(--hole-w, 0) var(--hole-h, 0);
+  mask-size:
+    100% 100%,
+    var(--hole-w, 0) var(--hole-h, 0);
+  -webkit-mask-position:
+    0 0,
+    var(--hole-x, 0) var(--hole-y, 0);
+  mask-position:
+    0 0,
+    var(--hole-x, 0) var(--hole-y, 0);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
 }
 
 .tv-clock {

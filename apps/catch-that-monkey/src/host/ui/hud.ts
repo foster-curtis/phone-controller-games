@@ -117,13 +117,21 @@ export function createQuadrant(): {
   };
 }
 
+function intersect(a: Rect, b: Rect): Rect | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
 /**
  * The panel quadrant (3 keepers, decision #47): a big round clock, the logo and the room code. Calm
  * and mostly static.
  */
 export function createPanel(): {
   el: HTMLElement;
-  update(rect: Rect, timerMs: number, code: string | null): void;
+  update(rect: Rect, timerMs: number, code: string | null, overview?: Rect | null): void;
 } {
   const el = h('div', 'tv-panel block-surface');
   el.dataset.role = 'panel';
@@ -137,8 +145,15 @@ export function createPanel(): {
   el.append(clock, logo, codeEl);
   return {
     el,
-    update(rect, timerMs, code) {
+    update(rect, timerMs, code, overview = null) {
       place(el, rect);
+      // The overview map (drawn on the stage canvas, under the DOM) shows through a hole in the
+      // panel where they overlap, so the map sits above the panel (CTMR5-fix-3).
+      const hole = overview ? intersect(rect, overview) : null;
+      el.style.setProperty('--hole-x', `${hole ? hole.x - rect.x : 0}px`);
+      el.style.setProperty('--hole-y', `${hole ? hole.y - rect.y : 0}px`);
+      el.style.setProperty('--hole-w', `${hole ? hole.w : 0}px`);
+      el.style.setProperty('--hole-h', `${hole ? hole.h : 0}px`);
       setText(clock, formatClock(timerMs));
       setText(codeEl, code ?? '');
     },
@@ -178,7 +193,7 @@ export function createHud(): Hud {
 
       el.dataset.keepers = String(model.keepers);
       panel.el.hidden = model.panel === null;
-      if (model.panel) panel.update(model.panel, model.timerMs, model.code);
+      if (model.panel) panel.update(model.panel, model.timerMs, model.code, model.overview);
 
       // The timer: top center for 2 and 4 keepers; large in the panel for 3 (§6.12).
       timer.el.hidden = model.timerRect === null;
