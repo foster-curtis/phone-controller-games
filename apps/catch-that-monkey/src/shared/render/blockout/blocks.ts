@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Block, MapDef } from '../../../content/maps/types';
 import { heightAt, type Vec2 } from '../../sim/geom';
 import { BIOME_COLORS, FEATURE_COLORS } from './colors';
+import { dressBlock } from '../models/dress';
 import { GeoBuilder } from './mesh';
 import { centroid, inset } from './poly';
 
@@ -38,6 +39,8 @@ export function groundUnder(map: MapDef, outline: readonly Vec2[]): number {
 
 /** One block as one mesh named `block-<id>` (`userData.blockId`). */
 export function buildBlockMesh(map: MapDef, block: Block, material: THREE.Material): THREE.Mesh {
+  const dressed = dressBlock(map, block);
+  if (dressed) return blockMesh(block, dressed, material);
   const b = new GeoBuilder();
   const accent = BIOME_COLORS[block.biome].accent;
   const floor = block.floorHeight;
@@ -57,7 +60,15 @@ export function buildBlockMesh(map: MapDef, block: Block, material: THREE.Materi
     for (const k of block.kiosks)
       b.prism(k, floor - 0.05, floor + BLOCK_SIZES.kioskM, FEATURE_COLORS.ledge, accent);
   }
-  const mesh = new THREE.Mesh(b.geometry(), material);
+  return blockMesh(block, b.geometry(), material);
+}
+
+function blockMesh(
+  block: Block,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.name = `block-${block.id}`;
   mesh.userData['blockId'] = block.id;
   mesh.castShadow = true;

@@ -5,11 +5,9 @@ import type { MapDef, Slide } from '../../../content/maps/types';
 import { heightAt, type Vec2 } from '../../sim/geom';
 import { FEATURE_COLORS } from './colors';
 import type { GeoBuilder } from './mesh';
-import { band, centroid, circlePts } from './poly';
+import { band, centroid } from './poly';
 
 export const FEATURE_SIZES = {
-  /** The fountain's rim above the plaza (m). */
-  fountainM: 0.8,
   /** Water sits this far over the ground under it (m). */
   waterLiftM: 0.04,
   /** A slide lane rides this far over the ground at its ends (m). */
@@ -21,18 +19,6 @@ export const FEATURE_SIZES = {
   /** The octagon wall's height above the highest ground beside it (m). */
   wallM: 2.2,
 } as const;
-
-/** The fountain: a round block on the plaza, its top the water's color. */
-export function addFountain(map: MapDef, b: GeoBuilder): void {
-  const p = map.plaza;
-  b.prism(
-    circlePts(p.center, p.fountainRadius, 16),
-    p.height - 0.05,
-    p.height + FEATURE_SIZES.fountainM,
-    FEATURE_COLORS.ledge,
-    FEATURE_COLORS.water,
-  );
-}
 
 /** Water outlines, flat just over the ground at their centers. */
 export function addWater(map: MapDef, b: GeoBuilder): void {

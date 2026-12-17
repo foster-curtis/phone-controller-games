@@ -19,7 +19,11 @@ import {
   type KeeperPose,
   type MonkeyPose,
 } from '../shared/render/characters';
+import { mapById } from '../content/maps';
+import { centroid } from '../shared/render/blockout/poly';
+import { createZooModel } from '../shared/render/boundary';
 import { Kit, PALETTE, PLAYER_COLORS } from '../shared/render/kit';
+import { heightAt } from '../shared/sim/geom';
 import { theme } from '../shared/theme';
 
 const q = new URLSearchParams(location.search);
@@ -182,17 +186,111 @@ const ANIMS: Record<string, Anim> = {
     dur: 2,
     height: 1.6,
   },
+  monkeyKeySwipe: {
+    label: 'Monkey key swipe',
+    rig: 'monkey',
+    pose: (p) => ({ kind: 'keySwipe', t: p * 0.9 }),
+    dur: 0.9,
+    height: 1.5,
+  },
+  monkeyHatShove: {
+    label: 'Monkey hat shove',
+    rig: 'monkey',
+    pose: (p) => ({ kind: 'hatShove', t: p * 0.75 }),
+    dur: 0.75,
+    height: 2.2,
+  },
+  monkeySlide: {
+    label: 'Monkey slide',
+    rig: 'monkey',
+    pose: (p) => ({ kind: 'slide', p }),
+    dur: 0.8,
+    height: 1.3,
+  },
+  introScene: {
+    label: 'Intro: swipes the keys, then shoves the hat down',
+    rig: 'keeper',
+    pose: () => ({ kind: 'idle' }),
+    dur: 2.2,
+    height: 2.2,
+    noFloor: true,
+    centerZ: 0.3,
+    extra: (s, rig) => {
+      const keeper = rig as KeeperRig;
+      const monkey = new MonkeyRig();
+      s.add(monkey.root);
+      return (p) => {
+        const t = p * 2.2;
+        const shove = t - 1.05;
+        // Swipe at the belt, hop round to the front, then up at the hat.
+        const k = smooth(seg(t, 0.6, 1.05));
+        monkey.root.position.set(lerp(0.35, 0, k), 0, lerp(0.75, 0.62, k));
+        monkey.root.rotation.y = lerp(-2.7, Math.PI, k);
+        monkey.root.position.y = monkey.pose(
+          shove < 0 ? { kind: 'keySwipe', t } : { kind: 'hatShove', t: Math.min(shove, 0.79) },
+          t,
+        );
+        const kp: KeeperPose =
+          t < 0.3
+            ? { kind: 'idle' }
+            : shove < 0.36
+              ? { kind: 'huh', t: t - 0.3 }
+              : { kind: 'hatDown', t: shove - 0.36 };
+        keeper.root.position.y = keeper.pose(kp, t);
+      };
+    },
+  },
+  keeperHuh: {
+    label: 'Keeper huh?',
+    rig: 'keeper',
+    look: 'woman',
+    pose: (p) => ({ kind: 'huh', t: p * 0.9 }),
+    dur: 0.9,
+    height: 1.9,
+  },
+  keeperHatDown: {
+    label: 'Keeper hat down: tugging at it',
+    rig: 'keeper',
+    pose: (p) => ({ kind: 'hatDown', t: p * 1.5 }),
+    dur: 1.5,
+    height: 1.9,
+  },
+  womanHatDown: {
+    label: 'Keeper (woman) hat down',
+    rig: 'keeper',
+    look: 'woman',
+    pose: (p) => ({ kind: 'hatDown', t: p * 1.5 }),
+    dur: 1.5,
+    height: 1.9,
+  },
+  keeperHatPop: {
+    label: 'Keeper hat pop (GO!)',
+    rig: 'keeper',
+    pose: (p) => ({ kind: 'hatPop', p }),
+    dur: 0.8,
+    height: 2.5,
+  },
+  keeperSlide: {
+    label: 'Keeper slide',
+    rig: 'keeper',
+    pose: (p) => ({ kind: 'slide', p }),
+    dur: 0.8,
+    height: 2.5,
+  },
 };
 
-const names = (q.get('anims') ?? Object.keys(ANIMS).join(',')).split(',').filter((n) => ANIMS[n]);
+const ZOO = q.get('zoo');
+const names = ZOO
+  ? []
+  : (q.get('anims') ?? Object.keys(ANIMS).join(',')).split(',').filter((n) => ANIMS[n]);
 
 const canvas = document.createElement('canvas');
 document.body.style.margin = '0';
 document.body.style.background = theme.color.background.hex;
 document.body.appendChild(canvas);
-const W = CELL * FRAMES;
+const W = ZOO ? Number(q.get('w') ?? 960) : CELL * FRAMES;
 const LABEL = 22;
-const H = names.length * (CELL + LABEL);
+const H = ZOO ? Number(q.get('h') ?? 540) : names.length * (CELL + LABEL);
 canvas.style.width = `${W}px`;
 canvas.style.height = `${H}px`;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -315,5 +413,72 @@ names.forEach((name, row) => {
     renderer.render(s, cam);
   }
 });
+if (ZOO) zooShot(ZOO);
+
+/**
+ * `?zoo=<map id>`: the dressed zoo from any camera. `cam=x,y,z&look=x,y,z&fov=` is a free camera;
+ * `block=<id>` stands at the game's follow distance looking at one block (`from=` degrees round it,
+ * 0 = from the plaza side); `who=x,z,yaw;…` puts keepers down for scale, `monkey=x,z,yaw` the monkey.
+ */
+function zooShot(id: string): void {
+  const map = mapById(id);
+  if (!map) throw new Error(`No map ${id}`);
+  const nums = (key: string) => q.get(key)?.split(',').map(Number);
+  const t = Number(q.get('t') ?? 1);
+  const s = stage();
+  s.remove(s.children.at(-1)!); // the review stand
+  const zoo = createZooModel(map);
+  zoo.update(t);
+  s.add(zoo.root);
+  const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 50), W / H, 0.1, 400);
+  const block = map.blocks.find((b) => b.id === q.get('block'));
+  const target = new THREE.Vector3(...(nums('look') ?? [map.center.x, 0, map.center.z]));
+  if (block) {
+    const o = centroid(block.outline);
+    const a =
+      Math.atan2(map.center.x - o.x, map.center.z - o.z) +
+      (Number(q.get('from') ?? 0) * Math.PI) / 180;
+    const d = Number(q.get('dist') ?? 11);
+    target.set(o.x, block.floorHeight + 1.6, o.z);
+    cam.position.set(
+      o.x + Math.sin(a) * d,
+      block.floorHeight + Number(q.get('up') ?? 6.2),
+      o.z + Math.cos(a) * d,
+    );
+  } else cam.position.set(...((nums('cam') ?? [54.5, 60, 110]) as [number, number, number]));
+  cam.lookAt(target);
+  const put = (root: THREE.Object3D, lift: number, [x, z, yaw]: number[]) => {
+    root.position.set(x!, heightAt(map, x!, z!) + lift, z!);
+    root.rotation.y = yaw ?? 0;
+    s.add(root);
+  };
+  (q.get('who') ?? '')
+    .split(';')
+    .filter(Boolean)
+    .forEach((w, i) => {
+      const k = new KeeperRig(PLAYER_COLORS[i % PLAYER_COLORS.length]!, i % 2 ? 'woman' : 'man');
+      put(k.root, k.pose({ kind: 'run', speed: 5.5, stride: 1 + i }, t), w.split(',').map(Number));
+    });
+  const m = nums('monkey');
+  if (m) {
+    const rig = new MonkeyRig();
+    put(rig.root, rig.pose({ kind: 'run', speed: 5.5, stride: 1.2 }, t), m);
+  }
+  const sun = s.children.find((o) => o instanceof THREE.DirectionalLight) as THREE.DirectionalLight;
+  sun.position.set(target.x - 14, 30, target.z + 16);
+  sun.target.position.copy(target);
+  s.add(sun.target);
+  const box = Number(q.get('shadow') ?? 22);
+  Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box, far: 90 });
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.normalBias = 0.08;
+  sun.shadow.bias = -0.0015;
+  renderer.setViewport(0, 0, W, H);
+  renderer.setScissor(0, 0, W, H);
+  renderer.render(s, cam);
+  report['zoo'] = { floor: [] };
+  document.body.dataset['calls'] = String(renderer.info.render.calls);
+  document.body.dataset['triangles'] = String(renderer.info.render.triangles);
+}
 (window as unknown as { __review: unknown }).__review = report;
 document.body.dataset.ready = '1';

@@ -8,30 +8,41 @@ Source: the 3D spike and art passes 1–3 on branch [`art/catch-that-monkey`](ht
 
 All paths are under `src/shared/render/`. Status: **reviewed** = Foster reviewed it in the art passes; **spike** = spike art, not yet through an art pass; **missing** = not built.
 
-| Piece | File: class / function | SPEC | Status |
-|---|---|---|---|
-| Monkey (rig, ~1.2 m, 0.66 scale) | `characters.ts`: `MonkeyRig`, `MONKEY_SCALE` | §6.8, §6.17, #66 | Reviewed (passes 1–3: tuft, smaller monkey) |
-| Monkey animations: idle, run, gate climb, vine swing, caught (struggle in the net), victory dance waving the keys | `MonkeyRig.pose()` (`MonkeyPose`) | §6.8, §6.10, §6.17 | Reviewed; victory dance not re-checked since pass 3 |
-| Monkey key ring (held in the dance) | `MonkeyRig` (keys built in the hand) | §6.17 | Spike |
-| Keeper, man and woman looks, hat in the player color | `characters.ts`: `KeeperRig(color, 'man' \| 'woman')`, `KeeperLook` | §6.13, §6.17, #60, #65 | Reviewed (passes 1–2: organic body, elbows and knees, two looks) |
-| Keeper animations: idle, run, dive (leap), get up (after a miss), gloat (foot on the handle), cheer (net on the back), slump | `KeeperRig.pose()` (`KeeperPose`) | §6.9, §6.10, §6.17, #62–#64 | Reviewed (pass 2) |
-| Carried net (~0.85 m handle, ~0.68 m hoop, see-through) | `characters.ts`: `buildNet()`; `kit.ts`: `netMaterial()` | §6.17, #66 | Reviewed (pass 3, back to the pass-2 size) |
-| Catch net over the caught monkey (~1 m hoop, deep bag) | `characters.ts`: `CatchNet`, `CATCH_R`, `gloatSpot()` | §6.9, #66 | Reviewed (pass 3; ≤ 5% of the monkey outside) |
-| Catch ending timing (THWOMP, get up, gloat) | `world.ts`: `World.update()`, `SLAM_S`; `characters.ts`: `CATCH_GETUP_S` | §6.9, #64 | Reviewed (pass 2) |
-| Primitive kit, shared flat material, blob shadow | `kit.ts`: `Kit`, `flatMaterial`, `blobShadow()`, `PALETTE` | §5, §6.17 | Spike |
-| Ground, paths, sand, outer scenery | `zoo.ts`: `addGround()`, `addTree()`, `addPalm()` | §6.5, §6.17 | Spike |
-| Hedges, stone walls, wooden fences | `zoo.ts`: `addLine()` | §6.5 | Spike |
-| Gates, open and closed (slate; closed: bars, X brace, brass padlock and caps; open: leaves swung open under an arch) | `zoo.ts`: `addGate()`, `buildGate()` | §6.6, §6.17 | Reviewed (pass 1, brand palette) |
-| Vines (two trunks, a catenary, four always-drawn hanging ropes that follow the monkey's hands) | `zoo.ts`: `addVine()`, `buildVine()`, `updateVine()` | §6.6, #56 | Reviewed (pass 1) |
-| Monkey enclosure with its door | `zoo.ts`: `addEnclosure()` | §6.5, #57 | Spike (no lockable-door animation) |
-| Landmarks: gift shop (lilac, giant gift box), snack stand, fountain, aviary, pond, planter | `zoo.ts`: `addGiftShop()`, `addSnackStand()`, `addFountain()`, `addAviary()`, `addPond()`, `addPlanter()`, `addProp()` | §6.5, §6.17 | Spike (gift shop recolored in pass 1) |
-| glTF props (rock, barrels; CC0 Kenney Space Kit, prove the loader only) | `zoo.ts`: `loadKitProp()`; files in `props/` with `KENNEY-SPACE-KIT-LICENSE.txt` | §5 | Spike (not zoo art: replace or drop in the art pass) |
-| The whole zoo from map data + the round's layout | `zoo.ts`: `buildZoo()`; `world.ts`: `World` | §6.5, §6.6 | Spike |
-| Overview map (2D canvas, gray shapes, gates, keeper dots, monkey-face icon on the phone) | `overview.ts`: `OverviewMap`, `drawMonkeyFace()` | §6.7 | Spike |
-| Follow cameras, catch-cam angle picker | `cameras.ts`: `FollowCam`, `TV_RIG`, `PHONE_RIG`, `pickShot()` | §6.9, §6.12, §6.13 | Spike (phone camera moved in for the smaller monkey in pass 3) |
-| Perf HUD and bench card (debug, not wired yet) | `perf.ts`: `FrameMeter`, `Hud`, `showBenchCard()` | §12.1 | Spike |
-| Test zoo (one map, 64 × 48 m) | `src/shared/sim/zoo.ts`: `TEST_ZOO` | §6.5 | Spike |
-| Catalog card art | `catalog/card.jpg`, `catalog/share.webp` from `dev/card.html` | PLATFORM #9 | Rendered from this art (`node scripts/render-card.mjs`) |
+| Piece                                                                                                                        | File: class / function                                                                                                 | SPEC                        | Status                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
+| Monkey (rig, ~1.2 m, 0.66 scale)                                                                                             | `characters.ts`: `MonkeyRig`, `MONKEY_SCALE`                                                                           | §6.8, §6.17, #66            | Reviewed (passes 1–3: tuft, smaller monkey)                      |
+| Monkey animations: idle, run, gate climb, vine swing, caught (struggle in the net), victory dance waving the keys            | `MonkeyRig.pose()` (`MonkeyPose`)                                                                                      | §6.8, §6.10, §6.17          | Reviewed; victory dance not re-checked since pass 3              |
+| Monkey key ring (held in the dance)                                                                                          | `MonkeyRig` (keys built in the hand)                                                                                   | §6.17                       | Spike                                                            |
+| Keeper, man and woman looks, hat in the player color                                                                         | `characters.ts`: `KeeperRig(color, 'man' \| 'woman')`, `KeeperLook`                                                    | §6.13, §6.17, #60, #65      | Reviewed (passes 1–2: organic body, elbows and knees, two looks) |
+| Keeper animations: idle, run, dive (leap), get up (after a miss), gloat (foot on the handle), cheer (net on the back), slump | `KeeperRig.pose()` (`KeeperPose`)                                                                                      | §6.9, §6.10, §6.17, #62–#64 | Reviewed (pass 2)                                                |
+| Carried net (~0.85 m handle, ~0.68 m hoop, see-through)                                                                      | `characters.ts`: `buildNet()`; `kit.ts`: `netMaterial()`                                                               | §6.17, #66                  | Reviewed (pass 3, back to the pass-2 size)                       |
+| Catch net over the caught monkey (~1 m hoop, deep bag)                                                                       | `characters.ts`: `CatchNet`, `CATCH_R`, `gloatSpot()`                                                                  | §6.9, #66                   | Reviewed (pass 3; ≤ 5% of the monkey outside)                    |
+| Catch ending timing (THWOMP, get up, gloat)                                                                                  | `world.ts`: `World.update()`, `SLAM_S`; `characters.ts`: `CATCH_GETUP_S`                                               | §6.9, #64                   | Reviewed (pass 2)                                                |
+| Primitive kit, shared flat material, blob shadow                                                                             | `kit.ts`: `Kit`, `flatMaterial`, `blobShadow()`, `PALETTE`                                                             | §5, §6.17                   | Spike                                                            |
+| Ground, paths, sand, outer scenery                                                                                           | `zoo.ts`: `addGround()`, `addTree()`, `addPalm()`                                                                      | §6.5, §6.17                 | Spike                                                            |
+| Hedges, stone walls, wooden fences                                                                                           | `zoo.ts`: `addLine()`                                                                                                  | §6.5                        | Spike                                                            |
+| Gates, open and closed (slate; closed: bars, X brace, brass padlock and caps; open: leaves swung open under an arch)         | `zoo.ts`: `addGate()`, `buildGate()`                                                                                   | §6.6, §6.17                 | Reviewed (pass 1, brand palette)                                 |
+| Vines (two trunks, a catenary, four always-drawn hanging ropes that follow the monkey's hands)                               | `zoo.ts`: `addVine()`, `buildVine()`, `updateVine()`                                                                   | §6.6, #56                   | Reviewed (pass 1)                                                |
+| Monkey enclosure with its door                                                                                               | `zoo.ts`: `addEnclosure()`                                                                                             | §6.5, #57                   | Spike (no lockable-door animation)                               |
+| Landmarks: gift shop (lilac, giant gift box), snack stand, fountain, aviary, pond, planter                                   | `zoo.ts`: `addGiftShop()`, `addSnackStand()`, `addFountain()`, `addAviary()`, `addPond()`, `addPlanter()`, `addProp()` | §6.5, §6.17                 | Spike (gift shop recolored in pass 1)                            |
+| glTF props (rock, barrels; CC0 Kenney Space Kit, prove the loader only)                                                      | `zoo.ts`: `loadKitProp()`; files in `props/` with `KENNEY-SPACE-KIT-LICENSE.txt`                                       | §5                          | Spike (not zoo art: replace or drop in the art pass)             |
+| The whole zoo from map data + the round's layout                                                                             | `zoo.ts`: `buildZoo()`; `world.ts`: `World`                                                                            | §6.5, §6.6                  | Spike                                                            |
+| Overview map (2D canvas, gray shapes, gates, keeper dots, monkey-face icon on the phone)                                     | `overview.ts`: `OverviewMap`, `drawMonkeyFace()`                                                                       | §6.7                        | Spike                                                            |
+| Follow cameras, catch-cam angle picker                                                                                       | `cameras.ts`: `FollowCam`, `TV_RIG`, `PHONE_RIG`, `pickShot()`                                                         | §6.9, §6.12, §6.13          | Spike (phone camera moved in for the smaller monkey in pass 3)   |
+| Perf HUD and bench card (debug, not wired yet)                                                                               | `perf.ts`: `FrameMeter`, `Hud`, `showBenchCard()`                                                                      | §12.1                       | Spike                                                            |
+| Test zoo (one map, 64 × 48 m)                                                                                                | `src/shared/sim/zoo.ts`: `TEST_ZOO`                                                                                    | §6.5                        | Spike                                                            |
+| Catalog card art                                                                                                             | `catalog/card.jpg`, `catalog/share.webp` from `dev/card.html`                                                          | PLATFORM #9                 | Rendered from this art (`node scripts/render-card.mjs`)          |
+
+### Rev 7 art pass (in progress, branch `art/catch-that-monkey-v1`)
+
+| Piece                                                                                              | File                                     | Status                                          |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------- |
+| Clips: key swipe, hat shove, hat down, hat pop, huh, slide (both)                                  | `characters.ts`, mapped in `boundary.ts` | Concept, waiting for review                     |
+| Dressed blocks, by silhouette kind (12 of 48: one enclosure, court and natural landmark per biome) | `models/dress.ts`                        | Concept; other kinds still show their block-out |
+| Animals, instanced, idle loops in `ZooModel.update(t)`: gorilla, penguin, tortoise, giraffe        | `models/animals.ts`                      | Concept                                         |
+| Ramp planks, fountain                                                                              | `models/ground.ts`                       | Concept                                         |
+
+Scenery never uses a player color (cobalt, crimson, berry, sky, rose): those are the keepers' hats.
 
 ## Reviewing art
 
@@ -44,14 +55,16 @@ pnpm dev:catch-that-monkey
 
 Each row is one animation sampled into frames side by side. Params:
 
-| Param | Default | What |
-|---|---|---|
-| `anims` | all | Comma-separated rows: `monkeyIdle, monkeyRun, monkeyGate, monkeyVine, monkeyCaught, monkeyDance, keeperIdle, keeperRun, keeperDive, keeperGetUp, keeperGloat, catchScene, womanIdle, womanRun, womanDive, keeperCheer, keeperSlump` |
-| `frames` | 6 | Frames per row |
-| `view` | `three` | `three`, `side`, `front` or `back` |
-| `cell` | 240 | Cell size in px |
+| Param    | Default | What                                                                                                                                                                                                                                |
+| -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anims`  | all     | Comma-separated rows: `monkeyIdle, monkeyRun, monkeyGate, monkeyVine, monkeyCaught, monkeyDance, keeperIdle, keeperRun, keeperDive, keeperGetUp, keeperGloat, catchScene, womanIdle, womanRun, womanDive, keeperCheer, keeperSlump` |
+| `frames` | 6       | Frames per row                                                                                                                                                                                                                      |
+| `view`   | `three` | `three`, `side`, `front` or `back`                                                                                                                                                                                                  |
+| `cell`   | 240     | Cell size in px                                                                                                                                                                                                                     |
 
 The page runs the art checks and publishes them on `window.__review` (`{ [anim]: { floor: number[], netOutside?: number[] } }`): `floor` is each frame's lowest vertex in meters (nothing may go below the floor by more than 2 cm), `netOutside` the share of the caught monkey's vertices outside the catch net (at most 5%). `e2e/review.spec.ts` checks both on every e2e run. At setup: worst floor −5 mm (keeper get-up), caught monkey 4.9% outside the net, the same as the art branch.
+
+`?zoo=<map id>` shows the dressed zoo instead of the rows: `block=<block id>` looks at one block from the follow distance (`from=` degrees, `dist=`, `up=`), or `cam=x,y,z&look=x,y,z` is a free camera; `who=x,z,yaw;…` and `monkey=x,z,yaw` put characters down for scale.
 
 `dev/card.html` renders the catalog card (params `cam=x,y,z`, `look=x,y,z`, `t=`, `seed=`); `node scripts/render-card.mjs ["query"]` saves `catalog/card.jpg` and `catalog/share.webp`.
 

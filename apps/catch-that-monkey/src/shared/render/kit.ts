@@ -83,6 +83,18 @@ export interface Place {
   s?: number;
 }
 
+function placeMatrix(at: Place): THREE.Matrix4 {
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(at.x ?? 0, at.y ?? 0, at.z ?? 0),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(at.rx ?? 0, at.ry ?? 0, at.rz ?? 0, 'YXZ')),
+    new THREE.Vector3(
+      (at.sx ?? 1) * (at.s ?? 1),
+      (at.sy ?? 1) * (at.s ?? 1),
+      (at.sz ?? 1) * (at.s ?? 1),
+    ),
+  );
+}
+
 /** Collects colored primitives, then merges them into one geometry. */
 export class Kit {
   private parts: THREE.BufferGeometry[] = [];
@@ -91,18 +103,7 @@ export class Kit {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     geo.dispose();
     for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
-    const m = new THREE.Matrix4().compose(
-      new THREE.Vector3(at.x ?? 0, at.y ?? 0, at.z ?? 0),
-      new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(at.rx ?? 0, at.ry ?? 0, at.rz ?? 0, 'YXZ'),
-      ),
-      new THREE.Vector3(
-        (at.sx ?? 1) * (at.s ?? 1),
-        (at.sy ?? 1) * (at.s ?? 1),
-        (at.sz ?? 1) * (at.s ?? 1),
-      ),
-    );
-    g.applyMatrix4(m);
+    g.applyMatrix4(placeMatrix(at));
     tmpColor.setHex(color);
     const n = g.attributes.position!.count;
     const colors = new Float32Array(n * 3);
@@ -112,6 +113,17 @@ export class Kit {
       colors[i * 3 + 2] = tmpColor.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.parts.push(g);
+    return this;
+  }
+
+  /** An already colored geometry (another kit's, or a GeoBuilder's), placed as one piece. */
+  raw(geo: THREE.BufferGeometry, at: Place = {}): this {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    geo.dispose();
+    for (const name of Object.keys(g.attributes))
+      if (name !== 'position' && name !== 'color') g.deleteAttribute(name);
+    g.applyMatrix4(placeMatrix(at));
     this.parts.push(g);
     return this;
   }
