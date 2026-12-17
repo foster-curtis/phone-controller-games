@@ -1538,7 +1538,7 @@ Rules:
 - **CTMR8**
   - [x] SPEC §12 refreshed, rev 7 note removed; full CTM e2e green
   - [x] Merged to `catch-that-monkey` and pushed
-  - [ ] User approved C3 (block-out maps + block names, balance report, camera and phone re-checks); phone numbers in SPEC §12.1
+  - [x] User approved C3 (block-out maps + block names, balance report, camera and phone re-checks); phone numbers in SPEC §12.1
 - **CTM10**
   - [ ] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
   - [ ] Phone wiring (keeper sender, monkey chunk, seq inputs)
