@@ -13,7 +13,7 @@ import keeperMan from './keeperMan.webp?url';
 import keeperManHat from './keeperManHat.webp?url';
 import keeperWoman from './keeperWoman.webp?url';
 import keeperWomanHat from './keeperWomanHat.webp?url';
-import monkeyFace from './monkeyFace.webp?url';
+import monkeyFace from './monkeyFace.svg?url';
 import resultsBg from './resultsBg.webp?url';
 import title from './title.webp?url';
 
@@ -36,7 +36,7 @@ export const ASSETS_2D = {
   /** The hat alone, white on clear, matching `keeperMan`/`keeperWoman` pixel for pixel (a CSS mask). */
   keeperManHat,
   keeperWomanHat,
-  /** The monkey face (role reveal, toggle, map icon art): 512×512, clear background. */
+  /** The monkey face (role reveal, toggle, map icon art): flat cartoon, the brand mark's face without the keys. */
   monkeyFace,
   /** Results screen backdrop (§6.11): 1920×1080, the plaza from above. */
   resultsBg,

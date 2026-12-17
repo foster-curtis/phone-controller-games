@@ -23,6 +23,7 @@ import { mapById } from '../content/maps';
 import { centroid } from '../shared/render/blockout/poly';
 import { createZooModel } from '../shared/render/boundary';
 import { mix } from '../shared/render/models/common';
+import { carved, statue } from '../shared/render/models/species';
 import { SPECIES, speciesGeometry, type SpeciesId } from '../shared/render/models/animals';
 import { Kit, PALETTE, PLAYER_COLORS } from '../shared/render/kit';
 import { heightAt } from '../shared/sim/geom';
@@ -574,6 +575,8 @@ type Actor =
       at: readonly [x: number, z: number, yawDeg: number];
       pose: MonkeyPose;
       up?: number;
+      /** Stands at this height instead of on the ground (a slide's lane). */
+      y?: number;
       /** Bigger than life, for the title. */
       scale?: number;
     };
@@ -589,78 +592,109 @@ interface Shot {
   t?: number;
   /** Extra scenery built in the scene's own space. */
   extra?: (k: Kit) => void;
+  /** A doorway cut through the zoo's wall: x from, x to, and z past which it's open. */
+  doorway?: readonly [number, number, number];
   /** Half the sun's shadow box (m). */
   shadow?: number;
 }
 
 const ZOO_T = theme.zoo;
-/** The zoo entrance (title): a gateway in the south wall, the zoo behind it. */
+/** The zoo entrance (title): stone gateposts with elephants, an iron arch with a lion crest, open gates. */
 function entrance(k: Kit): void {
   const stone = mix(ZOO_T.stone.num, PALETTE.white, 0.2);
   const dark = ZOO_T.stoneDark.num;
-  const wood = ZOO_T.wood.num;
+  const iron = mix(ZOO_T.gate.num, theme.color.brandInk.num, 0.35);
+  const brass = ZOO_T.padlock.num;
   const x = 54.5;
   const z = 110.2;
   // Ground outside the wall: a wide path up to the gate, grass either side.
   k.box(160, 0.2, 60, ZOO_T.grass.num, { x, y: -0.1, z: z + 28 });
   k.box(9, 0.21, 40, ZOO_T.path.num, { x, y: -0.09, z: z + 18 });
   for (const s of [-1, 1]) {
-    k.box(1.5, 4.8, 1.5, stone, { x: x + s * 4.2, y: 2.4, z });
-    k.box(2.0, 0.5, 2.0, dark, { x: x + s * 4.2, y: 0.25, z });
-    k.box(1.9, 0.45, 1.9, dark, { x: x + s * 4.2, y: 4.95, z });
-    k.cone(1.1, 1.2, ZOO_T.roof.num, { x: x + s * 4.2, y: 5.75, z, ry: Math.PI / 4 }, 4);
-    // Hedges and low planters along the wall.
+    const px = x + s * 4.2;
+    k.box(1.9, 0.5, 1.9, dark, { x: px, y: 0.25, z });
+    k.box(1.5, 4.4, 1.5, stone, { x: px, y: 2.7, z });
+    k.box(1.9, 0.4, 1.9, dark, { x: px, y: 5.0, z });
+    // An elephant on each post, trunks toward the gate.
+    statue(k, 'elephant', mix(ZOO_T.stone.num, PALETTE.white, 0.35), {
+      x: px,
+      y: 5.2,
+      z: z + 0.1,
+      ry: -s * 0.35,
+      s: 0.72,
+    });
     k.box(5.5, 1.3, 1.6, ZOO_T.hedge.num, { x: x + s * 8.6, y: 0.65, z: z + 0.9 });
   }
-  // The arch: a wooden beam with a sign board hung under it, bunting below.
-  k.box(10.2, 0.8, 1.1, wood, { x, y: 4.4, z });
-  k.box(7.0, 1.5, 0.3, ZOO_T.jungleAccent.num, { x, y: 3.3, z: z + 0.55 });
-  k.box(6.2, 1.0, 0.32, ZOO_T.sand.num, { x, y: 3.3, z: z + 0.56 });
-  k.box(7.4, 0.22, 0.34, ZOO_T.woodDark.num, { x, y: 4.05, z: z + 0.55 });
-  const flags = [
-    ZOO_T.desertAccent.num,
-    ZOO_T.savannahAccent.num,
-    ZOO_T.arcticAccent.num,
-    ZOO_T.jungleAccent.num,
-  ];
-  for (let i = 0; i < 11; i++) {
-    const fx = x - 3.6 + i * 0.72;
-    k.cone(0.24, 0.5, flags[i % 4]!, { x: fx, y: 2.3, z: z + 0.6, rx: Math.PI }, 3);
-  }
-  // Open gates swung back against the wall.
-  for (const s of [-1, 1])
-    for (let i = 0; i < 6; i++)
-      k.box(0.12, 2.6, 0.12, ZOO_T.gate.num, {
-        x: x + s * (3.1 - i * 0.1),
-        y: 1.3,
-        z: z - 0.4 - i * 0.42,
+  // The iron arch from post to post, rising to the crest.
+  const N = 16;
+  const arc = (t: number) => ({
+    ax: x + (t * 2 - 1) * 3.45,
+    ay: 4.55 + Math.sin(t * Math.PI) * 1.1,
+  });
+  for (let i = 0; i < N; i++) {
+    const a0 = arc(i / N);
+    const a1 = arc((i + 1) / N);
+    const len = Math.hypot(a1.ax - a0.ax, a1.ay - a0.ay);
+    const rz = Math.atan2(a1.ay - a0.ay, a1.ax - a0.ax);
+    for (const dy of [0, -0.45])
+      k.box(len + 0.04, 0.14, 0.14, iron, {
+        x: (a0.ax + a1.ax) / 2,
+        y: (a0.ay + a1.ay) / 2 + dy,
+        z: z + 0.3,
+        rz,
       });
+    if (i % 2 === 0) k.box(0.09, 0.45, 0.09, iron, { x: a0.ax, y: a0.ay - 0.22, z: z + 0.3 });
+  }
+  // The crest: a brass medallion with a lion's head on it.
+  k.cyl(1.0, 1.0, 0.16, iron, { x, y: 5.75, z: z + 0.3, rx: Math.PI / 2 }, 18);
+  k.cyl(0.88, 0.88, 0.2, brass, { x, y: 5.75, z: z + 0.32, rx: Math.PI / 2 }, 18);
+  k.raw(carved(mix(brass, PALETTE.white, 0.15), SPECIES.lion.head), {
+    x,
+    y: 5.7,
+    z: z + 0.42,
+    s: 1.15,
+  });
+  // The gates, swung open into the zoo.
+  for (const s of [-1, 1]) {
+    const hinge = new Kit();
+    const w = 2.9;
+    hinge.box(w, 0.1, 0.1, iron, { x: (s * -w) / 2, y: 0.35 });
+    hinge.box(w, 0.1, 0.1, iron, { x: (s * -w) / 2, y: 2.4 });
+    for (let i = 0; i <= 9; i++) {
+      const bx = (s * -w * i) / 9;
+      const h = 2.6 + 0.35 * Math.sin((i / 9) * Math.PI * 0.5 + (s > 0 ? 0 : 0));
+      hinge.box(0.07, h, 0.07, iron, { x: bx, y: 0.2 + h / 2 });
+      hinge.cone(0.07, 0.18, brass, { x: bx, y: 0.3 + h }, 4);
+    }
+    k.raw(hinge.build(), { x: x + s * 3.45, z: z - 0.3, ry: s * 1.25 });
+  }
 }
 
 const SHOTS: Record<string, Shot> = {
   title: {
     map: 'zoo-r4',
-    cam: [54.5, 2.3, 122.4],
-    look: [54.5, 4.6, 108],
+    cam: [54.5, 3.1, 122.4],
+    look: [54.5, 4.5, 108],
     fov: 48,
     t: 2,
     shadow: 24,
     extra: entrance,
+    doorway: [51.2, 57.8, 104],
     actors: [
-      // The monkey sits up on the sign with the stolen keys; the keepers below haven't noticed.
-      { k: 'monkey', at: [54.5, 110.9, 0], pose: { kind: 'dance', t: 0.55 }, up: 4.55, scale: 1.8 },
-      { k: 'keeper', at: [52.4, 114.6, 25], pose: { kind: 'huh', t: 1.6 }, color: 0 },
+      // The monkey dashes out through the open gate; the keepers haven't noticed yet.
+      { k: 'monkey', at: [54.2, 112.6, 10], pose: { kind: 'keySwipe', t: 0.72 } },
+      { k: 'keeper', at: [51.6, 114.6, 25], pose: { kind: 'huh', t: 1.6 }, color: 0 },
       {
         k: 'keeper',
-        at: [56.8, 114.3, -30],
+        at: [57.4, 114.3, -30],
         pose: { kind: 'huh', t: 2.3 },
         color: 1,
         look: 'woman',
       },
-      { k: 'keeper', at: [60.0, 112.2, -70], pose: { kind: 'huh', t: 0.9 }, color: 3 },
+      { k: 'keeper', at: [60.6, 112.2, -70], pose: { kind: 'huh', t: 0.9 }, color: 3 },
       {
         k: 'keeper',
-        at: [49.0, 112.4, 60],
+        at: [48.4, 112.4, 60],
         pose: { kind: 'huh', t: 2.8 },
         color: 2,
         look: 'woman',
@@ -741,7 +775,7 @@ const SHOTS: Record<string, Shot> = {
       {
         k: 'keeper',
         at: [51.0, 51.2, 75],
-        pose: { kind: 'getUp', p: 0.1 },
+        pose: { kind: 'getUp', p: 0.75 },
         color: 3,
         look: 'woman',
       },
@@ -754,7 +788,7 @@ const SHOTS: Record<string, Shot> = {
     look: [64.6, 0.8, 64.6],
     fov: 50,
     actors: [
-      { k: 'monkey', at: [62.4, 62.4, 45], pose: { kind: 'slide', p: 0.4 } },
+      { k: 'monkey', at: [62.4, 62.4, 45], pose: { kind: 'slide', p: 0.4 }, y: 0.66 },
       { k: 'keeper', at: [66.9, 66.9, 225], pose: { kind: 'idle' }, color: 2, look: 'woman' },
     ],
   },
@@ -824,6 +858,20 @@ function sceneShot(name: string): void {
     const zoo = createZooModel(map);
     zoo.update(shot.t ?? 1.6);
     s.add(zoo.root);
+    const door = shot.doorway;
+    const wall = zoo.root.getObjectByName('zoo-wall');
+    if (door && wall instanceof THREE.Mesh) {
+      // Cut only where all three planes agree: between the posts, on the outer face.
+      renderer.localClippingEnabled = true;
+      const m = (wall.material as THREE.Material).clone();
+      m.clippingPlanes = [
+        new THREE.Plane(new THREE.Vector3(-1, 0, 0), door[0]),
+        new THREE.Plane(new THREE.Vector3(1, 0, 0), -door[1]),
+        new THREE.Plane(new THREE.Vector3(0, 0, -1), door[2]),
+      ];
+      m.clipIntersection = true;
+      wall.material = m;
+    }
   }
   if (shot.extra) {
     const k = new Kit();
@@ -853,7 +901,8 @@ function sceneShot(name: string): void {
       root = rig.root;
     }
     if (a.k === 'monkey' && a.scale) root.scale.multiplyScalar(a.scale);
-    root.position.set(x, ground(x, z) + lift + (a.up ?? 0), z);
+    const base = a.k === 'monkey' && a.y !== undefined ? a.y : ground(x, z);
+    root.position.set(x, base + lift + (a.up ?? 0), z);
     root.rotation.y = (yaw * Math.PI) / 180;
     root.traverse((o) => (o.castShadow = o.receiveShadow = true));
     s.add(root);
