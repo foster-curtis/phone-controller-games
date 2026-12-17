@@ -599,7 +599,12 @@ interface Shot {
 }
 
 const ZOO_T = theme.zoo;
-/** The zoo entrance (title): stone gateposts with elephants, an iron arch with a lion crest, open gates. */
+/** The zoo's outer ring is this high (m); the approach outside is built up to meet it. */
+const GATE_Y = 2;
+/**
+ * The zoo entrance (title): stone gateposts with an elephant on each, an iron arch with a brass lion
+ * crest, the gates swung open. Kit shapes sit on their `y` (it is the bottom, not the middle).
+ */
 function entrance(k: Kit): void {
   const stone = mix(ZOO_T.stone.num, PALETTE.white, 0.2);
   const dark = ZOO_T.stoneDark.num;
@@ -607,29 +612,26 @@ function entrance(k: Kit): void {
   const brass = ZOO_T.padlock.num;
   const x = 54.5;
   const z = 110.2;
-  // Ground outside the wall: a wide path up to the gate, grass either side.
-  k.box(160, 0.2, 60, ZOO_T.grass.num, { x, y: -0.1, z: z + 28 });
-  k.box(9, 0.21, 40, ZOO_T.path.num, { x, y: -0.09, z: z + 18 });
+  const g = GATE_Y;
+  // The approach, level with the zoo floor through the gate: grass, the path, hedges.
+  k.box(160, 0.3, 60, ZOO_T.grass.num, { x, y: g - 0.3, z: z + 29 });
+  k.box(9, 0.31, 40, ZOO_T.path.num, { x, y: g - 0.3, z: z + 19 });
+  k.box(6.6, 0.31, 3.2, ZOO_T.path.num, { x, y: g - 0.3, z: z - 0.6 });
+  const posts = mix(ZOO_T.stoneDark.num, ZOO_T.gate.num, 0.3);
   for (const s of [-1, 1]) {
     const px = x + s * 4.2;
-    k.box(1.9, 0.5, 1.9, dark, { x: px, y: 0.25, z });
-    k.box(1.5, 4.4, 1.5, stone, { x: px, y: 2.7, z });
-    k.box(1.9, 0.4, 1.9, dark, { x: px, y: 5.0, z });
-    // An elephant on each post, trunks toward the gate.
-    statue(k, 'elephant', mix(ZOO_T.stone.num, PALETTE.white, 0.35), {
-      x: px,
-      y: 5.2,
-      z: z + 0.1,
-      ry: -s * 0.35,
-      s: 0.72,
-    });
-    k.box(5.5, 1.3, 1.6, ZOO_T.hedge.num, { x: x + s * 8.6, y: 0.65, z: z + 0.9 });
+    k.box(1.9, 0.5, 1.9, dark, { x: px, y: g, z });
+    k.box(1.5, 3.4, 1.5, stone, { x: px, y: g + 0.5, z });
+    k.box(1.9, 0.4, 1.9, dark, { x: px, y: g + 3.9, z });
+    // An elephant on each post, turned toward the gate so its ears show.
+    statue(k, 'elephant', posts, { x: px, y: g + 4.3, z: z + 0.1, ry: -s * 0.75, s: 0.7 });
+    k.box(5.5, 1.3, 1.6, ZOO_T.hedge.num, { x: x + s * 8.6, y: g, z: z + 0.9 });
   }
   // The iron arch from post to post, rising to the crest.
   const N = 16;
   const arc = (t: number) => ({
     ax: x + (t * 2 - 1) * 3.45,
-    ay: 4.55 + Math.sin(t * Math.PI) * 1.1,
+    ay: g + 3.55 + Math.sin(t * Math.PI) * 1.1,
   });
   for (let i = 0; i < N; i++) {
     const a0 = arc(i / N);
@@ -639,42 +641,43 @@ function entrance(k: Kit): void {
     for (const dy of [0, -0.45])
       k.box(len + 0.04, 0.14, 0.14, iron, {
         x: (a0.ax + a1.ax) / 2,
-        y: (a0.ay + a1.ay) / 2 + dy,
+        y: (a0.ay + a1.ay) / 2 + dy - 0.07,
         z: z + 0.3,
         rz,
       });
-    if (i % 2 === 0) k.box(0.09, 0.45, 0.09, iron, { x: a0.ax, y: a0.ay - 0.22, z: z + 0.3 });
+    if (i % 2 === 0) k.box(0.09, 0.45, 0.09, iron, { x: a0.ax, y: a0.ay - 0.45, z: z + 0.3 });
   }
   // The crest: a brass medallion with a lion's head on it.
-  k.cyl(1.0, 1.0, 0.16, iron, { x, y: 5.75, z: z + 0.3, rx: Math.PI / 2 }, 18);
-  k.cyl(0.88, 0.88, 0.2, brass, { x, y: 5.75, z: z + 0.32, rx: Math.PI / 2 }, 18);
+  const cy = g + 4.75;
+  k.cyl(1.0, 1.0, 0.16, iron, { x, y: cy, z: z + 0.22, rx: Math.PI / 2 }, 18);
+  k.cyl(0.88, 0.88, 0.2, brass, { x, y: cy, z: z + 0.24, rx: Math.PI / 2 }, 18);
   k.raw(carved(mix(brass, PALETTE.white, 0.15), SPECIES.lion.head), {
     x,
-    y: 5.7,
+    y: cy - 0.05,
     z: z + 0.42,
     s: 1.15,
   });
-  // The gates, swung open into the zoo.
+  // The gates, swung open into the zoo: posts on the ground, spear-tipped bars.
   for (const s of [-1, 1]) {
-    const hinge = new Kit();
+    const leaf = new Kit();
     const w = 2.9;
-    hinge.box(w, 0.1, 0.1, iron, { x: (s * -w) / 2, y: 0.35 });
-    hinge.box(w, 0.1, 0.1, iron, { x: (s * -w) / 2, y: 2.4 });
+    leaf.box(w, 0.1, 0.1, iron, { x: (s * -w) / 2, y: 0.3 });
+    leaf.box(w, 0.1, 0.1, iron, { x: (s * -w) / 2, y: 2.3 });
     for (let i = 0; i <= 9; i++) {
       const bx = (s * -w * i) / 9;
-      const h = 2.6 + 0.35 * Math.sin((i / 9) * Math.PI * 0.5 + (s > 0 ? 0 : 0));
-      hinge.box(0.07, h, 0.07, iron, { x: bx, y: 0.2 + h / 2 });
-      hinge.cone(0.07, 0.18, brass, { x: bx, y: 0.3 + h }, 4);
+      const h = 2.6 + 0.35 * Math.sin((i / 9) * Math.PI);
+      leaf.box(0.07, h, 0.07, iron, { x: bx, y: 0.05 });
+      leaf.cone(0.07, 0.18, brass, { x: bx, y: 0.05 + h }, 4);
     }
-    k.raw(hinge.build(), { x: x + s * 3.45, z: z - 0.3, ry: s * 1.25 });
+    k.raw(leaf.build(), { x: x + s * 3.45, y: g, z: z - 0.3, ry: s * 1.25 });
   }
 }
 
 const SHOTS: Record<string, Shot> = {
   title: {
     map: 'zoo-r4',
-    cam: [54.5, 3.1, 122.4],
-    look: [54.5, 4.5, 108],
+    cam: [54.5, 5.1, 122.4],
+    look: [54.5, 6.5, 108],
     fov: 48,
     t: 2,
     shadow: 24,
@@ -682,20 +685,22 @@ const SHOTS: Record<string, Shot> = {
     doorway: [51.2, 57.8, 104],
     actors: [
       // The monkey dashes out through the open gate; the keepers haven't noticed yet.
-      { k: 'monkey', at: [54.2, 112.6, 10], pose: { kind: 'keySwipe', t: 0.72 } },
-      { k: 'keeper', at: [51.6, 114.6, 25], pose: { kind: 'huh', t: 1.6 }, color: 0 },
+      { k: 'monkey', at: [54.2, 112.6, 10], pose: { kind: 'keySwipe', t: 0.72 }, up: GATE_Y },
+      { k: 'keeper', at: [51.6, 114.6, 25], pose: { kind: 'huh', t: 1.6 }, up: GATE_Y, color: 0 },
       {
         k: 'keeper',
         at: [57.4, 114.3, -30],
         pose: { kind: 'huh', t: 2.3 },
+        up: GATE_Y,
         color: 1,
         look: 'woman',
       },
-      { k: 'keeper', at: [60.6, 112.2, -70], pose: { kind: 'huh', t: 0.9 }, color: 3 },
+      { k: 'keeper', at: [60.6, 112.2, -70], pose: { kind: 'huh', t: 0.9 }, up: GATE_Y, color: 3 },
       {
         k: 'keeper',
         at: [48.4, 112.4, 60],
         pose: { kind: 'huh', t: 2.8 },
+        up: GATE_Y,
         color: 2,
         look: 'woman',
       },
@@ -775,7 +780,7 @@ const SHOTS: Record<string, Shot> = {
       {
         k: 'keeper',
         at: [51.0, 51.2, 75],
-        pose: { kind: 'getUp', p: 0.75 },
+        pose: { kind: 'getUp', p: 0.35 },
         color: 3,
         look: 'woman',
       },
@@ -918,8 +923,11 @@ function sceneShot(name: string): void {
     s.children.filter((o) => o instanceof THREE.Light).forEach((l) => (l.visible = false));
   }
   const cam = new THREE.PerspectiveCamera(shot.fov ?? 45, W / H, 0.05, 400);
-  cam.position.set(...shot.cam);
-  const target = new THREE.Vector3(...shot.look);
+  // `cam=x,y,z&look=x,y,z` look at the same shot from elsewhere (checking it, not exporting).
+  const at = (key: string) =>
+    q.get(key)?.split(',').map(Number) as [number, number, number] | undefined;
+  cam.position.set(...(at('cam') ?? shot.cam));
+  const target = new THREE.Vector3(...(at('look') ?? shot.look));
   cam.lookAt(target);
   const sun = s.children.find((o) => o instanceof THREE.DirectionalLight) as THREE.DirectionalLight;
   sun.position.set(target.x - 14, target.y + 30, target.z + 16);
