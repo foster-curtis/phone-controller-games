@@ -105,3 +105,7 @@ Known spike issues (SPEC §12.1, the spike's `RESULTS.md`):
 - Keeper bots bunch up.
 - No `webglcontextlost` handling (the phone sleeping or switching apps).
 - Phone device numbers (frame rate, heat) are still to be recorded (§10, §12.1).
+
+### 2D art (`src/assets/2d/`)
+
+Every 2D picture is a posed shot of the game's own 3D models, rendered from `dev/review.html?scene=<name>` (`title`, `howto1`–`howto6`, `resultsBg`, `keeperMan`, `keeperWoman`, `monkeyFace`; `w=`/`h=` size, `alpha` for a clear background, `mask=hat` for the keeper's hat alone), then saved as WebP. The keeper previews have a white hat; `keeperManHat`/`keeperWomanHat` are that hat alone, white on clear, so a screen can tint just the hat in the player color (a CSS mask) instead of multiplying the whole picture.

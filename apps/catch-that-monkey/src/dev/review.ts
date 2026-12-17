@@ -22,6 +22,7 @@ import {
 import { mapById } from '../content/maps';
 import { centroid } from '../shared/render/blockout/poly';
 import { createZooModel } from '../shared/render/boundary';
+import { mix } from '../shared/render/models/common';
 import { SPECIES, speciesGeometry, type SpeciesId } from '../shared/render/models/animals';
 import { Kit, PALETTE, PLAYER_COLORS } from '../shared/render/kit';
 import { heightAt } from '../shared/sim/geom';
@@ -281,20 +282,27 @@ const ANIMS: Record<string, Anim> = {
 };
 
 const ZOO = q.get('zoo');
-const names = ZOO
-  ? []
-  : (q.get('anims') ?? Object.keys(ANIMS).join(',')).split(',').filter((n) => ANIMS[n]);
+const SCENE = q.get('scene');
+const names =
+  ZOO || SCENE
+    ? []
+    : (q.get('anims') ?? Object.keys(ANIMS).join(',')).split(',').filter((n) => ANIMS[n]);
 
 const canvas = document.createElement('canvas');
 document.body.style.margin = '0';
 document.body.style.background = theme.color.background.hex;
 document.body.appendChild(canvas);
-const W = ZOO ? Number(q.get('w') ?? 960) : CELL * FRAMES;
+const W = ZOO || SCENE ? Number(q.get('w') ?? 960) : CELL * FRAMES;
 const LABEL = 22;
-const H = ZOO ? Number(q.get('h') ?? 540) : names.length * (CELL + LABEL);
+const H = ZOO || SCENE ? Number(q.get('h') ?? 540) : names.length * (CELL + LABEL);
 canvas.style.width = `${W}px`;
 canvas.style.height = `${H}px`;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  preserveDrawingBuffer: true,
+  alpha: q.has('alpha'),
+});
 renderer.setPixelRatio(1);
 renderer.setSize(W, H, false);
 renderer.setScissorTest(true);
@@ -544,5 +552,342 @@ function zooShot(id: string): void {
   document.body.dataset['calls'] = String(renderer.info.render.calls);
   document.body.dataset['triangles'] = String(renderer.info.render.triangles);
 }
+
+// ─── 2D art (SPEC §6.17 "2D") ──────────────────────────────────────────────────────────────────
+// `?scene=<name>`: the posed 3D shots behind every picture in `src/assets/2d/` (art/README.md).
+// `w=`/`h=` set the size; `alpha` clears the sky for cut-outs; `mask=hat` draws only the keeper's
+// hat, white on clear, for the tintable layer.
+
+type Actor =
+  | {
+      k: 'keeper';
+      at: readonly [x: number, z: number, yawDeg: number];
+      pose: KeeperPose;
+      /** Player color index (PLAYER_COLORS), or a hex for the neutral white hat. */
+      color?: number | string;
+      look?: KeeperLook;
+      /** Meters above the ground under it. */
+      up?: number;
+    }
+  | {
+      k: 'monkey';
+      at: readonly [x: number, z: number, yawDeg: number];
+      pose: MonkeyPose;
+      up?: number;
+      /** Bigger than life, for the title. */
+      scale?: number;
+    };
+
+interface Shot {
+  /** A map to stand in; none for a cut-out on a clear background. */
+  map?: string;
+  cam: readonly [number, number, number];
+  look: readonly [number, number, number];
+  fov?: number;
+  actors: Actor[];
+  /** Zoo clock, for the animals' idle loops. */
+  t?: number;
+  /** Extra scenery built in the scene's own space. */
+  extra?: (k: Kit) => void;
+  /** Half the sun's shadow box (m). */
+  shadow?: number;
+}
+
+const ZOO_T = theme.zoo;
+/** The zoo entrance (title): a gateway in the south wall, the zoo behind it. */
+function entrance(k: Kit): void {
+  const stone = mix(ZOO_T.stone.num, PALETTE.white, 0.2);
+  const dark = ZOO_T.stoneDark.num;
+  const wood = ZOO_T.wood.num;
+  const x = 54.5;
+  const z = 110.2;
+  // Ground outside the wall: a wide path up to the gate, grass either side.
+  k.box(160, 0.2, 60, ZOO_T.grass.num, { x, y: -0.1, z: z + 28 });
+  k.box(9, 0.21, 40, ZOO_T.path.num, { x, y: -0.09, z: z + 18 });
+  for (const s of [-1, 1]) {
+    k.box(1.5, 4.8, 1.5, stone, { x: x + s * 4.2, y: 2.4, z });
+    k.box(2.0, 0.5, 2.0, dark, { x: x + s * 4.2, y: 0.25, z });
+    k.box(1.9, 0.45, 1.9, dark, { x: x + s * 4.2, y: 4.95, z });
+    k.cone(1.1, 1.2, ZOO_T.roof.num, { x: x + s * 4.2, y: 5.75, z, ry: Math.PI / 4 }, 4);
+    // Hedges and low planters along the wall.
+    k.box(5.5, 1.3, 1.6, ZOO_T.hedge.num, { x: x + s * 8.6, y: 0.65, z: z + 0.9 });
+  }
+  // The arch: a wooden beam with a sign board hung under it, bunting below.
+  k.box(10.2, 0.8, 1.1, wood, { x, y: 4.4, z });
+  k.box(7.0, 1.5, 0.3, ZOO_T.jungleAccent.num, { x, y: 3.3, z: z + 0.55 });
+  k.box(6.2, 1.0, 0.32, ZOO_T.sand.num, { x, y: 3.3, z: z + 0.56 });
+  k.box(7.4, 0.22, 0.34, ZOO_T.woodDark.num, { x, y: 4.05, z: z + 0.55 });
+  const flags = [
+    ZOO_T.desertAccent.num,
+    ZOO_T.savannahAccent.num,
+    ZOO_T.arcticAccent.num,
+    ZOO_T.jungleAccent.num,
+  ];
+  for (let i = 0; i < 11; i++) {
+    const fx = x - 3.6 + i * 0.72;
+    k.cone(0.24, 0.5, flags[i % 4]!, { x: fx, y: 2.3, z: z + 0.6, rx: Math.PI }, 3);
+  }
+  // Open gates swung back against the wall.
+  for (const s of [-1, 1])
+    for (let i = 0; i < 6; i++)
+      k.box(0.12, 2.6, 0.12, ZOO_T.gate.num, {
+        x: x + s * (3.1 - i * 0.1),
+        y: 1.3,
+        z: z - 0.4 - i * 0.42,
+      });
+}
+
+const SHOTS: Record<string, Shot> = {
+  title: {
+    map: 'zoo-r4',
+    cam: [54.5, 2.3, 122.4],
+    look: [54.5, 4.6, 108],
+    fov: 48,
+    t: 2,
+    shadow: 24,
+    extra: entrance,
+    actors: [
+      // The monkey sits up on the sign with the stolen keys; the keepers below haven't noticed.
+      { k: 'monkey', at: [54.5, 110.9, 0], pose: { kind: 'dance', t: 0.55 }, up: 4.55, scale: 1.8 },
+      { k: 'keeper', at: [52.4, 114.6, 25], pose: { kind: 'huh', t: 1.6 }, color: 0 },
+      {
+        k: 'keeper',
+        at: [56.8, 114.3, -30],
+        pose: { kind: 'huh', t: 2.3 },
+        color: 1,
+        look: 'woman',
+      },
+      { k: 'keeper', at: [60.0, 112.2, -70], pose: { kind: 'huh', t: 0.9 }, color: 3 },
+      {
+        k: 'keeper',
+        at: [49.0, 112.4, 60],
+        pose: { kind: 'huh', t: 2.8 },
+        color: 2,
+        look: 'woman',
+      },
+    ],
+  },
+
+  howto1: {
+    map: 'zoo-r4',
+    cam: [54.5, 2.3, 66.3],
+    look: [54.5, 1.8, 57],
+    fov: 42,
+    actors: [
+      { k: 'monkey', at: [54.5, 62, 0], pose: { kind: 'keySwipe', t: 0.72 } },
+      { k: 'keeper', at: [51.6, 58.2, 20], pose: { kind: 'huh', t: 1.6 }, color: 0 },
+      {
+        k: 'keeper',
+        at: [57.6, 58.6, -25],
+        pose: { kind: 'huh', t: 2.4 },
+        color: 2,
+        look: 'woman',
+      },
+    ],
+  },
+  howto2: {
+    map: 'zoo-r4',
+    cam: [54.5, 2.7, 45.2],
+    look: [54.6, 1.6, 50],
+    fov: 48,
+    actors: [
+      { k: 'monkey', at: [57.0, 49.8, 90], pose: { kind: 'run', speed: 5.5, stride: 1.1 } },
+      {
+        k: 'keeper',
+        at: [52.0, 49.8, 90],
+        pose: { kind: 'run', speed: 5.5, stride: 1.1 },
+        color: 1,
+      },
+    ],
+  },
+
+  howto3: {
+    map: 'zoo-r4',
+    cam: [54.5, 9.2, 42.6],
+    look: [54.5, 0.8, 49.2],
+    fov: 42,
+    actors: [
+      { k: 'monkey', at: [54.4, 49.4, 200], pose: { kind: 'run', speed: 5.5, stride: 0.6 } },
+      {
+        k: 'keeper',
+        at: [50.6, 50.3, 105],
+        pose: { kind: 'run', speed: 5.5, stride: 1.4 },
+        color: 0,
+      },
+      {
+        k: 'keeper',
+        at: [58.4, 50.1, -100],
+        pose: { kind: 'run', speed: 5.5, stride: 2.4 },
+        color: 2,
+        look: 'woman',
+      },
+      {
+        k: 'keeper',
+        at: [54.8, 45.8, 5],
+        pose: { kind: 'run', speed: 5.5, stride: 0.2 },
+        color: 4,
+      },
+    ],
+  },
+
+  howto4: {
+    map: 'zoo-r4',
+    cam: [54.2, 2.7, 45.0],
+    look: [54.6, 1.4, 50],
+    fov: 50,
+    actors: [
+      { k: 'monkey', at: [57.6, 50.0, 90], pose: { kind: 'run', speed: 5.5, stride: 2.2 } },
+      { k: 'keeper', at: [54.5, 50.0, 90], pose: { kind: 'dive', p: 0.72 }, color: 0 },
+      {
+        k: 'keeper',
+        at: [51.0, 51.2, 75],
+        pose: { kind: 'getUp', p: 0.1 },
+        color: 3,
+        look: 'woman',
+      },
+    ],
+  },
+
+  howto5: {
+    map: 'zoo-r4',
+    cam: [67.6, 2.3, 60.4],
+    look: [64.6, 0.8, 64.6],
+    fov: 50,
+    actors: [
+      { k: 'monkey', at: [62.4, 62.4, 45], pose: { kind: 'slide', p: 0.4 } },
+      { k: 'keeper', at: [66.9, 66.9, 225], pose: { kind: 'idle' }, color: 2, look: 'woman' },
+    ],
+  },
+
+  howto6: {
+    map: 'zoo-r4',
+    cam: [54.5, 2.6, 57.4],
+    look: [54.5, 1.2, 66],
+    fov: 54,
+    actors: [
+      { k: 'monkey', at: [54.5, 60.2, 0], pose: { kind: 'run', speed: 5.5, stride: 0.9 } },
+      {
+        k: 'keeper',
+        at: [52.6, 64.4, 165],
+        pose: { kind: 'run', speed: 5.5, stride: 1.8 },
+        color: 0,
+      },
+      {
+        k: 'keeper',
+        at: [56.8, 65.2, 205],
+        pose: { kind: 'run', speed: 5.5, stride: 0.4 },
+        color: 4,
+        look: 'woman',
+      },
+    ],
+  },
+
+  resultsBg: {
+    map: 'zoo-r4',
+    cam: [54.5, 16, 84],
+    look: [54.5, 6, 54.5],
+    fov: 50,
+    t: 3,
+    shadow: 40,
+    actors: [],
+  },
+  keeperMan: {
+    cam: [0.8, 1.72, 3.3],
+    look: [0, 1.4, 0],
+    fov: 28,
+    actors: [{ k: 'keeper', at: [0, 0, 0], pose: { kind: 'idle' }, color: '#ffffff' }],
+  },
+  keeperWoman: {
+    cam: [2.2, 1.72, 2.55],
+    look: [0, 1.4, 0],
+    fov: 28,
+    actors: [
+      { k: 'keeper', at: [0, 0, 0], pose: { kind: 'idle' }, color: '#ffffff', look: 'woman' },
+    ],
+  },
+  monkeyFace: {
+    cam: [0.3, 1.14, 1.95],
+    look: [0, 1.02, 0],
+    fov: 28,
+    actors: [{ k: 'monkey', at: [0, 0, 0], pose: { kind: 'idle' } }],
+  },
+};
+
+function sceneShot(name: string): void {
+  const shot = SHOTS[name];
+  if (!shot) throw new Error(`No scene ${name}`);
+  const map = shot.map ? mapById(shot.map) : undefined;
+  const s = stage();
+  s.remove(s.children.at(-1)!); // the review stand
+  if (q.has('alpha')) s.background = null;
+  if (map) {
+    const zoo = createZooModel(map);
+    zoo.update(shot.t ?? 1.6);
+    s.add(zoo.root);
+  }
+  if (shot.extra) {
+    const k = new Kit();
+    shot.extra(k);
+    const m = k.mesh();
+    m.castShadow = m.receiveShadow = true;
+    s.add(m);
+  }
+  const ground = (x: number, z: number) => (map ? heightAt(map, x, z) : 0);
+  const hats: THREE.Material[] = [];
+  for (const a of shot.actors) {
+    const [x, z, yaw] = a.at;
+    let root: THREE.Object3D;
+    let lift: number;
+    if (a.k === 'keeper') {
+      const c = a.color ?? 0;
+      const rig = new KeeperRig(
+        typeof c === 'string' ? c : PLAYER_COLORS[c % PLAYER_COLORS.length]!,
+        a.look ?? 'man',
+      );
+      hats.push(rig.hatMaterial);
+      lift = rig.pose(a.pose, 1);
+      root = rig.root;
+    } else {
+      const rig = new MonkeyRig();
+      lift = rig.pose(a.pose, 1);
+      root = rig.root;
+    }
+    if (a.k === 'monkey' && a.scale) root.scale.multiplyScalar(a.scale);
+    root.position.set(x, ground(x, z) + lift + (a.up ?? 0), z);
+    root.rotation.y = (yaw * Math.PI) / 180;
+    root.traverse((o) => (o.castShadow = o.receiveShadow = true));
+    s.add(root);
+  }
+  if (q.get('mask') === 'hat') {
+    // Only the hat, flat white; everything else drops out.
+    const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    s.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (hats.includes(o.material as THREE.Material)) o.material = white;
+      else o.visible = false;
+    });
+    s.children.filter((o) => o instanceof THREE.Light).forEach((l) => (l.visible = false));
+  }
+  const cam = new THREE.PerspectiveCamera(shot.fov ?? 45, W / H, 0.05, 400);
+  cam.position.set(...shot.cam);
+  const target = new THREE.Vector3(...shot.look);
+  cam.lookAt(target);
+  const sun = s.children.find((o) => o instanceof THREE.DirectionalLight) as THREE.DirectionalLight;
+  sun.position.set(target.x - 14, target.y + 30, target.z + 16);
+  sun.target.position.copy(target);
+  s.add(sun.target);
+  const box = shot.shadow ?? (map ? 14 : 3);
+  Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box, far: 90 });
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.normalBias = 0.05;
+  sun.shadow.bias = -0.001;
+  renderer.setViewport(0, 0, W, H);
+  renderer.setScissor(0, 0, W, H);
+  renderer.setClearColor(0x000000, 0);
+  renderer.render(s, cam);
+  report['scene'] = { floor: [] };
+}
+
+if (SCENE) sceneShot(SCENE);
 (window as unknown as { __review: unknown }).__review = report;
 document.body.dataset.ready = '1';
