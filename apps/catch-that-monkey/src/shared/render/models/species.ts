@@ -260,7 +260,7 @@ function hide(k: Kit, part: (k: Kit) => void): (spot: Spot, draw: (dab: Dab) => 
       const up = new THREE.Vector3().crossVectors(n, side);
       draw((color, w, h, { u = 0, v = 0, lift = 0, roll = 0, deep = 0.35 } = {}) => {
         const g =
-          Math.max(w, h) < 0.016
+          Math.max(w, h) < 0.016 || h < w * 0.3 // specks and stripes
             ? new THREE.OctahedronGeometry(1, 0)
             : new THREE.IcosahedronGeometry(1, 0);
         g.scale(w, h, Math.min(w, h) * deep);
@@ -356,14 +356,7 @@ const IVORY = mix(WHITE, Z.sand.num, 0.45);
 const MANE = mix(Z.woodDark.num, Z.desertAccent.num, 0.22);
 
 /** A big cat's lean body: deep chest, tucked waist, muscled shoulders and haunches. */
-function bigCat(
-  k: Kit,
-  chest: number,
-  c = LION,
-  tip = MANE,
-  pale = mix(c, WHITE, 0.3),
-  limb: Skin = c,
-): void {
+function bigCat(k: Kit, chest: number, c = LION, tip = MANE, pale = mix(c, WHITE, 0.3)): void {
   loft(
     k,
     (_i, n) => (n.y < -0.75 ? pale : c),
@@ -383,30 +376,24 @@ function bigCat(
   const x = 0.22 * chest;
   pair(
     k,
-    limb,
-    finer(
-      [
-        [x * 0.85, 0.88, 0.44, 0.12, 0.17],
-        [x, 0.62, 0.44, 0.125, 0.15],
-        [x, 0.34, 0.46, 0.095],
-        [x, 0.06, 0.46, 0.09],
-      ],
-      limb === c ? 1 : 3,
-    ),
+    c,
+    [
+      [x * 0.85, 0.88, 0.44, 0.12, 0.17],
+      [x, 0.62, 0.44, 0.125, 0.15],
+      [x, 0.34, 0.46, 0.095],
+      [x, 0.06, 0.46, 0.09],
+    ],
     6,
   );
   pair(
     k,
-    limb,
-    finer(
-      [
-        [0.14, 0.82, -0.5, 0.12, 0.19],
-        [0.19, 0.56, -0.44, 0.13, 0.19],
-        [0.2, 0.32, -0.62, 0.08, 0.1],
-        [0.2, 0.06, -0.57, 0.08],
-      ],
-      limb === c ? 1 : 3,
-    ),
+    c,
+    [
+      [0.14, 0.82, -0.5, 0.12, 0.19],
+      [0.19, 0.56, -0.44, 0.13, 0.19],
+      [0.2, 0.32, -0.62, 0.08, 0.1],
+      [0.2, 0.06, -0.57, 0.08],
+    ],
     6,
   );
   paws(k, pale, x, 0.5, 0.11);
@@ -423,7 +410,7 @@ function bigCat(
         [0, 0.74, -1.44, 0.038],
         [0, 0.94, -1.56, 0.036],
       ],
-      tip === INK ? 4 : 1,
+      tip === INK ? 3 : 1,
     ),
     5,
   );
@@ -442,33 +429,80 @@ function bigCat(
 }
 
 /**
- * A big cat's head on its neck, all one skin: round skull, straight nose, a short broad muzzle. Calm
- * amber eyes under a smooth brow, and a mouth that turns up at the corners.
+ * A big cat's head on its neck: a broad flat skull with wide cheekbones, a straight wide nose running
+ * down to a deep square muzzle, and a strong chin. Slanted amber eyes under a level lid: proud, not
+ * cross. `cheek` colors the lower sides of the skull.
  */
-function bigCatFace(k: Kit, c: number, pale: number, paint?: Skin): ReturnType<typeof hide> {
-  const on = hide(k, (g) =>
-    tube(
+function bigCatFace(k: Kit, c: number, pale: number, cheek = c): ReturnType<typeof hide> {
+  tube(
+    k,
+    c,
+    [
+      [0, -0.28, -0.26, 0.26, 0.27],
+      [0, -0.12, -0.12, 0.23, 0.235],
+      [0, -0.03, 0.0, 0.19, 0.19],
+    ],
+    8,
+  );
+  const on = hide(k, (g) => {
+    loft(
       g,
-      (i, n, j) => (i > 3 && n.y < 0.35 ? pale : typeof paint === 'function' ? paint(i, n, j) : c),
+      (i, n) => (i > 0 && n.y < 0.1 ? cheek : c),
       [
-        [0, -0.26, -0.24, 0.25, 0.27],
-        [0, -0.12, -0.09, 0.215, 0.24],
-        [0, 0.0, 0.03, 0.195, 0.2],
-        [0, 0.02, 0.13, 0.198, 0.185],
-        [0, 0.0, 0.22, 0.168, 0.155],
-        [0, -0.04, 0.29, 0.118, 0.11],
-        [0, -0.052, 0.36, 0.108, 0.095],
-        [0, -0.06, 0.4, 0.07, 0.065],
+        [-0.16, 0.14, -0.12, 0.16],
+        [-0.08, 0.215, -0.19, 0.235],
+        [0.03, 0.25, -0.215, 0.262],
+        [0.12, 0.24, -0.205, 0.24],
+        [0.195, 0.198, -0.185, 0.185],
+        [0.24, 0.14, -0.17, 0.12],
       ],
       10,
-    ),
-  );
-  on([0.035, 0.13, 0.62], eye(0.034, mix(P.gold, Z.path.num, 0.2)));
-  on([-0.005, 0.3, 0, 0.12], (dab) => {
-    dab(mix(INK, Z.woodDark.num, 0.35), 0.046, 0.03);
+      true,
+    );
+    // The muzzle: nearly as deep as it is wide, squared off at the lip.
+    loft(
+      g,
+      pale,
+      [
+        [0.14, 0.15, -0.2, 0.05],
+        [0.25, 0.148, -0.2, 0.035],
+        [0.345, 0.138, -0.195, 0.02],
+        [0.39, 0.112, -0.172, 0.0],
+        [0.402, 0.07, -0.14, -0.03],
+      ],
+      8,
+      true,
+    );
+    // The bridge of the nose, one straight line from brow to tip.
+    loft(
+      g,
+      c,
+      [
+        [0.08, 0.09, 0.0, 0.24],
+        [0.2, 0.078, -0.02, 0.165],
+        [0.32, 0.066, -0.03, 0.07],
+        [0.395, 0.058, -0.03, 0.03],
+      ],
+      6,
+      true,
+    );
   });
-  on([-0.06, 0.2, 0], (dab) => dab(INK, 0.007, 0.024, { v: -0.004 }));
-  on([-0.085, 0.24, 0.24], (dab) => dab(INK, 0.034, 0.007, { roll: 0.35 }));
+  const dark = mix(INK, Z.woodDark.num, 0.25);
+  on([0.0, 0.3, 0, 0.1], (dab) => {
+    dab(dark, 0.054, 0.026, { v: 0.006, deep: 0.6 });
+    dab(dark, 0.026, 0.024, { v: -0.018, deep: 0.6 });
+  });
+  on([-0.085, 0.3, 0], (dab) => dab(dark, 0.007, 0.035));
+  on([-0.125, 0.2, 0.2], (dab) => dab(dark, 0.042, 0.007, { roll: 0.1, deep: 0.6 }));
+  on([-0.11, 0.2, 0.62], (dab) => dab(dark, 0.036, 0.007, { roll: 0.4, deep: 0.6 }));
+  on([0.07, 0.12, 0.66], (dab) => {
+    dab(dark, 0.05, 0.034, { roll: 0.22 });
+    dab(mix(P.gold, Z.path.num, 0.15), 0.038, 0.026, { roll: 0.22, lift: 0.005 });
+    dab(INK, 0.016, 0.02, { lift: 0.01 });
+    dab(WHITE, 0.006, 0.006, { u: 0.006, v: 0.009, lift: 0.015 });
+    // The lid lies level over the eye, which is what keeps the look calm.
+    dab(mix(c, INK, 0.22), 0.056, 0.013, { v: 0.032, lift: 0.004, roll: 0.12, deep: 0.9 });
+  });
   return on;
 }
 
@@ -766,9 +800,19 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
   },
   tiger: {
     body: (k) => {
-      bigCat(k, 1.02, ORANGE, INK, IVORY, (i, n) =>
-        Math.abs(n.x) > 0.45 && i < 7 && i % 3 === 2 ? INK : ORANGE,
-      );
+      const on = hide(k, (g) => bigCat(g, 1.02, ORANGE, INK, IVORY));
+      // Tapered bars round the outside of each leg.
+      for (const [y, z, w, roll] of [
+        [0.7, 0.44, 0.1, 0.2],
+        [0.58, 0.45, 0.09, -0.1],
+        [0.46, 0.46, 0.085, 0.12],
+        [0.34, 0.46, 0.07, -0.08],
+        [0.74, -0.5, 0.11, 0.3],
+        [0.62, -0.47, 0.11, 0.15],
+        [0.5, -0.5, 0.09, 0.35],
+        [0.38, -0.58, 0.07, 0.25],
+      ] as const)
+        on([y, z, Math.PI / 2], (dab) => dab(INK, w, 0.02, { roll, deep: 0.5 }));
       // Stripes wrap down from the spine, thin, uneven and broken.
       const line: readonly (readonly [number, number, number, number])[] = [
         [-0.64, 0.26, 0.52, 1.02],
@@ -784,7 +828,7 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
         const t = (z - a[0]) / (b[0] - a[0]);
         return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
       };
-      [-0.56, -0.43, -0.3, -0.16, -0.02, 0.13, 0.28, 0.42, 0.56].forEach((z, i) => {
+      [-0.56, -0.41, -0.25, -0.09, 0.07, 0.23, 0.39, 0.55].forEach((z, i) => {
         for (const s of [-1, 1]) {
           const reach = 1.5 + ((i * 7 + (s > 0 ? 2 : 0)) % 4) * 0.22;
           const path: Section[] = [];
@@ -805,23 +849,38 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       });
     },
     head: (k) => {
-      // White cheeks and brows, and stripes painted on the skin itself.
-      const on = bigCatFace(k, ORANGE, IVORY, (i, n) =>
-        (i === 1 || i === 2) && Math.abs(n.x) > 0.6 && n.y < 0.1 ? IVORY : ORANGE,
+      const on = bigCatFace(k, ORANGE, IVORY, IVORY);
+      // Black behind the ears, pale inside.
+      for (const s of [-1, 1])
+        k.ball(0.092, INK, { x: s * 0.188, y: 0.214, z: -0.035, ry: s * 0.35, sz: 0.35 }, 0);
+      roundEars(k, ORANGE, IVORY, 0.185, 0.208, -0.012, 0.086);
+      // White ruffs standing out from the cheeks, barred with black.
+      const ruff = hide(k, (g) =>
+        pair(
+          g,
+          IVORY,
+          [
+            [0.19, 0.05, 0.08, 0.04, 0.09],
+            [0.262, -0.05, 0.01, 0.04, 0.125],
+            [0.255, -0.17, -0.04, 0.025, 0.06],
+          ],
+          6,
+        ),
       );
-      roundEars(k, ORANGE, IVORY, 0.135, 0.2, 0.03, 0.068);
-      for (const [z, w, pitch] of [
-        [0.1, 0.085, 1.45],
-        [0.03, 0.1, 1.45],
-        [0.16, 0.05, 1.35],
+      for (const [y, z, l] of [
+        [0.0, 0.04, 0.05],
+        [-0.07, 0.02, 0.055],
+        [-0.135, 0.0, 0.04],
       ] as const)
-        on([0, z, 0, pitch], (dab) => dab(INK, w, 0.013, { deep: 0.5 }));
-      on([0.1, 0.12, 0.6], (dab) => dab(IVORY, 0.036, 0.013, { deep: 0.5, roll: -0.15 }));
-      for (const [y, z] of [
-        [0.0, 0.06],
-        [-0.07, 0.05],
+        ruff([y, z, 1.35], (dab) => dab(INK, l, 0.012, { deep: 0.6, roll: -0.25 }));
+      // Forehead bars, and white over the eyes.
+      for (const [z, w] of [
+        [0.13, 0.05],
+        [0.075, 0.085],
+        [0.02, 0.11],
       ] as const)
-        on([y, z, 1.45], (dab) => dab(INK, 0.05, 0.011, { deep: 0.5, roll: -0.2 }));
+        on([0.1, z, 0, 1.4], (dab) => dab(INK, w, 0.013, { deep: 0.6 }));
+      on([0.145, 0.11, 0.6], (dab) => dab(IVORY, 0.048, 0.016, { deep: 0.5, roll: 0.15 }));
     },
     neck: [0, 1.12, 0.78],
     idle: look,
@@ -2169,8 +2228,8 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       }
     },
     head: (k) => {
-      const on = bigCatFace(k, LION, mix(LION, WHITE, 0.3));
-      on([0.1, 0.12, 0.62], (dab) => dab(mix(LION, WHITE, 0.3), 0.034, 0.012, { roll: -0.15 }));
+      bigCatFace(k, LION, mix(LION, WHITE, 0.32));
+      const mane = new Kit();
       // Layered locks swept back from the face, darker and longer behind.
       const layer = (
         n: number,
@@ -2188,15 +2247,15 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
           lock.rotateX(-back);
           lock.rotateZ(-a);
           const long = 1 + 0.35 * Math.max(0, -Math.cos(a)); // heavier under the jaw
-          k.add(lock, color, { x: Math.sin(a) * r, y: 0.05 + Math.cos(a) * r, z, s: long });
+          mane.add(lock, color, { x: Math.sin(a) * r, y: 0.05 + Math.cos(a) * r, z, s: long });
         }
       };
-      k.ball(0.4, mix(MANE, INK, 0.28), { y: 0.04, z: -0.2, sz: 0.85 }, 1);
+      mane.ball(0.4, mix(MANE, INK, 0.28), { y: 0.04, z: -0.2, sz: 0.85 }, 1);
       layer(10, 0.2, 0.06, 0.26, 0.15, 0.95, mix(MANE, LION, 0.35));
       layer(11, 0.27, -0.07, 0.4, 0.2, 1.1, MANE);
       layer(10, 0.27, -0.2, 0.52, 0.24, 1.3, mix(MANE, INK, 0.28));
-      for (const s of [-1, 1])
-        k.ball(0.06, LION, { x: s * 0.17, y: 0.21, z: 0.1, sz: 0.45, ry: s * 0.4 }, 1);
+      k.raw(mane.build(), { z: -0.01, s: 1.1 });
+      roundEars(k, LION, mix(LION, MANE, 0.65), 0.185, 0.25, 0.07, 0.075);
     },
     neck: [0, 1.2, 0.76],
     // Slow and unhurried: chin up, surveying.
@@ -2207,10 +2266,9 @@ const SHAPES: Readonly<Record<SpeciesId, Species>> = {
       bigCat(k, 1);
     },
     head: (k) => {
-      const pale = mix(LION, WHITE, 0.3);
-      const on = bigCatFace(k, LION, pale);
-      on([0.1, 0.12, 0.62], (dab) => dab(pale, 0.034, 0.012, { roll: -0.15 }));
-      roundEars(k, LION, mix(LION, MANE, 0.6), 0.135, 0.2, 0.03, 0.068);
+      const pale = mix(LION, WHITE, 0.32);
+      bigCatFace(k, LION, pale);
+      roundEars(k, LION, mix(LION, MANE, 0.5), 0.185, 0.21, -0.01, 0.088);
     },
     neck: [0, 1.14, 0.8],
     idle: (t) => ({ nod: 0.04 + Math.sin(t * 0.5) * 0.08, turn: Math.sin(t * 0.4) * 0.55 }),
@@ -2581,7 +2639,7 @@ const BUILDS: Readonly<Record<SpeciesId, Build>> = {
   camel: { body: [1.16, 0.94, 0.82] },
   giraffe: { body: [1.2, 0.86, 0.85] },
   zebra: { body: [1.2, 0.95, 0.77] },
-  lion: { body: [1.15, 1, 0.78] },
+  lion: { body: [1.15, 1, 0.78], head: 1.12 },
   lioness: { body: [1.2, 1, 0.76] },
   elephant: { body: [1.08, 1, 0.82], head: 1.3 },
   rhino: { body: [1.12, 1, 0.73] },
