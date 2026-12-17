@@ -1517,7 +1517,7 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR4-fix-1**
   - [x] Overview ~50% larger on 2/3/4 layouts, stronger colors + tests
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR5**
   - [x] Round machine (map by count, `go`, survival from GO) + tests
   - [x] TV HUD (covered head start, meter off until GO) + phone screens + tests (checks pending CTMR1/CTMR4: title scene on `zoo-r3` shows the fixture until they merge)
