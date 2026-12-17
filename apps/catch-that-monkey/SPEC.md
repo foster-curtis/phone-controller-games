@@ -153,11 +153,13 @@ Rules:
 
 **Sizes: rings are added from the outside**
 
-| Map | Path rings | Rows of blocks | Across | Blocks per biome | Run across |
-|---|---|---|---|---|---|
-| 2 keepers | 2 | 1 | ~60 m | 3 | ~11 s |
-| 3 keepers | 3 | 2 | ~84 m | 7 | ~15 s |
-| 4 keepers | 4 | 3 | ~108 m | 12 | ~20 s |
+| Map | Played by | Path rings | Rows of blocks | Across | Blocks per biome | Run across |
+|---|---|---|---|---|---|---|
+| `zoo-r2` | nobody in v1 (kept, viewable) | 2 | 1 | ~60 m | 3 | ~11 s |
+| `zoo-r3` | 2 keepers | 3 | 2 | ~84 m | 7 | ~15 s |
+| `zoo-r4` | 3 or 4 keepers | 4 | 3 | ~108 m | 12 | ~20 s |
+
+- **Which map each keeper count plays** (user, C3 2026-12-17): `zoo-r2` felt too small, so 2 keepers play `zoo-r3` and 3 or 4 keepers play `zoo-r4`. `zoo-r2` is still generated and can be viewed or played by id (`/mapview?map=zoo-r2`, `?map=zoo-r2`), but no keeper count picks it in v1.
 
 - **Across** is measured flat-to-flat across the octagon wall. The rings follow the octagon with rounded corners, at centerline radii of about 16, 28, 40 and 52 m (a 4 m path plus an 8 m row per ring) (decision #83).
 - The center never changes. A bigger map is the smaller one plus another row and ring. **The outer wall always sits just outside a path ring**, so removing a ring never leaves a dead end.
@@ -398,7 +400,8 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Dive duration | ~0.5 s | Crouch, leap, fall |
 | Net catch window | middle ~60% of the swing | A bit generous; no catch across a ledge (decision #82) |
 | Missed-dive recovery | ~1 s | Foster's value; the get-up plays over all of it |
-| Map size (2 / 3 / 4 keepers) | ~60 / 84 / 108 m across | 2 / 3 / 4 path rings; flat-to-flat across the wall, ring centerlines ~16 / 28 / 40 / 52 m (decision #83) |
+| Map size (2 / 3 / 4 rings) | ~60 / 84 / 108 m across | Flat-to-flat across the wall, ring centerlines ~16 / 28 / 40 / 52 m (decision #83) |
+| Map per keeper count (`ringsByKeepers`) | 2 keepers → 3 rings, 3 or 4 keepers → 4 rings | `zoo-r2` kept but unused in v1 (user, C3 2026-12-17; §6.5) |
 | Path width | ~4 m | Main balance number with ring spacing |
 | Block depth (row) | ~8 m | So each ring adds ~12 m all round |
 | Distance between junctions | ~2–3 s of running | Map test |
@@ -714,16 +717,16 @@ Format in `src/content/maps/types.ts` (`MapDef` v2, frozen at CTMR0; additive si
 
 | Biome | Row 1 | Row 2 | Row 3 |
 |---|---|---|---|
-| Jungle | Gorilla Grove, Banana Stand (c), Parrot Perch | Tiger Temple, Big Roots (n), Orangutan Towers, Bamboo Thicket (n) | Hippo Wallow, Jungle Café (c), Vine Falls (n), Tapir Trail, Strangler Fig (n) |
-| Arctic | Penguin Point, Ice Cream Corner (c), Seal Rock | Polar Bear Peak, Snow Boulders (n), Walrus Beach, Frozen Arch (n) | Arctic Fox Den, Igloo Café (c), Glacier Wall (n), Puffin Cliffs, Ice Spikes (n) |
+| Jungle | Gorilla Grove, Banana Stand (c), Parrot Perch | Tiger Temple, Kapok Roots (n), Orangutan Towers, Bamboo Thicket (n) | Hippo Wallow, Jungle Café (c), Vine Falls (n), Tapir Trail, Strangler Fig (n) |
+| Arctic | Penguin Point, Ice Cream Corner (c), Seal Rock | Polar Bear Peak, Snowball Stack (n), Walrus Beach, Icicle Gate (n) | Arctic Fox Den, Igloo Café (c), Frostbite Ridge (n), Puffin Cliffs, Ice Spikes (n) |
 | Desert | Tortoise Garden, Cactus Cantina (c), Snake House | Lizard Lounge, Red Mesa (n), Komodo Keep, Cactus Patch (n) | Gila Gulch, Oasis Bazaar (c), Rock Arch (n), Camel Corral, Hoodoo Spires (n) |
-| Savannah | Giraffe Heights, Safari Snacks (c), Zebra Plains | Lion Rock, Big Boulders (n), Elephant Waterhole, Termite Mounds (n) | Rhino Range, Lookout Café (c), Baobab Tree (n), Meerkat Mound, Acacia Grove (n) |
+| Savannah | Giraffe Heights, Safari Snacks (c), Zebra Plains | Lion Rock, Balancing Rocks (n), Elephant Waterhole, Termite Mounds (n) | Rhino Range, Lookout Café (c), Baobab Tree (n), Meerkat Mound, Acacia Grove (n) |
 
 48 names, 12 per biome.
 
 Runtime modules read the compiled `ZooMap` (`toZooMap(def)`): solid blocks, kiosks, the fountain, water, ledges and the wall as static colliders (polygons and a circle), the height source, the slides and, additively, `slideLanes` (each lane as a polygon, `laneStrip(slide)`). `heightAt(map, x, z)` (`geom.ts`) reads either form.
 
-**Registry** (`src/content/maps/index.ts`, append-only): `MAPS` keyed by keeper count with a list per count (§9 "more maps"), each count mapped to `zoo-r{BALANCE.ringsByKeepers[n]}` (2 → `zoo-r2`, 3 → `zoo-r3`, 4 → `zoo-r4`); `mapsFor(n)`, `mapById(id)`, `allMaps()`, and `DEBUG_MAPS` (the v2 `fixture`, a 54 m test map) reachable only by id. The zoos are built once at module load (~20 ms for `zoo-r4` in node). `?map=zoo-rN` plays any ring count with any keeper count (#71).
+**Registry** (`src/content/maps/index.ts`, append-only): `MAPS` keyed by keeper count with a list per count (§9 "more maps"), each count mapped to `zoo-r{BALANCE.ringsByKeepers[n]}` (2 → `zoo-r3`, 3 and 4 → `zoo-r4` since C3, #45); `mapsFor(n)`, `mapById(id)`, `allMaps()` (the three zoos in ring order, so `zoo-r2` stays findable by id though no keeper count picks it, then any further maps), and `DEBUG_MAPS` (the v2 `fixture`, a 54 m test map) reachable only by id. The zoos are built once at module load (~20 ms for `zoo-r4` in node). `?map=zoo-rN` plays any ring count with any keeper count (#71).
 
 **Map checks** (`checks.ts`, plain functions shared by `zoos.test.ts` and the `/mapview` checks panel; run once per map, §6.6): `pathGraph` (junctions where centerlines cross or a path ends on another; the plaza is one node), `unreachable`, `bridges` (2-edge-connected without slides: no dead ends), `longestJunctionGap` (an upper bound only: ≤ `junctionSpacingS[1]` × run speed × 1.2 = 19.8 m between junctions of degree ≥ 3, because the row tables put about six junctions per quarter on ring 2), `pathWalk` (every centerline clear of every collider by more than a keeper, no height jump over 15 cm per 0.5 m), `ledgeFindings`, `slideFindings`, `courtFrontage` (an open stretch of outline ≥ 6 m level with the ground outside), `quarterTurnMisfits` (the four biome quarters are quarter-turn copies) and `polygonFindings` / `simpleFinding` (every outline simple, no crossing, touching or folding, wound clockwise).
 
@@ -830,3 +833,4 @@ Runtime modules read the compiled `ZooMap` (`toZooMap(def)`): solid blocks, kios
 | 42 | 2026-12-16 | Harness and the C3 report | `harness` options and `reports/balance-c3.md` / `.json` (§12.11); rows over up to 4 processes; bot numbers, not tuning | 14 rows × 200 rounds is ~40 CPU-minutes |
 | 43 | 2026-12-16 | Map viewer v2 (CTMR7) | Default map `zoo-r3`; walk mode runs the real sim; checks panel uses the CTMR1 functions with the `zoos.test.ts` thresholds; height shading from a 2 samples-per-meter `heightAt` raster; `?3d=1` renders every frame; additive `__pcg` hooks (§12.7) | Ramps, ledges and slides must behave as in a round; e2e counts frames |
 | 44 | 2026-12-16 | Camlab and gallery take registry maps | `/camlab?map=<id>` (default `zoo-r4`) and `/?gallery=1&view3d=1&map=<id>&headStart=1` read the registry (§12.11) | C3 reviews every size |
+| 45 | 2026-12-17 | Map per keeper count (user, C3) | `ringsByKeepers` {2: 3, 3: 4, 4: 4}: 2 keepers play `zoo-r3`, 3 and 4 keepers `zoo-r4`; `zoo-r2` stays generated, in `allMaps()` and reachable by id, picked by no keeper count (revises #30's pairing; §6.5, §7) | The user found `zoo-r2` too small at C3 |

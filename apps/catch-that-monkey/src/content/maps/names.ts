@@ -39,7 +39,7 @@ export const BLOCK_NAMES: Readonly<Record<BiomeId, readonly (readonly BlockNameD
     ],
     [
       e('Tiger Temple', 'temple-ruin'),
-      n('Big Roots', 'giant-roots'),
+      n('Kapok Roots', 'giant-roots'),
       e('Orangutan Towers', 'rope-towers'),
       n('Bamboo Thicket', 'bamboo-clump'),
     ],
@@ -59,14 +59,14 @@ export const BLOCK_NAMES: Readonly<Record<BiomeId, readonly (readonly BlockNameD
     ],
     [
       e('Polar Bear Peak', 'ice-cliff'),
-      n('Snow Boulders', 'snow-boulders'),
+      n('Snowball Stack', 'snow-boulders'),
       e('Walrus Beach', 'pebble-beach'),
-      n('Frozen Arch', 'ice-arch'),
+      n('Icicle Gate', 'ice-arch'),
     ],
     [
       e('Arctic Fox Den', 'den-mound'),
       c('Igloo Café', 'igloo'),
-      n('Glacier Wall', 'glacier'),
+      n('Frostbite Ridge', 'glacier'),
       e('Puffin Cliffs', 'sea-stack'),
       n('Ice Spikes', 'ice-spikes'),
     ],
@@ -99,7 +99,7 @@ export const BLOCK_NAMES: Readonly<Record<BiomeId, readonly (readonly BlockNameD
     ],
     [
       e('Lion Rock', 'pride-rock'),
-      n('Big Boulders', 'boulder-pile'),
+      n('Balancing Rocks', 'boulder-pile'),
       e('Elephant Waterhole', 'waterhole'),
       n('Termite Mounds', 'termite-mounds'),
     ],

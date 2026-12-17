@@ -46,6 +46,13 @@ describe('the zoo registry (§6.5, §12.7)', () => {
     for (const [r, def] of ZOOS) expect(mapById(`zoo-r${r}`)).toBe(def);
   });
 
+  it('plays zoo-r3 with 2 keepers and zoo-r4 with 3 or 4; zoo-r2 stays by id only (C3)', () => {
+    expect(mapsFor(2)[0]!.id).toBe('zoo-r3');
+    expect(mapsFor(3)[0]!.id).toBe('zoo-r4');
+    expect(mapsFor(4)[0]!.id).toBe('zoo-r4');
+    expect(mapById('zoo-r2')).toBe(ZOO_R2);
+  });
+
   it('is deterministic: two builds deep-equal (#79)', () => {
     for (const [r, def] of ZOOS) expect(generateZoo(r)).toEqual(def);
   });

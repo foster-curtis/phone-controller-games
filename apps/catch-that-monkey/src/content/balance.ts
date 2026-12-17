@@ -44,7 +44,7 @@ export const BALANCE = {
 
   // ---- The map (§6.5, §7): one layout in three sizes, read by the generator at load ----
   /** Path rings by keeper count (2 / 3 / 4 keepers). */
-  ringsByKeepers: { 2: 2, 3: 3, 4: 4 } as const,
+  ringsByKeepers: { 2: 3, 3: 4, 4: 4 } as const,
   /** Across (flat-to-flat of the octagon wall) by ring count, meters. */
   mapAcrossM: { 2: 60, 3: 84, 4: 108 } as const,
   /** Path width, meters (the main balance number with ring spacing). */

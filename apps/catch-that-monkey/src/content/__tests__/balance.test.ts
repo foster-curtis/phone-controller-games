@@ -15,7 +15,8 @@ const SPEC_7: Record<string, readonly (keyof typeof BALANCE)[]> = {
   'Dive duration': ['diveS'],
   'Net catch window': ['catchWindow'],
   'Missed-dive recovery': ['missRecoveryS'],
-  'Map size (2 / 3 / 4 keepers)': ['mapAcrossM', 'ringsByKeepers'],
+  'Map size (2 / 3 / 4 rings)': ['mapAcrossM'],
+  'Map per keeper count (`ringsByKeepers`)': ['ringsByKeepers'],
   'Path width': ['pathWidthM'],
   'Block depth (row)': ['blockDepthM'],
   'Distance between junctions': ['junctionSpacingS'],
@@ -79,7 +80,7 @@ describe('balance (SPEC §7)', () => {
   });
 
   it('uses the rev 7 map values (§7, #81 on)', () => {
-    expect(BALANCE.ringsByKeepers).toEqual({ 2: 2, 3: 3, 4: 4 });
+    expect(BALANCE.ringsByKeepers).toEqual({ 2: 3, 3: 4, 4: 4 });
     expect(BALANCE.mapAcrossM).toEqual({ 2: 60, 3: 84, 4: 108 });
     expect(BALANCE.pathWidthM).toBe(4);
     expect(BALANCE.blockDepthM).toBe(8);

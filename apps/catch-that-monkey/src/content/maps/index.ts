@@ -2,7 +2,8 @@
 // list per count. Append-only (BUILD_PLAN §2): add maps, never reorder or remove. The round machine
 // picks from `mapsFor(keepers)`; `?map=<id>` (debug only, SPEC §12.11) picks by id, so any ring count
 // plays with any keeper count (#71). The generated zoos `zoo-r2`/`zoo-r3`/`zoo-r4` (CTMR1) replace
-// the v2 fixture, which stays reachable by id.
+// the v2 fixture, which stays reachable by id. Since C3 (CTMR1-fix-2) no keeper count picks `zoo-r2`;
+// it stays in `allMaps()` so `mapById` and the viewers still find it.
 import { BALANCE } from '../balance';
 import { FIXTURE_MAP } from './fixture';
 import { generateZoo } from './generate';
@@ -23,9 +24,9 @@ export const MAPS: Readonly<Record<KeeperCount, readonly MapDef[]>> = {
 /** Debug-only maps, never picked by the round machine (`?map=<id>`, SPEC §12.11). */
 export const DEBUG_MAPS: readonly MapDef[] = [FIXTURE_MAP];
 
-/** Every distinct map in the registry, in registry order. */
+/** Every distinct map in the registry: the three zoos by ring count, then any others by keeper count. */
 export function allMaps(): MapDef[] {
-  const out: MapDef[] = [];
+  const out: MapDef[] = [ZOO_R2, ZOO_R3, ZOO_R4];
   for (const n of KEEPER_COUNTS) for (const m of MAPS[n]) if (!out.includes(m)) out.push(m);
   return out;
 }
