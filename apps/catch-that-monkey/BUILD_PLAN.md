@@ -1521,7 +1521,7 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR5-fix-2**
   - [x] Right-half keepers' name tags in the top-right corner (2/3/4 layouts) + tests
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR6**
   - [x] Nav (ledges, one-way slides) + keeper team and monkey brains + tests
   - [x] Harness on all sizes; `reports/balance-c3.md`
