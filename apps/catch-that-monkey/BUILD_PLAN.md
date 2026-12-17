@@ -1498,7 +1498,7 @@ Rules:
 - **CTMR1-fix-2**
   - [x] 2 keepers → zoo-r3, 3–4 keepers → zoo-r4; SPEC §6.5/§7 + decision row
   - [x] Five block names renamed (user C3)
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR2**
   - [x] Slides for every body (never catchable), ledges, the ledge rule + tests
   - [x] Frozen head start, `go`, events, stats + tests
