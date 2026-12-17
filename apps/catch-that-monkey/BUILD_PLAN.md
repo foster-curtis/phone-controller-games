@@ -1540,9 +1540,9 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
   - [x] User approved C3 (block-out maps + block names, balance report, camera and phone re-checks); phone numbers in SPEC §12.1
 - **CTM10**
-  - [ ] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
-  - [ ] Phone wiring (keeper sender, monkey chunk, seq inputs)
-  - [ ] Spike removed; round + guards e2e
+  - [x] Host wiring (client, room, loop, steering, snapshot stream, effects, debug)
+  - [x] Phone wiring (keeper sender, monkey chunk, seq inputs)
+  - [x] Spike removed; round + guards e2e
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C4 (slice, 3 people in a room)
 - **CTM11**
@@ -2021,6 +2021,19 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTMR8] decision: SPEC §12 now describes the rev 7 code (note removed; decision rows #22–#44 added, earlier rows #3, #6, #16, #21 marked superseded; §12.1 says the phone numbers are re-measured on `zoo-r4` at C3), and the SPEC header's Status line ("designed but not built") is left for the user, because it sits outside §12 and the header edit allowed is "Last updated" only.
 - [CTMR4-fix-1] decision: the TV overview is `BALANCE.overviewTvHeight` (0.18) × `OVERVIEW_TV_SCALE` 1.5 = 27% of TV height (C3 "about 50% larger"); the factor lives in `src/host/view3d/layout.ts` because `balance.ts` is outside this fix's files, and the map shrinks only to stay inside the screen and clear of the timer (at 1920×1080 and 1280×720 it is the full 1.5× on 2/3/4 keepers, covering < 10% of any keeper view). SPEC §6.7, §7 and decision #90 now say ~27%.
 - [CTMR4-fix-1] decision: "colors more defined" on the shared overview (TV and phone) from brand tokens only: biome tints at full strength on the TV (the 0.7 mute is gone), paths edged in `--zoo-path-edge`, solid blocks and kiosks filled with their biome accent (the 3D top color) with a `--brand-ink` edge, courts edged in their accent, ramps and the plaza edged, water edged in `--zoo-water-deep`, ledges 0.9 m and slides over a dark underline, slide arrows larger with a dark outline, keeper dots ringed white then ink; `OVERVIEW_STYLE` (art boundary) is untouched and the extra colors sit in one `DEFINE` table in `overview.ts`.
+- [CTM10] decision: `?timeScale=` is a speed-up factor (the round machine divides its timers by it, and the sim's round length is `BALANCE.roundS / timeScale`) while the sim always steps at 60 Hz, and the e2e specs use `timeScale=4`, because the entry's `timeScale=0.2` would make the round 5× slower under SPEC §12.11's factor, and stepping the sim faster than 60 Hz would break the monkey phone's prediction (it replays at the host's tick).
+- [CTM10] decision: `?bots=` stays SPEC §12.11's 0–4 count (`readDebugParams`), not the entry's `keepers|monkey|all`, because the SPEC and the CTM4 room already define it that way.
+- [CTM10] decision: outside Owns, additive edits: `WorldOptions.keepers` (per-keeper color and look) in `src/shared/render/world.ts`, `TvRenderer.cameraYaw(keeper)` in `src/host/view3d/renderer.ts`, and CTM5's two monkey-slot stubs filled in `src/controller/screens/monkey.ts`, because the TV must draw the room's colors and looks, steering needs each keeper's camera yaw, and CTM5 left the slot for CTM10.
+- [CTM10] decision: offline dev (`/play?dev=1`) never loads the monkey chunk (`hasRelay()` in `src/controller/net.ts` gates `preloadMonkey` and `mountMonkey`; the sample shows a placeholder), because there is no round setup to draw and `ctm5-phone.spec.ts` asserts the switcher loads no three.js.
+- [CTM10] decision: `e2e/ctm2-spike.spec.ts` and `e2e/helpers-ctm2.ts` were deleted with the spike, and `smoke.spec.ts` now expects the phone's lobby screen (the round machine answers a join with it), because their pages are gone; the spike's snapshot-rate, unacked and ack checks moved into `ctm10-round.spec.ts` (C3 saw 0.0 Hz and 600 unacked on `/spike`).
+- [CTM10] decision: phone `in` messages never reach the room: the wiring keeps the newest per body (the monkey's by `seq`, newest wins, reset when the monkey joins; keepers by arrival, idle after 250 ms, a DIVE tap latched until the next tick), because the room has no input event and a quick tap between two ticks would otherwise be lost.
+- [CTM10] decision: the wiring sends `joined` on a valid join and the `round` setup to the monkey on `startRound`, and encodes each snapshot after the sim step (off the render path, the entry's fallback taken up front), because the room's effects carry neither and the TV renders four quadrants at once.
+- [CTM10] decision: the TV's title scene is destroyed (with a forced WebGL context loss) for each round and rebuilt after it, and the round's World and renderer are disposed the same way at `endRound`, because two live WebGL contexts would compete for the GPU on low-end TVs and in SwiftShader e2e.
+- [CTM10] decision: `?e2e=1` (debug only) draws the TV at 640×360, because the full-size four-quadrant render is too slow on SwiftShader (the entry's fallback).
+- [CTM10] decision: the host loop is pumped by requestAnimationFrame and by a 50 ms interval (the fixed step catches up, at most 12 steps), because a backgrounded or throttled TV tab still has to run the sim for the phones.
+- [CTM10] decision: `__pcg.setTimeScale(f)` changes the factor for timers started after it and for the next round's length, not the running round's clock or pending timers, because the round machine fixes durations when it starts a timer; e2e uses it only to slow the catch cam to real time for its checks.
+- [CTM10] decision: the intro (no animation yet, CTM12) shows the uncovered plaza views, the cover goes on at the head start, and the ending shot is `pickShot` from the catcher (or the nearest keeper at time up) on the full screen, because those are SPEC §6.2's states without CTM12's choreography.
+- [CTM10] decision: every SPEC §6.16 host moment calls `sfx.cue()` (`simEventCues`, `viewCues` in `src/host/sfx.ts`), but the monkey phone's `createMonkeySfx()` is created and not yet cued, because the phone's cues need CTM12's shared shot and CTM14's engine.
 
 ## 9. Final handoff (and early setup)
 

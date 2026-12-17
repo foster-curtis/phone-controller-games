@@ -31,6 +31,11 @@ export interface WorldOptions {
   far: number;
   /** Seed for the keepers' looks where no lobby picked them (dev pages); default 0. */
   seed?: number;
+  /**
+   * The round's keepers in sim order: player color (CSS hex) and look from the lobby (CTM10,
+   * additive). Default: brand color order and a look rolled from `seed`.
+   */
+  keepers?: readonly { color: string; look: 'man' | 'woman' }[];
 }
 
 export interface ActorView {
@@ -111,8 +116,9 @@ export class World {
       // no lobby, so it rolls one per keeper from the seed.
       (_, i) =>
         new KeeperRig(
-          PLAYER_COLORS[i % PLAYER_COLORS.length]!,
-          (((opts.seed ?? 0) * 2654435761 + i * 40503) >>> 7) % 2 ? 'woman' : 'man',
+          opts.keepers?.[i]?.color ?? PLAYER_COLORS[i % PLAYER_COLORS.length]!,
+          opts.keepers?.[i]?.look ??
+            ((((opts.seed ?? 0) * 2654435761 + i * 40503) >>> 7) % 2 ? 'woman' : 'man'),
         ),
     );
     this.keeperViews = this.keepers.map(() => ({ pos: new THREE.Vector3(), facing: 0, speed: 0 }));

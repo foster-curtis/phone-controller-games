@@ -1,6 +1,6 @@
 // Setup smoke (scaffold): the TV opens a room, shows its code and QR, and renders the three.js title
-// scene with no console errors; two phones join by code and name, never load three.js, and see
-// "Connected"; the TV lists both names.
+// scene with no console errors; two phones join by code and name, never load three.js, and get the
+// host's lobby screen (CTM10: the round machine answers a join with it); the TV lists both names.
 import {
   closeContexts,
   expect,
@@ -8,7 +8,6 @@ import {
   hostScene,
   joinPhone,
   openHost,
-  screen,
   test,
 } from './helpers';
 
@@ -37,9 +36,8 @@ test('host renders the title scene and a room code; two phones join and the host
     await joinPhone(browser, host.code, 'Robin'),
   ];
   for (const phone of phones) {
-    await expect(screen(phone.page, 'connected')).toBeVisible();
-    await expect(screen(phone.page, 'connected')).toContainText(phone.name);
-    await expect(screen(phone.page, 'connected')).toContainText('Watch the TV');
+    await expect(phone.page.locator('[data-screen=lobby]')).toBeVisible();
+    await expect(phone.page.locator('[data-screen=lobby]')).toContainText(phone.name);
   }
 
   await expect(host.page.locator('[data-role=player]')).toHaveText(['Sam', 'Robin']);
@@ -55,5 +53,5 @@ test('host renders the title scene and a room code; two phones join and the host
 
   // For review (gitignored): the TV lobby over the zoo and a joined phone.
   await host.page.screenshot({ path: 'e2e/__screens__/smoke-tv-lobby.png' });
-  await phones[0]!.page.screenshot({ path: 'e2e/__screens__/smoke-phone-connected.png' });
+  await phones[0]!.page.screenshot({ path: 'e2e/__screens__/smoke-phone-lobby.png' });
 });

@@ -1,15 +1,30 @@
-// The monkey screen slot (SPEC §6.13, §12.10). CTM5 builds only the slot: the monkey's live scene is
-// CTM2's (`src/controller/monkey/**`) and CTM10 wires it by filling the two functions below with a
-// dynamic `import('../monkey/…')`, so three.js never reaches `play.html`'s initial chunk. Until then
-// both are stubs: `preloadMonkey` resolves at once and `mountMonkey` draws a placeholder panel.
+// The monkey screen slot (SPEC §6.13, §12.10). CTM5 built the slot; CTM10 fills it: the monkey's live
+// scene (`../monkey/mount.ts` and everything behind it, three.js included) is one dynamic `import()`,
+// started by the role reveal (`preloadMonkey`), so it loads during the escape intro and never
+// reaches `play.html`'s initial chunk or a keeper phone. Offline dev (`?dev=1`, no relay, no round
+// setup) never loads it and shows a placeholder panel instead (BUILD_PLAN §8).
+import type * as Mount from '../monkey/mount';
 import type { PhoneScreen } from '../../shared/messages';
+import { hasRelay } from '../net';
 import { el, type ScreenCtx, type View } from '../ui';
 
 export type MonkeyScreen = Extract<PhoneScreen, { kind: 'monkey' | 'headStart' }>;
 
-/** Starts loading the monkey's scene chunk (called when the role reveal says monkey). CTM10 fills. */
+type MountModule = typeof Mount;
+let chunk: Promise<MountModule> | null = null;
+let loaded: MountModule | null = null;
+const loadChunk = (): Promise<MountModule> =>
+  (chunk ??= import('../monkey/mount').then((m) => (loaded = m)));
+
+/** The monkey's chunk once it has loaded (debug hooks), else null; never starts a load. */
+export function loadedMonkeyChunk(): MountModule | null {
+  return loaded;
+}
+
+/** Starts loading the monkey's scene chunk (called when the role reveal says monkey). */
 export function preloadMonkey(): Promise<void> {
-  return Promise.resolve();
+  if (!hasRelay()) return Promise.resolve();
+  return loadChunk().then(() => undefined);
 }
 
 export interface MonkeyHandle {
@@ -18,24 +33,19 @@ export interface MonkeyHandle {
   destroy(): void;
 }
 
-/**
- * Mounts the monkey's live scene into `host`. CTM10 replaces the body with
- * `const { mountScene } = await import('../monkey/mount'); return mountScene(host, ctx)`.
- * The stub is a dev-only placeholder (BUILD_PLAN §8).
- */
-export async function mountMonkey(host: HTMLElement, _ctx: ScreenCtx): Promise<MonkeyHandle> {
-  const note = el(
-    'p',
-    { class: 'body muted', 'data-slot': 'monkey-scene' },
-    'Monkey scene: coming in CTM10',
-  );
-  host.append(note);
-  return {
-    update() {},
-    destroy() {
-      note.remove();
-    },
-  };
+/** Mounts the monkey's live scene into `host` (it waits for the round setup if none came yet). */
+export async function mountMonkey(host: HTMLElement, ctx: ScreenCtx): Promise<MonkeyHandle> {
+  if (!hasRelay()) {
+    const note = el(
+      'p',
+      { class: 'body muted', 'data-slot': 'monkey-scene' },
+      'Monkey scene: needs a room',
+    );
+    host.append(note);
+    return { update() {}, destroy: () => note.remove() };
+  }
+  const { mountScene } = await loadChunk();
+  return mountScene(host, ctx);
 }
 
 export function createMonkeyView(screen: MonkeyScreen, ctx: ScreenCtx): View<PhoneScreen> {

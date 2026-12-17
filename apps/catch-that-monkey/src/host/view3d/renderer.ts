@@ -93,6 +93,11 @@ export interface TvRenderer {
   /** Puts every follow camera right behind its keeper (new round). */
   snapCameras(): void;
   /**
+   * A keeper's follow-camera yaw (forward = (sin, cos) on (x, z), as `FollowCam.yaw`): the host turns
+   * that keeper's screen-relative stick with it (SPEC §12.6; CTM10, additive).
+   */
+  cameraYaw(keeper: number): number;
+  /**
    * Covers the keeper views (no 3D drawn there; the HUD's countdown is on top): `true` or `false`
    * to force it, `null` (default) to follow the sim, covered while its phase is `headStart`.
    */
@@ -365,6 +370,7 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
     resize,
     render,
     snapCameras,
+    cameraYaw: (keeper) => cams[keeper]?.yaw ?? 0,
     setCovered(c) {
       coverOverride = c;
     },
