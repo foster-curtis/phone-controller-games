@@ -31,9 +31,20 @@ export interface TvLayout {
 export interface LayoutOptions {
   /** Overview map aspect, width over height (the map's width / depth). Default 1. */
   overviewAspect?: number;
-  /** Overview height as a fraction of TV height; default `BALANCE.overviewTvHeight`. */
+  /**
+   * Overview height as a fraction of TV height; default `BALANCE.overviewTvHeight` ×
+   * `OVERVIEW_TV_SCALE`.
+   */
   overviewHeight?: number;
 }
+
+/**
+ * The TV overview is 1.5× its C3 size (C3 note "about 50% larger"; BUILD_PLAN §8 CTMR4-fix-1), so
+ * 27% of TV height by default. It then shrinks only if it would leave the screen or touch the timer.
+ */
+export const OVERVIEW_TV_SCALE = 1.5;
+/** Smallest gap kept between the overview and the timer chip or the screen edge, fraction of H. */
+const OVERVIEW_MARGIN = 12 / 720;
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
@@ -73,13 +84,23 @@ export function computeLayout(
   const viewports: Viewport[] = cells.slice(0, keepers).map((r, keeper) => ({ keeper, rect: r }));
   const panel = keepers === 3 ? cells[3]! : null;
 
-  const oh = Math.round(H * (opts.overviewHeight ?? BALANCE.overviewTvHeight));
-  const ow = Math.round(oh * (opts.overviewAspect ?? 1));
-  const overview = rect(Math.round(W / 2 - ow / 2), Math.round(H / 2 - oh / 2), ow, oh);
-
   const tw = Math.round(H * TIMER.w);
   const th = Math.round(H * TIMER.h);
   const gap = Math.round(H * TIMER.top);
+  const margin = Math.round(H * OVERVIEW_MARGIN);
+  const aspect = opts.overviewAspect ?? 1;
+  // Fit: inside the screen, and below the timer chip (top center with 2; above the map with 4).
+  const maxH = keepers === 2 ? H - 2 * (gap + th + margin) : H - 2 * (gap + th + gap + margin);
+  const oh = Math.round(
+    Math.min(
+      H * (opts.overviewHeight ?? BALANCE.overviewTvHeight * OVERVIEW_TV_SCALE),
+      maxH,
+      (W - 2 * margin) / aspect,
+    ),
+  );
+  const ow = Math.round(oh * aspect);
+  const overview = rect(Math.round(W / 2 - ow / 2), Math.round(H / 2 - oh / 2), ow, oh);
+
   let timerRect: Rect | null = null;
   if (keepers === 2) timerRect = rect(Math.round(W / 2 - tw / 2), gap, tw, th);
   // 4 keepers: just above the map (§6.12).

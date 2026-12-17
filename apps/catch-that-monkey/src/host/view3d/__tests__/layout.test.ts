@@ -1,8 +1,10 @@
 // TV layout rectangles (SPEC §6.12, §6.7; BUILD_PLAN CTM9 acceptance): 2, 3 and 4 keepers at 1920×1080
 // and 1280×720 tile the screen with no overlap, the panel exists only with 3 keepers, and the overview
-// sits where the views meet at 15–20% of TV height.
+// sits where the views meet. CTMR4-fix-1: the overview is 1.5× its C3 size (27% of TV height), inside
+// the screen and clear of the timer.
 import { describe, expect, it } from 'vitest';
-import { computeLayout, overlaps, type TvKeeperCount } from '../layout';
+import { BALANCE } from '../../../content/balance';
+import { computeLayout, OVERVIEW_TV_SCALE, overlaps, type TvKeeperCount } from '../layout';
 
 const SIZES = [
   [1920, 1080],
@@ -40,10 +42,18 @@ describe('computeLayout', () => {
           if (n === 3) expect(l.panel).toEqual({ x: w / 2, y: h / 2, w: w / 2, h: h / 2 });
         });
 
-        it('centers the overview where the views meet at 15–20% of TV height', () => {
+        it('centers the overview where the views meet at ~1.5× the C3 size', () => {
           const o = l.overview;
-          expect(o.h / h).toBeGreaterThanOrEqual(0.15);
-          expect(o.h / h).toBeLessThanOrEqual(0.2);
+          const before = Math.round(h * BALANCE.overviewTvHeight);
+          expect(OVERVIEW_TV_SCALE).toBe(1.5);
+          expect(o.h / before).toBeGreaterThanOrEqual(1.45);
+          expect(o.h / before).toBeLessThanOrEqual(1.55);
+          expect(o.w / Math.round(before * (4 / 3))).toBeGreaterThanOrEqual(1.45);
+          expect(o.w / Math.round(before * (4 / 3))).toBeLessThanOrEqual(1.55);
+          expect(o.x).toBeGreaterThanOrEqual(0);
+          expect(o.y).toBeGreaterThanOrEqual(0);
+          expect(o.x + o.w).toBeLessThanOrEqual(w);
+          expect(o.y + o.h).toBeLessThanOrEqual(h);
           expect(Math.abs(o.x + o.w / 2 - w / 2)).toBeLessThanOrEqual(1);
           expect(Math.abs(o.y + o.h / 2 - h / 2)).toBeLessThanOrEqual(1);
           expect(o.w / o.h).toBeCloseTo(4 / 3, 1);
@@ -56,6 +66,16 @@ describe('computeLayout', () => {
           expect(overlaps(t, l.overview)).toBe(false);
           if (n === 4) expect(t.y + t.h).toBeLessThanOrEqual(l.overview.y);
           else expect(t.y).toBeLessThan(h * 0.05);
+          expect(t.y).toBeGreaterThanOrEqual(0);
+        });
+
+        it('covers at most a small corner of each keeper view', () => {
+          const o = l.overview;
+          for (const { rect: r } of l.viewports) {
+            const ix = Math.max(0, Math.min(r.x + r.w, o.x + o.w) - Math.max(r.x, o.x));
+            const iy = Math.max(0, Math.min(r.y + r.h, o.y + o.h) - Math.max(r.y, o.y));
+            expect((ix * iy) / (r.w * r.h)).toBeLessThan(0.1);
+          }
         });
       });
     }
@@ -67,6 +87,20 @@ describe('computeLayout', () => {
       { x: 0, y: 0, w: 960, h: 1080 },
       { x: 960, y: 0, w: 960, h: 1080 },
     ]);
+  });
+
+  it('shrinks the overview to fit a short, wide screen, still clear of the timer', () => {
+    for (const n of [2, 4] as TvKeeperCount[]) {
+      const l = computeLayout(1920, 300, n, { overviewHeight: 0.9 });
+      const t = l.timerRect!;
+      expect(overlaps(t, l.overview)).toBe(false);
+      expect(t.y).toBeGreaterThanOrEqual(0);
+      expect(l.overview.y).toBeGreaterThanOrEqual(0);
+      expect(l.overview.y + l.overview.h).toBeLessThanOrEqual(300);
+    }
+    const tall = computeLayout(400, 1080, 3, { overviewAspect: 2 });
+    expect(tall.overview.x).toBeGreaterThanOrEqual(0);
+    expect(tall.overview.x + tall.overview.w).toBeLessThanOrEqual(400);
   });
 
   it('copes with odd sizes without gaps', () => {

@@ -49,13 +49,18 @@ for (const keepers of [2, 3, 4]) {
     await expect(page.locator('[data-role=panel]:visible')).toHaveCount(keepers === 3 ? 1 : 0);
     await expect(page.locator('[data-role=timer]:visible')).toHaveCount(keepers === 3 ? 0 : 1);
 
-    // The overview map sits where the views meet, 15–20% of TV height.
+    // The overview map sits where the views meet, at 1.5× its C3 size (27% of TV height;
+    // CTMR4-fix-1), clear of the timer chip.
     const box = (await page.locator('[data-role=tv-overview] canvas').boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - TV_VIEWPORT.width / 2)).toBeLessThan(2);
     expect(Math.abs(box.y + box.height / 2 - TV_VIEWPORT.height / 2)).toBeLessThan(2);
-    expect(box.height / TV_VIEWPORT.height).toBeGreaterThanOrEqual(0.15);
-    expect(box.height / TV_VIEWPORT.height).toBeLessThanOrEqual(0.2);
-    await page.screenshot({ path: `e2e/__screens__/ctmr4-view3d-${keepers}.png` });
+    expect(box.height / TV_VIEWPORT.height).toBeGreaterThanOrEqual(0.25);
+    expect(box.height / TV_VIEWPORT.height).toBeLessThanOrEqual(0.29);
+    if (keepers !== 3) {
+      const t = (await page.locator('[data-role=timer]').boundingBox())!;
+      expect(t.y + t.height).toBeLessThanOrEqual(box.y);
+    }
+    await page.screenshot({ path: `e2e/__screens__/ctmr4-fix-1-view3d-${keepers}.png` });
     expect(errors).toEqual([]);
   });
 }

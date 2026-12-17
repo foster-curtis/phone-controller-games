@@ -3,6 +3,7 @@
 // constructed with `showMonkey: false` on every TV path, and over a 10 s bot-driven sim on the v2
 // fixture map the 2D canvas context sees no monkey-icon draws and nothing in a monkey color.
 // CTMR4 (overview v2): the map draws its biome tints, ramps, ledges and slides with arrows.
+// CTMR4-fix-1: solid blocks in the biome accent and dark edges.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -59,6 +60,13 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => recorder() as never);
 });
 afterEach(() => vi.restoreAllMocks());
+
+const ACCENT = {
+  jungle: theme.zoo.jungleAccent.hex,
+  arctic: theme.zoo.arcticAccent.hex,
+  desert: theme.zoo.desertAccent.hex,
+  savannah: theme.zoo.savannahAccent.hex,
+};
 
 const MONKEY_COLORS: string[] = [
   theme.monkey.fur.hex,
@@ -130,6 +138,12 @@ describe('TV overview', () => {
       const fills = calls.filter((c) => c.op === 'fill').map((c) => c.fill);
       for (const tint of Object.values(OVERVIEW_STYLE.biomeTint)) expect(fills).toContain(tint);
       expect(fills).toContain(OVERVIEW_STYLE.ramp);
+      // CTMR4-fix-1: solid blocks in their biome's accent, with a dark edge.
+      for (const b of FIXTURE_ZOO.def.blocks.filter((x) => x.kind === 'solid'))
+        expect(fills).toContain(ACCENT[b.biome]);
+      expect(calls.some((c) => c.op === 'stroke' && c.stroke === theme.color.brandInk.hex)).toBe(
+        true,
+      );
       const arrows = fills.filter((f) => f === OVERVIEW_STYLE.slideArrow).length;
       expect(arrows).toBeGreaterThanOrEqual(FIXTURE_ZOO.slides.length);
       const strokes = calls.filter((c) => c.op === 'stroke').map((c) => c.stroke);
