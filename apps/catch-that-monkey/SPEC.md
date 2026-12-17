@@ -231,7 +231,7 @@ Rules:
   - **every keeper as a dot in their player color.**
 - **Neither shows:** any other icons. Keeper dots keep a white outline so they stand out on every tint.
 - **Only the monkey's version shows the monkey,** as a monkey-face icon about the size of a keeper dot. **The TV's version never shows the monkey.**
-- **TV:** semi-transparent and muted, about **15–20% of TV height**, sitting where the views meet: between the halves with 2 keepers, at the center of the four quadrants with 3 or 4 keepers.
+- **TV:** semi-transparent, with clearly defined colors (biome accents on blocks, dark edges on paths, ledges, slides and the wall), about **27% of TV height** (1.5× the first 18%, decision #90), sitting where the views meet: between the halves with 2 keepers, at the center of the four quadrants with 3 or 4 keepers.
 - **Phone:** about a quarter of the phone's short side, in a top corner; must never cover the joystick.
 - **One shared map renderer with a "show monkey" flag.** The TV draws it from local game state; the phone from the snapshot stream.
 
@@ -409,7 +409,7 @@ All in one config file (`src/content/balance.ts` or equivalent). Tune in playtes
 | Height step | ~1 m | Ledges, plaza, rings 3 and 4 |
 | Slide speed | ~1.5× run speed | Same for everyone; lanes ~2 m wide |
 | Catchable on a slide | never | No catch until the monkey is off the slide; no re-use cooldown (decisions #81, #85) |
-| Overview map size (TV) | ~15–20% of TV height | Semi-transparent, pale biome tints |
+| Overview map size (TV) | ~27% of TV height (1.5× the first 18%) | Semi-transparent, clearly defined colors (#90) |
 | Overview map size (phone) | ~¼ of the phone's short side | Never over controls |
 | Distance meter: red glow | under 15 m | Plain color at 15 m and over |
 | Distance meter: bright glow + shake | under 7 m | |
@@ -552,6 +552,7 @@ Design decisions made in the project before this spec (full history: `claude/zoo
 87. 2026-12-15 (rev 7 answers): **not adopted from the reference images:** run-through bushes and "Shuffle bushes" (no per-round randomness, #79).
 88. 2026-12-15 (rev 7 answers, Q8): **biome colors** come from biome tokens a brand agent adds to the kit; until then the overview and block-out map biomes onto existing tokens in one place. Refines §6.5 "Theme color" and §6.7.
 89. 2026-12-15 (rev 7 answers, Q9): **§9's penguin no longer "might slide":** slides are for everyone in v1.
+90. 2026-12-17 (C3): **the TV overview map is about 50% larger (~27% of TV height) and its colors more defined** (user's C3 note: "The map should be about 50% larger and have it's colors more defined."). Refines #29, #30 and §6.7.
 
 ## 12. Technical design
 
