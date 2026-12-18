@@ -10,6 +10,25 @@ body,
   touch-action: none;
 }
 
+/* Long press on a hold control must never select text or show a callout (SPEC §6.17). Controller-wide,
+   with text inputs re-enabled so name entry stays editable. */
+html,
+body,
+#app,
+.dev-stage {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 #app,
 .dev-stage {
   display: flex;

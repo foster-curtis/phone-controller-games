@@ -110,6 +110,13 @@ export function createApp(opts: AppOptions): App {
   const pill = h('button', { type: 'button', class: 'coin-pill money', 'data-role': 'coin-pill' });
   banner.append(h('span', { class: 'who' }, dot, bannerName), pill);
 
+  // Long-press never selects text or opens a callout/context menu (SPEC §6.17); name entry stays editable.
+  const blockSelect = (e: Event) => {
+    if (!(e.target instanceof Element && e.target.closest('input, textarea'))) e.preventDefault();
+  };
+  opts.root.addEventListener('selectstart', blockSelect);
+  opts.root.addEventListener('contextmenu', blockSelect);
+
   const shell = createAppShell<AppOverlay>({
     root: opts.root,
     client,
@@ -360,6 +367,8 @@ export function createApp(opts: AppOptions): App {
       for (const off of offs) off();
       controls.setActive(false);
       router.destroy();
+      opts.root.removeEventListener('selectstart', blockSelect);
+      opts.root.removeEventListener('contextmenu', blockSelect);
       shell.destroy();
     },
   };

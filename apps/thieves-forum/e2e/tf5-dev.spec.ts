@@ -125,3 +125,18 @@ for (const [w, h] of [
     await page.screenshot({ path: `e2e/__screens__/tf5-toast-${w}x${h}.png` });
   });
 }
+
+// TF5-fix-3: long press on hold controls never selects text (SPEC §6.17); inputs stay selectable.
+test('hold controls are unselectable, the name input is not', async ({ page }) => {
+  await page.goto('/play?dev=1');
+  const us = (sel: string) =>
+    page
+      .locator(sel)
+      .first()
+      .evaluate((n) => getComputedStyle(n).userSelect);
+  expect(await us('input')).toBe('text');
+  await page.locator('[data-dev-screen=stall]').dispatchEvent('click');
+  expect(await us('[data-sheet=stall] .tile')).toBe('none');
+  await page.locator('[data-dev-screen=play]').dispatchEvent('click');
+  expect(await us('[data-screen=play] [data-role=main]')).toBe('none');
+});

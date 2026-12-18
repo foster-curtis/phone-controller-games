@@ -1103,6 +1103,7 @@ Rules:
   - [x] Shell, router, dev mode
   - [x] Every §6.17 screen + jsdom tests + dev e2e
   - [x] Merged to `thieves-forum` and pushed
+  - [x] TF5-fix-3: long press on hold buttons no longer selects text (user-select/callout off controller-wide)
 - **TF6**
   - [x] Title, lobby, HUD, hands-up, reveal card, podium, rules host + tests
   - [x] Merged to `thieves-forum` and pushed
@@ -1379,6 +1380,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF5-fix-1] decision: the main button is a circle (`--coin` = `clamp(76px, 27vmin, 150px)`, `border-radius: 50%`, `.coin-edge` dashes) and its hold bar is a conic-gradient ring driven by `--p` (set in `play.ts` from the same percent as `data-progress`, so the bar is still never 100 before `holdEnd complete`).
 - [TF5-fix-1] decision: the action stack's bottom offset is `20dvh` plus the safe-area inset (the coin above a row of Toss/Tip/Catch), width `clamp(210px, 46vw, 380px)` so it stays right of the joystick zone (42%) from 640x360 to 1180x820.
 - [TF5-fix-2] decision: reverses the TF5-fix-1 ring: the main hold bar is the original straight 10px bar in flow above the coin (`--p` and the conic ring are gone; `data-progress` still never reads 100 before `holdEnd complete`), and `.actions` uses `justify-items: center` so the coin is centered over the Toss/Tip/Catch row instead of right-aligned. Coin shape, top toasts and the raised stack stay.
+- [TF5-fix-3] decision: cause was no `user-select`/`-webkit-touch-callout` rule anywhere in `controller.css`, so a long press selected the label text; fixed with one controller-wide rule (html/body/#app/.dev-stage) with `input, textarea` re-enabled, plus `selectstart`/`contextmenu` preventDefault on the app root (skipped inside inputs), because a root rule covers every hold control (tiles, main, sheets) without per-button patches.
 - [TF2-fix-2] decision: e2e derives NPC and open-stall counts from balance.ts, because TF2-fix-1 changed them and literals broke tf7-spike.
 - [TF1-fix-2] contract+: `render/types.ts` adds `Facing4`/`FACINGS`, `GlanceRig`, `GlanceOutcome`, `GlanceStage`, `GlanceStep {stage, view, mirror, clip, ms}` and `GlancePlan`; `render/glance.ts` exports `planGlance(rig, facing, dir, {seed})`, `resolveGlance(plan, outcome)`, `glanceSteps`, `playGlanceStep(rig, step)`, `facingToward`, `facingForRadians`, `facingView`/`facingOf`, `GLANCE_MS`. New clips on merchant and citizen: `glanceHead`, `glanceHeadFlip`, `glanceStare`, `glanceSettle` (+ `@side`). The TF1-fix-1 clips (`glanceWindup`/`glanceLook`/`glanceBack`) stay for current callers. SPEC §12.2 updated.
 - [TF1-fix-2] decision: glances are aimed at the theft (user C1 follow-up): wind-up = the body keeps its facing and the head alone turns a quarter (front/back body → side head toward the thief's screen side; side body → front head, never the back of the head); look = body and head face the thief; caught → point from the look facing; clear → body and head back to the original facing, then resume. Supersedes TF1-fix-1's relative `'turn'` look and staged glance back.
