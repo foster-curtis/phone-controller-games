@@ -1550,25 +1550,25 @@ Rules:
   - [x] Lobby rules, room full, late joins + tests
   - [x] Keeper disconnect, monkey pause / resume / call-off, leave, tab hidden + tests
   - [x] Lifecycle e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM12**
   - [x] Keys-and-hats intro timeline, hat tug in the head start, GO beat (hats pop)
   - [x] Catch moment + gloat + angle picker; time-up dance; phone shot
   - [x] Endings e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM13**
   - [x] Results (every stat, QR, Continue) TV + phone
   - [x] How to play cards (draft copy) (TV done; Next / Skip keys and gamepad on the TV need the host wiring to pass `UiContext.onControl` into the round's `rulesNext` / `rulesSkip` controls: done, checks pending CTM11 / CTM16)
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C5 (copy + results)
 - **CTM14**
   - [x] Engine (unlock, ZzFX, ducking) + tests
   - [x] Tone.js music with speed-ups (lazy, TV only)
   - [x] Host + monkey phone sfx wiring + audio e2e (done, checks pending: e2e/ctm14-audio.spec.ts not run, no Chromium in this sandbox; monkey phone wiring pending a `bindMonkeySfx(createMonkeySfx(), ctx.client.onMessage)` call in mount.ts, not in CTM14's Owns)
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM14-fix-1**
   - [x] Audio e2e green
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM15**
   - [ ] Report on all maps and keeper counts + sensitivity
   - [ ] Proposed §7 table
@@ -2063,6 +2063,7 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM11] decision: the "Round called off" beat is 3 s (`PHASE_MS.calledOff` in `src/host/round/config.ts`), because SPEC §7 names no value; a presentation beat, not balance.
 - [CTM11] decision: outside Owns, small edits: `src/controller/app.ts` shows `roomFull` on the relay's `room-full` error (the relay refuses the 6th phone before the host sees it), `src/controller/screens/status.ts` shows "Game paused" for `reason: 'tv'` (the Owns' `screens/{waiting,roomFull,paused,calledOff}.ts` live in CTM5's `status.ts`), and CTM10's tests in `src/host/__tests__/game.test.ts`, `round/__tests__/{phases,roster}.test.ts` stop treating `leave` and the stall as no-ops, because the deliverables need them. The TV lobby (CTM6's `src/host/lobby.ts`) already had every §6.3/§6.14 field; the phone lobby gained the "Been the monkey" note and Leave game. Hooks for CTM13/CTM14: none needed.
 - [CTM11] decision: `e2e/ctm11-lifecycle.spec.ts` runs round 1 at `timeScale=1` (the real 15 s window) and round 2 at 4× (`setTimeScale`, window 3.75 s), not the entry's `timeScale=0.2` (CTM10's decision: the param is a speed-up); keeper and monkey drops use game-kit's socket control (`setOffline` + `dropSockets`), and (e) closes the monkey's browser context.
+- [plan] 2026-12-18 the two flaky ctm10 specs failed only while several worktrees ran e2e at once (shared ports 8795/5179); after the S9 merges the full CTM e2e passed 40/40 on `catch-that-monkey`, so no CTM10 test fix; CTM10-fix-1 only wires the monkey phone's sfx (CTM14's pending `bindMonkeySfx` call in `mount.ts`).
 
 ## 9. Final handoff (and early setup)
 
