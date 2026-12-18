@@ -144,7 +144,7 @@ export function galleryEntries(): GalleryEntry[] {
     { label: 'lobby (2 players, no start)', view: lobbyView(2), ctx: base },
     { label: 'lobby (4 players)', view: lobbyView(4), ctx: base },
     { label: 'lobby (5 players)', view: lobbyView(5), ctx: base },
-    { label: 'how to play', view: { kind: 'howToPlay', card: 0, cards: 6 }, ctx: base },
+    { label: 'how to play: card 1', view: { kind: 'howToPlay', card: 0, cards: 6 }, ctx: base },
     { label: 'pick', view: { kind: 'pick', monkeyName: 'Casey' }, ctx: base },
     { label: 'intro', view: { kind: 'intro' }, ctx: base },
   ];
@@ -189,5 +189,13 @@ export function galleryEntries(): GalleryEntry[] {
     { label: 'results (time up)', view: resultsView('timeUp', 3), ctx: base },
     { label: 'called off', view: { kind: 'calledOff' }, ctx: base },
   );
+  // How to play cards 2–6 go last so the pinned `view=<n>` indexes above stay put (CTM13).
+  for (let card = 1; card < 6; card++) {
+    out.push({
+      label: `how to play: card ${card + 1}`,
+      view: { kind: 'howToPlay', card, cards: 6 },
+      ctx: base,
+    });
+  }
   return out;
 }

@@ -1,0 +1,21 @@
+/* How to play on the TV (SPEC §6.15): the rules shell styled from brand tokens only. */
+.tv-howto-view {
+  pointer-events: auto;
+  background: var(--map-backdrop);
+  --pcg-rules-fg: var(--foreground);
+  --pcg-rules-muted: var(--muted);
+  --pcg-rules-accent: var(--accent);
+  --pcg-rules-title-font: var(--font-display);
+  --pcg-rules-title-size: clamp(36px, 7vh, 72px);
+  --pcg-rules-body-size: clamp(22px, 3.6vh, 40px);
+  --pcg-rules-slot-aspect: 16 / 9;
+  --pcg-rules-slot-max-height: 46vh;
+  --pcg-rules-radius: var(--radius);
+  --pcg-rules-pad: var(--space-tv-safe);
+}
+
+.tv-howto-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

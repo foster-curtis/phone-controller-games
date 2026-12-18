@@ -39,8 +39,16 @@ export function startGallery(parent: HTMLElement, search = location.search): Gal
     parent.dataset.view = e.view.kind;
   };
 
+  // `view=` is an index, a view kind (`howToPlay`, `results`) or a label fragment (`time up`); the
+  // first match wins (CTM13, so C5 can link `view=howto` and `view=results`).
   const pinned = params.get('view');
-  show(pinned === null ? 0 : Number(pinned) || 0);
+  const byName = (name: string): number => {
+    const n = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const hit = entries.findIndex((e) => norm(e.view.kind) === n || norm(e.label).includes(n));
+    return Math.max(hit, 0);
+  };
+  show(pinned === null ? 0 : /^\d+$/.test(pinned) ? Number(pinned) : byName(pinned));
   const timer =
     pinned === null
       ? window.setInterval(() => {

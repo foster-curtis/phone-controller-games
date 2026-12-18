@@ -1,0 +1,51 @@
+/* Results extras (SPEC §6.11, CTM13): backdrop, badges, near-miss line, feedback QR. Colors and
+   sizes come from brand.css variables; the base layout is in tv.css. */
+.tv-results {
+  background-size: cover;
+  background-position: center;
+  background-color: var(--map-backdrop);
+}
+
+.tv-badges {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.tv-badge-closest {
+  color: var(--accent-text);
+}
+
+.tv-near-miss {
+  margin: var(--space-4) 0 0;
+}
+
+.tv-results-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+
+.tv-feedback {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+.tv-feedback p {
+  margin: 0;
+}
+
+.tv-feedback-qr {
+  width: 140px;
+  height: 140px;
+}
+
+/* Keepers' stats sit on the row's line so four keepers fit a 720p TV. */
+.tv-result-row .tv-stat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-left: auto;
+}

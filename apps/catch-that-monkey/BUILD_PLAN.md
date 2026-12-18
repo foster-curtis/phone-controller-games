@@ -1557,8 +1557,8 @@ Rules:
   - [ ] Endings e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM13**
-  - [ ] Results (every stat, QR, Continue) TV + phone
-  - [ ] How to play cards (draft copy)
+  - [x] Results (every stat, QR, Continue) TV + phone
+  - [x] How to play cards (draft copy) (TV done; Next / Skip keys and gamepad on the TV need the host wiring to pass `UiContext.onControl` into the round's `rulesNext` / `rulesSkip` controls: done, checks pending CTM11 / CTM16)
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C5 (copy + results)
 - **CTM14**
@@ -2037,6 +2037,11 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM10] decision: every SPEC §6.16 host moment calls `sfx.cue()` (`simEventCues`, `viewCues` in `src/host/sfx.ts`), but the monkey phone's `createMonkeySfx()` is created and not yet cued, because the phone's cues need CTM12's shared shot and CTM14's engine.
 - [plan] 2026-12-18 user: continue past C4 without doing it yet; S9 wave (CTM11–CTM15) runs with no C4 fixes. C4 stays unticked until the user plays it.
 - [plan] 2026-12-18 art delivery pushed (`art/catch-that-monkey-v1` at 985181b). Art agent's notes (relayed by the user), for CTM17 unless marked: (1) keeper look previews on phone and TV tint only the hat, using `keeperManHat` / `keeperWomanHat` as CSS masks, not a multiply over the whole picture; (2) show `title`, `howto1`–`howto6` and `resultsBg` on their screens (`monkeyFace` is now the flat logo face and already shows wherever it is used); (3) the get-up clip changed in the shared character file, so the in-game get-up after a missed dive is grounded too; (4) the bigger fountain changes a collision radius (touches map data: CTM17's acceptance forbids a `src/content/maps` diff, so this needs a map-owner fix or the user's call); (5) characters still stand upright on slides; (6) two flaky ctm10 browser specs need a look (→ CTM10-fix-1, after the S9 wave, since it shares files with CTM11); (7) check frame rate on a real TV and phone before merging (C9).
+- [CTM13] decision: `src/host/ui/results.ts` became `src/host/ui/results/` (`index.ts`, `model.ts`, `qr.ts`, `results.css`) and How to play is `src/host/ui/howto/`, with their CSS imported from the TS, because `tv.css` is CTM6's and not in CTM13's Owns.
+- [CTM13] decision: the closest-for-longest badge is derived from each keeper's `nearestMs` (first wins a tie, none at 0), not read from `record.closestForLongestId`, because the spec defines it by the stat; the near-miss line shows only when some keeper missed and the record has a near miss.
+- [CTM13] decision: additive edits outside Owns: `UiContext.onControl` (`ui/types.ts`; the host wiring routes How to play keys and gamepad into `rulesNext` / `rulesSkip`; omitted, the TV adds no listeners), `fixtures.ts` gets How to play cards 2–6 appended at the end (so pinned `view=<n>` indexes hold), and `gallery.ts` accepts `view=<kind or label fragment>` (`view=howto`, `view=results`, `view=results time up`), because C5 links those URLs.
+- [CTM13] decision: the phone's How to play stays `controller/screens/rules.ts` (CTM5) and its results screen was already complete for §6.13 (own stats, Give feedback, leader Continue), so no `howto.ts` phone file was added; the near-miss line is TV-only because `PhoneStats` carries none.
+- [CTM13] decision: `feedbackUrl('catch-that-monkey')` has no entry id in `packages/catalog/src/feedback.ts`, so the QR and Give feedback open the plain form; adding the id is a platform change for the user.
 
 ## 9. Final handoff (and early setup)
 

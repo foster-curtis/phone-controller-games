@@ -57,4 +57,9 @@ export interface UiContext {
   hud?: HudModel;
   /** Player id → color, for results tags (`TvView` results carries names only). */
   colors?: Record<string, PlayerColorId>;
+  /**
+   * How to play's keyboard and gamepad (Enter / → = next, Esc = skip, A / B): the host wiring routes
+   * them into the round machine as `rulesNext` / `rulesSkip` (CTM13, additive). Omitted: no listeners.
+   */
+  onControl?: (action: 'next' | 'skip') => void;
 }

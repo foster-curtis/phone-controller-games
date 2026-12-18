@@ -1,13 +1,14 @@
 // The TV's DOM UI (SPEC §6.11, §6.12, §6.14; BUILD_PLAN CTM6): renders every `TvView` kind as a
 // `[data-tv=<kind>]` element over the 3D layer. Title and lobby are `lobby.ts`; the in-round views
-// are HUD overlays positioned by the rectangles in `UiContext.hud` (CTM9 supplies them); results
-// are bare (CTM13 fills them in). The UI only reads views and view models, never sim state.
+// are HUD overlays positioned by the rectangles in `UiContext.hud` (CTM9 supplies them); results and
+// How to play are `results/` and `howto/` (CTM13). The UI only reads views and view models, never sim state.
 import type { PlayerColorId } from '../../shared/theme';
 import { createLobby, type Lobby } from '../lobby';
 import type { TvView } from '../round/types';
 import { h, setText } from './dom';
 import { secondsLeft } from './format';
 import { createHud, type Hud } from './hud';
+import { createHowTo } from './howto';
 import { renderResults } from './results';
 import type { HudModel, QuadrantOverlay, UiContext } from './types';
 
@@ -42,6 +43,8 @@ interface Mounted {
   kind: TvKind;
   el: HTMLElement;
   update(view: TvView, ctx: UiContext): void;
+  /** Tears down listeners the view added (How to play's keys and gamepad). */
+  destroy?(): void;
 }
 
 function overlayFor(view: TvView): QuadrantOverlay {
@@ -131,16 +134,23 @@ export function createTvUi(parent: HTMLElement, origin: string): TvUi {
             setText(main, CALLED_OFF_TEXT);
             setText(sub, 'Back to the lobby…');
             break;
-          case 'howToPlay':
-            // Cards are CTM13's; the shell only marks which one is up.
-            setText(main, 'How to play');
-            setText(sub, `Card ${view.card + 1} of ${view.cards}`);
-            break;
           default:
             // intro, headStart, go, chase: the HUD (or CTM12's intro) carries it.
             text.hidden = true;
         }
       },
+    };
+  }
+
+  function mountHowTo(ctx: UiContext): Mounted {
+    const howTo = createHowTo(ctx.onControl);
+    return {
+      kind: 'howToPlay',
+      el: howTo.el,
+      update(view) {
+        if (view.kind === 'howToPlay') howTo.show(view.card, view.cards);
+      },
+      destroy: () => howTo.destroy(),
     };
   }
 
@@ -169,13 +179,21 @@ export function createTvUi(parent: HTMLElement, origin: string): TvUi {
         // Different screen: swap it. The lobby element stays built but hidden.
         if (mounted) {
           if (mounted.el === lobby?.root) mounted.el.hidden = true;
-          else mounted.el.remove();
+          else {
+            mounted.destroy?.();
+            mounted.el.remove();
+          }
         }
         if (view.kind === 'title' || view.kind === 'lobby') {
           mounted = mountLobby(view.kind);
           mounted.el.hidden = false;
         } else {
-          mounted = view.kind === 'results' ? mountResults() : mountSection(view.kind);
+          mounted =
+            view.kind === 'results'
+              ? mountResults()
+              : view.kind === 'howToPlay'
+                ? mountHowTo(ctx)
+                : mountSection(view.kind);
           root.append(mounted.el);
         }
       } else if (view.kind === 'title' || view.kind === 'lobby') {
