@@ -1,25 +1,54 @@
 // Headless harness (SPEC §7, §10.5, §12.11; BUILD_PLAN CTM7, CTMR6, CTM15): runs seeded bot rounds
 // on the sim with no browser and writes the balance report, `reports/balance-<name>.md` and `.json`
-// (`--name c3` by default, the report for the C3 checkpoint). The rounds and numbers come from
-// src/shared/bots/harness.ts (unit-tested); this file parses the command line, splits the rows
-// over child processes (one row = one map × keeper count × skill; each row's rounds are seeded the
-// same wherever it runs, so the report doesn't depend on --jobs) and writes the files.
+// (`--name c6` by default, the report for the C6 checkpoint; `reports/balance-c3.md` is C3's). The
+// rounds and numbers come from src/shared/bots/harness.ts (unit-tested); this file parses the command
+// line, splits the rows over child processes (one row = one map × keeper count × skill, plus the
+// sensitivity rows: a home row with one BALANCE value ±20%; each row's rounds are seeded the same
+// wherever it runs, so the report doesn't depend on --jobs) and writes the files.
+// Every row runs in its own child: a sensitivity row sets BALANCE before it loads the sim and the
+// maps (the generator and a few sim constants read BALANCE at load, SPEC §7), so the sim modules
+// are imported dynamically, after the overrides.
 // Run from the repo root: `pnpm --filter @pcg/catch-that-monkey harness -- --help`.
 import { fork } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { KEEPER_COUNTS, allMaps, mapById, mapsFor } from '../src/content/maps/index';
+import { BALANCE } from '../src/content/balance';
+import type { MapDef } from '../src/content/maps/types';
 import type { BotBrain } from '../src/shared/bots/index';
-import {
-  neighbourCounts,
-  runSuite,
-  type SuiteResult,
-  type Summary,
-} from '../src/shared/bots/harness';
-import { prettyJson, reportData, reportMarkdown, type ReportMeta } from '../src/shared/bots/report';
-import { createBotWorld } from '../src/shared/bots/world';
-import { toZooMap } from '../src/shared/sim/map';
+import type { SuiteResult, Summary } from '../src/shared/bots/harness';
+import type { ReportMeta, SensitivityCell } from '../src/shared/bots/report';
+
+type Value = number | readonly number[];
+
+/**
+ * The sensitivity set (BUILD_PLAN CTM15): each value ±20%, the rest as in balance.ts. Dive reach is
+ * the dive's travel plus the net's reach, scaled together; the catch window scales its width about
+ * its middle.
+ */
+const SENSITIVITY: Record<string, { label: string; apply: (f: number) => Record<string, Value> }> =
+  {
+    diveReach: {
+      label: 'Dive reach',
+      apply: (f) => ({ diveDistance: BALANCE.diveDistance * f, netReach: BALANCE.netReach * f }),
+    },
+    catchWindow: {
+      label: 'Catch window',
+      apply: (f) => {
+        const [a, b] = BALANCE.catchWindow;
+        const mid = (a + b) / 2;
+        const half = ((b - a) / 2) * f;
+        return { catchWindow: [mid - half, mid + half] };
+      },
+    },
+    slideSpeed: {
+      label: 'Slide speed',
+      apply: (f) => ({ slideSpeedMult: BALANCE.slideSpeedMult * f }),
+    },
+    pathWidth: { label: 'Path width', apply: (f) => ({ pathWidthM: BALANCE.pathWidthM * f }) },
+    blockDepth: { label: 'Block depth', apply: (f) => ({ blockDepthM: BALANCE.blockDepthM * f }) },
+  };
+const FACTORS = [0.8, 1.2] as const;
 
 const USAGE = `Catch That Monkey! harness: seeded headless bot rounds and the balance report.
 
@@ -35,7 +64,9 @@ Usage: pnpm --filter @pcg/catch-that-monkey harness -- [options]
                       (default: 0.5,0.8).
   --skill <k,m>       One row set at keeper skill k and monkey skill m instead of --skills.
   --brain <name>      team (default) or legacy (the spike's bots, for comparison).
-  --name <name>       Report file name: balance-<name>.md and .json (default: c3).
+  --sensitivity <l>   Values to rerun ±20% on each home row (a map at a keeper count that plays it):
+                      a comma list of ${Object.keys(SENSITIVITY).join(', ')}; all (default) or none.
+  --name <name>       Report file name: balance-<name>.md and .json (default: c6).
   --jobs <n>          Child processes running rows side by side (default: up to 4).
   --out <dir>         Where the report goes (default: the app's reports/); notes-<name>.md there,
                       if present, goes at the top of the Markdown report.
@@ -50,12 +81,19 @@ interface Job {
   rounds: number;
   seed: number;
   brain: BotBrain;
+  /** A sensitivity row: the key, factor and the BALANCE values set before loading. */
+  vary?: { key: string; factor: number; values: Record<string, Value> };
 }
 
 type Cell = SuiteResult['cells'][number];
 
-/** One row in this process (the child's work, and the --jobs 1 path). */
-function runJob(job: Job): Cell {
+/** One row, in a fresh child process (BALANCE overrides first, then the sim and maps load). */
+async function runJob(job: Job): Promise<Cell> {
+  if (job.vary) Object.assign(BALANCE as Record<string, unknown>, job.vary.values);
+  const { mapById } = await import('../src/content/maps/index');
+  const { runSuite } = await import('../src/shared/bots/harness');
+  const { createBotWorld } = await import('../src/shared/bots/world');
+  const { toZooMap } = await import('../src/shared/sim/map');
   const def = mapById(job.mapId);
   if (!def) throw new Error(`no map ${job.mapId}`);
   const map = toZooMap(def);
@@ -76,11 +114,19 @@ function runJob(job: Job): Cell {
 // Child: run the one row it is sent and send the cell back.
 if (process.argv.includes('--worker')) {
   process.once('message', (job: Job) => {
-    process.send!(runJob(job), () => process.exit(0));
+    void runJob(job).then(
+      (cell) => process.send!(cell, () => process.exit(0)),
+      (err: unknown) => {
+        console.error(err);
+        process.exit(1);
+      },
+    );
   });
-} else main();
+} else void main();
 
-function main(): void {
+async function main(): Promise<void> {
+  const { KEEPER_COUNTS, allMaps, mapById, mapsFor } = await import('../src/content/maps/index');
+  const { reportData, reportMarkdown, prettyJson } = await import('../src/shared/bots/report');
   const fail = (msg: string): never => {
     console.error(`harness: ${msg}\n\n${USAGE}`);
     process.exit(1);
@@ -99,7 +145,18 @@ function main(): void {
     if (v === undefined) fail(`--${k} needs a value`);
     opts.set(k, v!);
   }
-  const known = ['map', 'keepers', 'rounds', 'seed', 'skills', 'skill', 'brain', 'name', 'jobs'];
+  const known = [
+    'map',
+    'keepers',
+    'rounds',
+    'seed',
+    'skills',
+    'skill',
+    'brain',
+    'name',
+    'jobs',
+    'sensitivity',
+  ];
   for (const k of opts.keys()) if (![...known, 'out'].includes(k)) fail(`unknown option --${k}`);
 
   const int = (k: string, dflt: number, min: number): number => {
@@ -124,7 +181,14 @@ function main(): void {
   const rounds = int('rounds', 200, 1);
   const seed = int('seed', 1, 0);
   const jobsN = int('jobs', Math.max(1, Math.min(4, availableParallelism())), 1);
-  const name = opts.get('name') ?? 'c3';
+  const name = opts.get('name') ?? 'c6';
+  const sensArg = opts.get('sensitivity') ?? 'all';
+  const sensKeys =
+    sensArg === 'none'
+      ? []
+      : sensArg === 'all'
+        ? Object.keys(SENSITIVITY)
+        : sensArg.split(',').map((k) => (SENSITIVITY[k] ? k : fail(`no sensitivity value "${k}"`)));
   if (!/^[\w.-]+$/.test(name)) fail('--name takes letters, digits, ".", "-" and "_"');
   let skills: { keeperSkill: number; monkeySkill: number }[];
   if (opts.has('skill')) {
@@ -139,12 +203,18 @@ function main(): void {
   const brain = (opts.get('brain') ?? 'team') as BotBrain;
   if (brain !== 'team' && brain !== 'legacy') fail('--brain is team or legacy');
 
-  // Rows: each map at its keeper counts, then each skill.
+  // A map's own keeper counts: the counts whose registry list holds it (zoo-r4 plays 3 and 4).
+  const homesOf = (def: MapDef): number[] =>
+    KEEPER_COUNTS.filter((k) => mapsFor(k).includes(def));
+  // Rows: each map at its keeper counts, then each skill. With `all`, a keeper count runs on its
+  // own map and the neighbouring ring counts (SPEC §10.5): 2 keepers (zoo-r3) also on zoo-r2 and
+  // zoo-r4, 3 and 4 keepers (zoo-r4) also on zoo-r3.
   const rows: { mapId: string; keepers: number }[] = [];
   if (mapArg === 'all') {
     for (const def of allMaps()) {
-      const home = KEEPER_COUNTS.find((k) => mapsFor(k).includes(def));
-      const counts = home === undefined ? keepers : neighbourCounts(home, keepers);
+      const counts = keepers.filter((k) =>
+        mapsFor(k).some((h) => Math.abs(h.rings.length - def.rings.length) <= 1),
+      );
       for (const k of counts) rows.push({ mapId: def.id, keepers: k });
     }
   } else
@@ -155,20 +225,38 @@ function main(): void {
   if (!rows.length) fail('no map runs at those keeper counts');
   const jobs: Job[] = [];
   for (const sk of skills) for (const r of rows) jobs.push({ ...r, ...sk, rounds, seed, brain });
+  const base = jobs.length;
+  // Sensitivity: each home row again with one value ±20%.
+  const homeRows = rows.filter((r) => homesOf(mapById(r.mapId)!).includes(r.keepers));
+  for (const key of sensKeys)
+    for (const factor of FACTORS) {
+      const values = SENSITIVITY[key]!.apply(factor);
+      for (const sk of skills)
+        for (const r of homeRows)
+          jobs.push({ ...r, ...sk, rounds, seed, brain, vary: { key, factor, values } });
+    }
 
   const started = performance.now();
   const done: (Cell | undefined)[] = jobs.map(() => undefined);
-  const log = (c: Cell): void => {
+  const log = (c: Cell, j: Job): void => {
     const s: Summary = c.summary;
+    const vary = j.vary ? ` [${j.vary.key} ×${j.vary.factor}]` : '';
     console.log(
-      `${s.mapId} × ${s.keepers} keepers, skill ${s.keeperSkill}/${s.monkeySkill}: ` +
+      `${s.mapId} × ${s.keepers} keepers, skill ${s.keeperSkill}/${s.monkeySkill}${vary}: ` +
         `catch ${Math.round(s.catchRate * 100)}%, median survival ${s.survivalS.median.toFixed(1)} s, ` +
         `spread ${s.spreadM.toFixed(1)} m (${(c.runS ?? 0).toFixed(1)} s)`,
     );
   };
   const finish = (): void => {
     const runS = (performance.now() - started) / 1000;
-    const suite: SuiteResult = { cells: done as Cell[] };
+    const suite: SuiteResult = { cells: (done as Cell[]).slice(0, base) };
+    const sensitivity: SensitivityCell[] = jobs.slice(base).map((j, i) => ({
+      key: j.vary!.key,
+      label: SENSITIVITY[j.vary!.key]!.label,
+      factor: j.vary!.factor,
+      values: j.vary!.values,
+      summary: done[base + i]!.summary,
+    }));
     const meta: ReportMeta = {
       date: new Date().toISOString().slice(0, 10),
       command: `pnpm --filter @pcg/catch-that-monkey harness -- ${args.join(' ')}`.trim(),
@@ -181,28 +269,26 @@ function main(): void {
       runS: Math.round(runS),
       jobs: jobsN,
       homes: Object.fromEntries(
-        KEEPER_COUNTS.flatMap((k) => mapsFor(k).map((d) => [d.id, k] as const)),
+        allMaps()
+          .map((d) => [d.id, homesOf(d)] as const)
+          .filter(([, h]) => h.length),
       ),
+      name,
     };
     const outDir = opts.get('out') ?? fileURLToPath(new URL('../reports/', import.meta.url));
     mkdirSync(outDir, { recursive: true });
-    const base = `${outDir.replace(/[\\/]$/, '')}/balance-${name}`;
+    const file = `${outDir.replace(/[\\/]$/, '')}/balance-${name}`;
     // Hand-written commentary kept beside the report (reports/notes-<name>.md), if there is one.
     const notesFile = `${outDir.replace(/[\\/]$/, '')}/notes-${name}.md`;
     const notes = existsSync(notesFile) ? readFileSync(notesFile, 'utf8') : undefined;
-    writeFileSync(`${base}.md`, reportMarkdown(meta, suite, notes));
-    writeFileSync(`${base}.json`, `${prettyJson(reportData(meta, suite))}\n`);
+    writeFileSync(`${file}.md`, reportMarkdown(meta, suite, notes, sensitivity));
+    writeFileSync(`${file}.json`, `${prettyJson(reportData(meta, suite, sensitivity))}\n`);
     console.log(
-      `Wrote ${base}.md and .json (${jobs.length} rows × ${rounds} rounds, ${runS.toFixed(1)} s ` +
+      `Wrote ${file}.md and .json (${jobs.length} rows × ${rounds} rounds, ${runS.toFixed(1)} s ` +
         `with ${jobsN} job${jobsN === 1 ? '' : 's'}).`,
     );
   };
 
-  if (jobsN === 1) {
-    jobs.forEach((j, i) => log((done[i] = runJob(j))));
-    finish();
-    return;
-  }
   // Biggest maps first, so the slow rows don't start last.
   const order = jobs.map((_, i) => i).sort((a, b) => jobs[b]!.mapId.localeCompare(jobs[a]!.mapId));
   let next = 0;
@@ -215,7 +301,7 @@ function main(): void {
       const child = fork(self, ['--worker'], { execArgv: process.execArgv });
       child.once('message', (cell: Cell) => {
         done[i] = cell;
-        log(cell);
+        log(cell, jobs[i]!);
       });
       child.once('exit', (code) => {
         running--;
