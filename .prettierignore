@@ -17,6 +17,9 @@ apps/say-cheese/brand/
 apps/thieves-forum/src/styles/brand.css
 apps/thieves-forum/public/
 apps/thieves-forum/brand/
+apps/catch-that-monkey/src/styles/brand.css
+apps/catch-that-monkey/public/
+apps/catch-that-monkey/brand/
 apps/gallery/src/brand/
 apps/gallery/public/
 apps/gallery/brand/
@@ -29,6 +32,8 @@ apps/say-cheese/index.html
 apps/say-cheese/play.html
 apps/thieves-forum/index.html
 apps/thieves-forum/play.html
+apps/catch-that-monkey/index.html
+apps/catch-that-monkey/play.html
 apps/*/generated/
 PLATFORM.md
 apps/*/SPEC.md

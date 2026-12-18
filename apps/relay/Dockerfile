@@ -8,6 +8,7 @@ WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/relay/package.json apps/relay/
+COPY apps/catch-that-monkey/package.json apps/catch-that-monkey/
 COPY apps/fort-frenzy/package.json apps/fort-frenzy/
 COPY apps/say-cheese/package.json apps/say-cheese/
 COPY apps/sunny-side/package.json apps/sunny-side/

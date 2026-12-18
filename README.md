@@ -7,18 +7,19 @@ Same-room party games: the TV runs the game in a browser, phones are the control
 - Each game keeps its own `SPEC.md` (design) and `BUILD_PLAN.md` (build plan) in its app folder, e.g.
   [`apps/sunny-side/SPEC.md`](apps/sunny-side/SPEC.md).
 
-| Path                      | Package               | What                                                                     |
-| ------------------------- | --------------------- | ------------------------------------------------------------------------ |
-| `apps/relay`              | `@pcg/relay`          | Game-agnostic WebSocket relay (Fly.io)                                   |
-| `apps/sunny-side`         | `@pcg/sunny-side`     | Sunny Side Slam: host (`/`) + phone controller (`/play`)                 |
-| `apps/fort-frenzy`        | `@pcg/fort-frenzy`    | Fort Frenzy: host (`/`) + phone controller (`/play`)                     |
-| `apps/say-cheese`         | `@pcg/say-cheese`     | Say Cheese!: host (`/`) + phone controller (`/play`)                     |
-| `apps/thieves-forum`      | `@pcg/thieves-forum`  | Thieves' Forum: host (`/`) + phone controller (`/play`)                  |
-| `apps/gallery`            | `@pcg/gallery`        | Game Gallery at games.fostercurtis.dev: one static page from the catalog |
-| `packages/net-client`     | `@pcg/net-client`     | Relay protocol types + host/controller clients (TS source)               |
-| `packages/controller-kit` | `@pcg/controller-kit` | Phone platform, app shell, input widgets, gestures, sender, dev harness  |
-| `packages/game-kit`       | `@pcg/game-kit`       | Fixed-step loop, lerp, seeded RNG, host helpers, Vite plugins (`/vite`)  |
-| `packages/catalog`        | `@pcg/catalog`        | Game catalog: schema, ordered game list, validation, launch URLs         |
+| Path                      | Package                  | What                                                                     |
+| ------------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| `apps/relay`              | `@pcg/relay`             | Game-agnostic WebSocket relay (Fly.io)                                   |
+| `apps/sunny-side`         | `@pcg/sunny-side`        | Sunny Side Slam: host (`/`) + phone controller (`/play`)                 |
+| `apps/fort-frenzy`        | `@pcg/fort-frenzy`       | Fort Frenzy: host (`/`) + phone controller (`/play`)                     |
+| `apps/say-cheese`         | `@pcg/say-cheese`        | Say Cheese!: host (`/`) + phone controller (`/play`)                     |
+| `apps/thieves-forum`      | `@pcg/thieves-forum`     | Thieves' Forum: host (`/`) + phone controller (`/play`)                  |
+| `apps/catch-that-monkey`  | `@pcg/catch-that-monkey` | Catch That Monkey!: host (`/`) + phone controller (`/play`)              |
+| `apps/gallery`            | `@pcg/gallery`           | Game Gallery at games.fostercurtis.dev: one static page from the catalog |
+| `packages/net-client`     | `@pcg/net-client`        | Relay protocol types + host/controller clients (TS source)               |
+| `packages/controller-kit` | `@pcg/controller-kit`    | Phone platform, app shell, input widgets, gestures, sender, dev harness  |
+| `packages/game-kit`       | `@pcg/game-kit`          | Fixed-step loop, lerp, seeded RNG, host helpers, Vite plugins (`/vite`)  |
+| `packages/catalog`        | `@pcg/catalog`           | Game catalog: schema, ordered game list, validation, launch URLs         |
 
 Each game describes itself in `apps/<game>/game.meta.ts`: title, short and long description, card and share art
 (`apps/<game>/catalog/`), player range and status. That file is the one source for the game's title
@@ -37,7 +38,7 @@ pnpm install
 ## Develop
 
 Scripts are per game (`<game>` is the app folder name: `sunny-side`, `fort-frenzy`,
-`say-cheese` or `thieves-forum`):
+`say-cheese`, `thieves-forum` or `catch-that-monkey`):
 
 ```sh
 pnpm dev:sunny-side       # relay on :8787 + Vite on :5173 (http://localhost:5173, phones at /play)
@@ -52,7 +53,8 @@ With `dev:lan:<game>`, open `http://<laptop-LAN-IP>:5173` on the TV and
 ### Real phones over HTTPS
 
 ```sh
-pnpm dev:https:sunny-side   # also dev:https:fort-frenzy, dev:https:say-cheese, dev:https:thieves-forum
+pnpm dev:https:sunny-side   # also dev:https:fort-frenzy, dev:https:say-cheese, dev:https:thieves-forum,
+                            # dev:https:catch-that-monkey
 ```
 
 Serves the game over HTTPS on the LAN (default `https://<LAN-IP>:5443`, flags `--port` and
@@ -79,7 +81,7 @@ specs loaded one (`PLATFORM.md` §4, decision #6). Shared root config runs every
 ```sh
 pnpm affected             # what would run and why, without running it
 pnpm check:affected       # typecheck, lint, format, unit tests, build, bundle/routes, changeset: affected only
-pnpm e2e:affected         # affected e2e specs; suites side by side, Fort Frenzy's alone afterwards
+pnpm e2e:affected         # affected e2e specs; suites side by side, exclusive ones alone afterwards
 pnpm retest               # after a fix: the failed e2e tests plus specs the fix reaches; unit tests again
 ```
 

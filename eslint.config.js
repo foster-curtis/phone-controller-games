@@ -93,15 +93,26 @@ export default defineConfig(
   },
   // Fort Frenzy layout (SPEC §15.1): the deterministic sim and the extraction-ready systems/party.
   // A later block replaces an earlier one's options for the same rule, so each lists every pattern.
+  // Catch That Monkey! keeps its sim in src/shared/sim/: the host and the monkey's phone prediction
+  // both run it (its SPEC §4), so it gets the same plain-TS and determinism rules as host/sim.
   {
-    files: ['apps/*/src/host/sim/**', 'apps/*/src/host/systems/**', 'apps/*/src/host/party/**'],
+    files: [
+      'apps/*/src/host/sim/**',
+      'apps/*/src/host/systems/**',
+      'apps/*/src/host/party/**',
+      'apps/catch-that-monkey/src/shared/sim/**',
+    ],
     rules: {
       'no-restricted-imports': ['error', { patterns: [phaser, noNet, presentation] }],
       'no-restricted-globals': ['error', ...domGlobals],
     },
   },
   {
-    files: ['apps/*/src/host/sim/**', 'apps/*/src/host/systems/**'],
+    files: [
+      'apps/*/src/host/sim/**',
+      'apps/*/src/host/systems/**',
+      'apps/catch-that-monkey/src/shared/sim/**',
+    ],
     rules: {
       'no-restricted-properties': [
         'error',
