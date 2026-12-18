@@ -23,6 +23,8 @@ export interface ReportMeta {
   homes?: Record<string, number | readonly number[]>;
   /** The report's name (`balance-<name>`), shown in the title, e.g. "c6" → "C6". Default c3. */
   name?: string;
+  /** `--set`: balance.ts values this run used instead of the file's (CTM15). */
+  set?: Record<string, number | readonly number[]>;
 }
 
 /** One sensitivity run (CTM15): a home row with one BALANCE value set changed. */
@@ -68,6 +70,11 @@ export function mdTable(head: readonly string[], rows: readonly (readonly string
     '\n',
   );
 }
+
+const fmtValue = (v: number | readonly number[]): string =>
+  typeof v === 'number'
+    ? String(Math.round(v * 1000) / 1000)
+    : `[${v.map((x) => Math.round(x * 1000) / 1000).join(', ')}]`;
 
 const skillLabel = (s: Summary): string =>
   s.keeperSkill === s.monkeySkill ? String(s.keeperSkill) : `${s.keeperSkill} / ${s.monkeySkill}`;
@@ -132,6 +139,15 @@ export function reportMarkdown(
       `keeper counts asked: ${meta.keepers.join(', ')}`,
     `- Rounds per row: ${meta.rounds} (seeds ${meta.seed}–${meta.seed + meta.rounds - 1}); ` +
       `skill (0–1, both sides): ${skills.join(' and ')}; brain: ${meta.brain}`,
+    ...(meta.set
+      ? [
+          `- Values changed for this run (\`balance.ts\` itself unchanged): ${Object.entries(
+            meta.set,
+          )
+            .map(([k, v]) => `\`${k}\` ${fmtValue(v)}`)
+            .join(', ')}`,
+        ]
+      : []),
     ...(meta.runS !== undefined
       ? [`- Run time: ${meta.runS} s with ${meta.jobs ?? 1} job${meta.jobs === 1 ? '' : 's'}`]
       : []),
@@ -240,11 +256,6 @@ export function reportMarkdown(
   );
   return out.join('\n');
 }
-
-const fmtValue = (v: number | readonly number[]): string =>
-  typeof v === 'number'
-    ? String(Math.round(v * 1000) / 1000)
-    : `[${v.map((x) => Math.round(x * 1000) / 1000).join(', ')}]`;
 
 /**
  * The sensitivity section (CTM15): each home row's base numbers, then the same row with one value

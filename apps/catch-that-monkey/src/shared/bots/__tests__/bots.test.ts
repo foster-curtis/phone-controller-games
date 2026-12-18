@@ -168,6 +168,7 @@ describe('harness', () => {
       brain: 'team',
       homes: { m: [3, 4] },
       name: 'c6',
+      set: { blockDepthM: 9 },
     };
     const sens = [
       {
@@ -180,6 +181,9 @@ describe('harness', () => {
     ];
     const md = reportMarkdown(meta, s, undefined, sens);
     expect(md).toContain('bot numbers for C6');
+    expect(md).toContain(
+      'Values changed for this run (`balance.ts` itself unchanged): `blockDepthM` 9',
+    );
     expect(md).toContain('## m (the 3 and 4-keeper map)');
     expect(md).toMatch(/\| m +\| 3 +\| 0\.8 +\| 0% +\| 100% +\|/);
     expect(md).toContain('## Sensitivity (±20%)');

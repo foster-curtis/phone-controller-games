@@ -66,6 +66,8 @@ Usage: pnpm --filter @pcg/catch-that-monkey harness -- [options]
   --brain <name>      team (default) or legacy (the spike's bots, for comparison).
   --sensitivity <l>   Values to rerun ±20% on each home row (a map at a keeper count that plays it):
                       a comma list of ${Object.keys(SENSITIVITY).join(', ')}; all (default) or none.
+  --set <k=v,...>     Run every row with these balance.ts values instead (numbers; a pair as a/b,
+                      e.g. catchWindow=0.2/0.8), to check proposed values; balance.ts is not edited.
   --name <name>       Report file name: balance-<name>.md and .json (default: c6).
   --jobs <n>          Child processes running rows side by side (default: up to 4).
   --out <dir>         Where the report goes (default: the app's reports/); notes-<name>.md there,
@@ -83,12 +85,15 @@ interface Job {
   brain: BotBrain;
   /** A sensitivity row: the key, factor and the BALANCE values set before loading. */
   vary?: { key: string; factor: number; values: Record<string, Value> };
+  /** `--set` values, applied before `vary`. */
+  set?: Record<string, Value>;
 }
 
 type Cell = SuiteResult['cells'][number];
 
 /** One row, in a fresh child process (BALANCE overrides first, then the sim and maps load). */
 async function runJob(job: Job): Promise<Cell> {
+  if (job.set) Object.assign(BALANCE as Record<string, unknown>, job.set);
   if (job.vary) Object.assign(BALANCE as Record<string, unknown>, job.vary.values);
   const { mapById } = await import('../src/content/maps/index');
   const { runSuite } = await import('../src/shared/bots/harness');
@@ -156,6 +161,7 @@ async function main(): Promise<void> {
     'name',
     'jobs',
     'sensitivity',
+    'set',
   ];
   for (const k of opts.keys()) if (![...known, 'out'].includes(k)) fail(`unknown option --${k}`);
 
@@ -182,6 +188,21 @@ async function main(): Promise<void> {
   const seed = int('seed', 1, 0);
   const jobsN = int('jobs', Math.max(1, Math.min(4, availableParallelism())), 1);
   const name = opts.get('name') ?? 'c6';
+  // --set: checked against BALANCE's own keys and shapes, then applied here too, so the
+  // sensitivity values are ±20% of the set values.
+  const set: Record<string, Value> = {};
+  for (const pair of opts.get('set')?.split(',') ?? []) {
+    const [k, raw] = pair.split('=') as [string, string | undefined];
+    const cur = (BALANCE as Record<string, unknown>)[k];
+    const nums = (raw ?? '').split('/').map(Number);
+    const shapeOk = Array.isArray(cur)
+      ? nums.length === cur.length
+      : typeof cur === 'number' && nums.length === 1;
+    if (!raw || !shapeOk || nums.some((n) => !Number.isFinite(n)))
+      fail(`--set ${pair}: needs a numeric balance.ts key and a value of its shape`);
+    set[k] = Array.isArray(cur) ? nums : nums[0]!;
+  }
+  Object.assign(BALANCE as Record<string, unknown>, set);
   const sensArg = opts.get('sensitivity') ?? 'all';
   const sensKeys =
     sensArg === 'none'
@@ -223,7 +244,8 @@ async function main(): Promise<void> {
     }
   if (!rows.length) fail('no map runs at those keeper counts');
   const jobs: Job[] = [];
-  for (const sk of skills) for (const r of rows) jobs.push({ ...r, ...sk, rounds, seed, brain });
+  for (const sk of skills)
+    for (const r of rows) jobs.push({ ...r, ...sk, rounds, seed, brain, set });
   const base = jobs.length;
   // Sensitivity: each home row again with one value ±20%.
   const homeRows = rows.filter((r) => homesOf(mapById(r.mapId)!).includes(r.keepers));
@@ -232,7 +254,7 @@ async function main(): Promise<void> {
       const values = SENSITIVITY[key]!.apply(factor);
       for (const sk of skills)
         for (const r of homeRows)
-          jobs.push({ ...r, ...sk, rounds, seed, brain, vary: { key, factor, values } });
+          jobs.push({ ...r, ...sk, rounds, seed, brain, set, vary: { key, factor, values } });
     }
 
   const started = performance.now();
@@ -273,6 +295,7 @@ async function main(): Promise<void> {
           .filter(([, h]) => h.length),
       ),
       name,
+      ...(Object.keys(set).length ? { set } : {}),
     };
     const outDir = opts.get('out') ?? fileURLToPath(new URL('../reports/', import.meta.url));
     mkdirSync(outDir, { recursive: true });
