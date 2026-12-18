@@ -1566,6 +1566,9 @@ Rules:
   - [x] Tone.js music with speed-ups (lazy, TV only)
   - [x] Host + monkey phone sfx wiring + audio e2e (done, checks pending: e2e/ctm14-audio.spec.ts not run, no Chromium in this sandbox; monkey phone wiring pending a `bindMonkeySfx(createMonkeySfx(), ctx.client.onMessage)` call in mount.ts, not in CTM14's Owns)
   - [ ] Merged to `catch-that-monkey` and pushed
+- **CTM14-fix-1**
+  - [x] Audio e2e green
+  - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM15**
   - [ ] Report on all maps and keeper counts + sensitivity
   - [ ] Proposed §7 table

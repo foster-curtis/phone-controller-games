@@ -130,7 +130,9 @@ export function createToneMusic(
       }
       const bpm = bpms[state];
       const next = state === 'lobby' ? 'lobby' : 'chase';
-      Tone.getTransport().bpm.rampTo(bpm, mode === 'off' ? 0 : 0.5);
+      // A direct set: Tone's bpm.rampTo throws (null ramp start) on a stopped transport, which
+      // aborted the host's effect loop and froze the round at "go".
+      Tone.getTransport().bpm.value = bpm;
       if (mode !== next) {
         stopAll();
         (next === 'lobby' ? lobbySeq : chaseSeq)!.start(0);
