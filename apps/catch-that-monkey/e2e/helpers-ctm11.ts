@@ -1,6 +1,7 @@
 // CTM11 e2e helpers (BUILD_PLAN §2: a parallel milestone's helpers live in their own file): phones
-// whose sockets the test can drop (game-kit's `installSocketControl`), network off/on and the
-// host tab's visibility, re-exported from `@pcg/game-kit/e2e`.
+// whose sockets the test can drop (game-kit's `installSocketControl`) and whose new sockets it can
+// refuse (Playwright `routeWebSocket`: offline emulation alone does not stop a localhost socket),
+// network off/on and the host tab's visibility, re-exported from `@pcg/game-kit/e2e`.
 import { dropSockets, installSocketControl, setOffline, setVisibility } from '@pcg/game-kit/e2e';
 import type { Browser } from '@playwright/test';
 import {
@@ -17,6 +18,9 @@ import {
 
 export { dropSockets, setOffline, setVisibility };
 
+/** Per phone: while true, every new socket is closed at once (the phone can't get back). */
+const blocked = new WeakMap<Phone['context'], { on: boolean }>();
+
 /** As `joinPhoneWith`, with socket control installed before the page loads. */
 export async function joinControlledPhone(
   browser: Browser,
@@ -28,6 +32,12 @@ export async function joinControlledPhone(
   await blockFonts(context);
   await noFullscreen(context);
   await installSocketControl(context);
+  const gate = { on: false };
+  blocked.set(context, gate);
+  await context.routeWebSocket(/.*/, (ws) => {
+    if (gate.on) ws.close({ code: 1006 });
+    else ws.connectToServer(); // forwarded as is
+  });
   const page = await context.newPage();
   const errors = watchErrors(page);
   const requests: string[] = [];
@@ -41,11 +51,13 @@ export async function joinControlledPhone(
 
 /** The phone's network goes away for real: offline, and its open sockets dropped. */
 export async function goOffline(phone: Phone): Promise<void> {
+  blocked.get(phone.context)!.on = true;
   await setOffline(phone.context, phone.page, true);
   await dropSockets(phone.page);
 }
 
 export async function goOnline(phone: Phone): Promise<void> {
+  blocked.get(phone.context)!.on = false;
   await setOffline(phone.context, phone.page, false);
 }
 

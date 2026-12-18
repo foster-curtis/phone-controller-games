@@ -158,6 +158,8 @@ test('(b)–(f) late join, keeper and monkey drops, tab hidden, call-off', async
   })();
   await monkeyPhone.context.close();
   await expect.poll(() => phase(host)).toBe('paused');
+  // The 4× window is running; the call-off beat that follows runs in real time for the checks.
+  await hook(host, 'setTimeScale', 1);
   await expect.poll(() => phase(host), { timeout: 15_000 }).toBe('calledOff');
   const others = [sam, robin, jo, lee].filter((p) => p !== monkeyPhone);
   for (const p of others) await expect(p.page.locator('[data-screen=calledOff]')).toBeVisible();
