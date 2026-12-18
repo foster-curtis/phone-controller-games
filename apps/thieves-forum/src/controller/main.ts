@@ -1,15 +1,18 @@
-// Phone entry (play.html, SPEC §3, §4). With `?code=` the app joins that room through the relay;
-// without one it shows the join screen and reloads under the typed code. `?dev=1` runs offline with a
-// fake client that answers the join. In dev or with `?debug=1`, `window.__pcg` exposes the client.
+// Phone entry (play.html, SPEC §3, §4, §12.7). With `?code=` the app joins that room through the relay;
+// without one it shows the join screen and reloads under the typed code. Mode routing (TF0): `?dev=1` →
+// dev.ts (TF5, offline), `?spike=tipoff` → tipoff/spike.ts (TF4). In dev or with `?debug=1`,
+// `window.__pcg` exposes the client (and `send`, for e2e).
 // Never imports Phaser or host code (lint, check:bundle).
 import { createLocalClient, isDevMode } from '@pcg/controller-kit';
 import { debugEnabled, installDebug, relayUrl } from '@pcg/game-kit';
 import { createControllerClient, getPlayerKey } from '@pcg/net-client';
-import { GAME_ID, isPhoneMsg } from '../shared/messages';
+import { GAME_ID } from '../shared/messages';
 import { mountVersionTag } from '../shared/version';
 import '../styles/brand.css';
 import '../styles/controller.css';
 import { createApp } from './app';
+import { createHoldEstimator } from './hold';
+import { createTipViewerFactory } from './tipoff/sheet';
 
 const root = document.getElementById('app') ?? document.body;
 mountVersionTag();
@@ -28,9 +31,23 @@ function boot(): void {
     code,
     playerKey: getPlayerKey(code, undefined, GAME_ID),
   });
-  createApp({ root, client, code, goToRoom });
+  // TF3's estimator: the hold bar runs locally and the host's hold events correct it (SPEC §3).
+  // TF14: the real tip-off viewer, fed by blob transfer on this connection (SPEC §6.13, §12.6).
+  createApp({
+    root,
+    client,
+    code,
+    goToRoom,
+    estimator: createHoldEstimator(),
+    tipViewer: createTipViewerFactory(client),
+  });
   if (debugEnabled(import.meta.env.DEV)) {
-    installDebug({ playerId: () => client.playerId, status: () => client.status });
+    // `send` lets e2e act as this phone for messages that have no button yet (debug only).
+    installDebug({
+      playerId: () => client.playerId,
+      status: () => client.status,
+      send: (msg: unknown) => client.send(msg),
+    });
   }
   client.connect().then(
     ({ playerId }) => (root.dataset.playerId = playerId),
@@ -38,16 +55,7 @@ function boot(): void {
   );
 }
 
-function bootDev(): void {
-  // Offline (AGENTS.md): a fake client that echoes the host's `joined`.
-  const client = createLocalClient();
-  const send = client.send.bind(client);
-  client.send = (d: unknown) => {
-    send(d);
-    if (isPhoneMsg(d)) queueMicrotask(() => client.emit({ t: 'joined', name: d.name }));
-  };
-  createApp({ root, client, code: 'DEVV' });
-}
-
-if (isDevMode()) bootDev();
+const params = new URLSearchParams(location.search);
+if (isDevMode()) void import('./dev').then((m) => m.mount(root));
+else if (params.get('spike') === 'tipoff') void import('./tipoff/spike').then((m) => m.mount(root));
 else boot();
