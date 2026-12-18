@@ -1573,8 +1573,8 @@ Rules:
   - [x] Audio e2e green
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTM15**
-  - [ ] Report on all maps and keeper counts + sensitivity
-  - [ ] Proposed §7 table
+  - [x] Report on all maps and keeper counts + sensitivity
+  - [x] Proposed §7 table
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C6 (§7 values); values applied
 - **CTM16**
@@ -2067,6 +2067,12 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM11] decision: outside Owns, small edits: `src/controller/app.ts` shows `roomFull` on the relay's `room-full` error (the relay refuses the 6th phone before the host sees it), `src/controller/screens/status.ts` shows "Game paused" for `reason: 'tv'` (the Owns' `screens/{waiting,roomFull,paused,calledOff}.ts` live in CTM5's `status.ts`), and CTM10's tests in `src/host/__tests__/game.test.ts`, `round/__tests__/{phases,roster}.test.ts` stop treating `leave` and the stall as no-ops, because the deliverables need them. The TV lobby (CTM6's `src/host/lobby.ts`) already had every §6.3/§6.14 field; the phone lobby gained the "Been the monkey" note and Leave game. Hooks for CTM13/CTM14: none needed.
 - [CTM11] decision: `e2e/ctm11-lifecycle.spec.ts` runs round 1 at `timeScale=1` (the real 15 s window) and round 2 at 4× (`setTimeScale`, window 3.75 s), not the entry's `timeScale=0.2` (CTM10's decision: the param is a speed-up); keeper and monkey drops use game-kit's socket control (`setOffline` + `dropSockets`), and (e) closes the monkey's browser context.
 - [plan] 2026-12-18 the two flaky ctm10 specs failed only while several worktrees ran e2e at once (shared ports 8795/5179); after the S9 merges the full CTM e2e passed 40/40 on `catch-that-monkey`, so no CTM10 test fix; CTM10-fix-1 only wires the monkey phone's sfx (CTM14's pending `bindMonkeySfx` call in `mount.ts`).
+- [CTM15] decision: `harness --map all` runs each keeper count on its own map and the neighbouring ring counts (`zoo-r2` at 2, `zoo-r3` and `zoo-r4` at 2–4) and the report counts `zoo-r4` as home to both 3 and 4 keepers, because C3's pairing (2 → `zoo-r3`, 3–4 → `zoo-r4`, CTMR1-fix-2) left the old one-home-count rule picking 3 alone for `zoo-r4`.
+- [CTM15] decision: sensitivity rows (`--sensitivity`, default all; home rows only; ±20%) and `--set k=v` (check candidate values without editing `balance.ts`) run each row in its own child that sets `BALANCE` before importing the sim and maps, because the generator and `SLIDE_STEP` read `BALANCE` at load; dive reach scales `diveDistance` and `netReach` together and the catch window scales its width about its middle. The default report name is now `c6`.
+- [CTM15] decision: the sensitivity section, multi-count homes and the report name in the title went into `src/shared/bots/report.ts` (Owns says "fixes only"), because that file is the one place the report's Markdown is laid out for Prettier.
+- [CTM15] decision: the C6 report is based on the harness and the C3 notes only, because the user had not played C4 when CTM15 ran (orchestrator: continue anyway).
+- [CTM15] decision: the one proposed change is `blockDepthM` 8 → 9 (`reports/notes-c6.md`), not 9.6, because 9.6 fails the map junction-gap test on `zoo-r4` (20.1 m > 19.8 m) and 9 passes (19.5 m).
+- [CTM15] decision: SPEC §12.11's harness paragraph (old pairing "`zoo-r2` at 2–3 …", `--name` default `c3`, no `--sensitivity` / `--set`) is left out of date for the C6 fix (`build/ctm15-fix-1`, which gets SPEC §7) to refresh, because SPEC is outside CTM15's Owns.
 
 ## 9. Final handoff (and early setup)
 
