@@ -3,8 +3,10 @@
 // → caught | timeUp → results → lobby. Events in, effects out: timers are effects and the clock is
 // injected (`now`), the sim is built and stepped by the wiring (`startRound`, `simRunning`,
 // `startChase`, `endRound`) and read through `RoomSim`. Only the host sim's events end a round; no
-// phone message can. Disconnects, pause, late joins and leave are CTM11's (here: the `connected`
-// flag and a minimal waiting state).
+// phone message can. Lifecycle (§6.14, CTM11): late joiners wait, a dropped keeper's body goes idle
+// and comes back by player key, the monkey's drop (relay `left` or a `monkeyStall`) pauses the round
+// up to the reconnect window, then a resume countdown or a call-off; Leave game is full removal; a
+// hidden host tab pauses with the phones told. Players gone at a round's end leave the room.
 import { openRulesOverview, stepRulesOverview } from '@pcg/game-kit';
 import type { Rng, RulesAction, RulesSource } from '@pcg/game-kit';
 import { BALANCE, ticks } from '../../content/balance';
@@ -22,11 +24,12 @@ import {
   type SimTotals,
   type Tally,
 } from './record';
-import { addPlayer, canStart, resolveLeader, rollLooks } from './roster';
-import { screenFor, tvView, type ViewCtx } from './screens';
+import { addPlayer, canStart, removePlayer, resolveLeader, rollLooks } from './roster';
+import { roleOf, screenFor, tvView, type ViewCtx } from './screens';
 import type {
   Effect,
   HostControl,
+  PauseReason,
   Player,
   Room,
   RoundEvent,
@@ -68,8 +71,17 @@ export interface RoomMachine {
   screenFor(playerId: string): Screen;
 }
 
-/** Room phases in which the sim is stepped, so its events count (§12.3). */
-const SIM_PHASES: readonly RoundPhase[] = ['headStart', 'go', 'chase'];
+/** Room phases in which the sim is stepped (§12.3). */
+const SIM_RUNNING: readonly RoundPhase[] = ['headStart', 'go', 'chase'];
+/**
+ * Phases whose sim events count: the running ones, plus a pause, where the wiring still finishes a
+ * slide in progress (§6.14), so a catch or time up then ends the round as usual.
+ */
+const SIM_PHASES: readonly RoundPhase[] = [...SIM_RUNNING, 'paused', 'resume'];
+/** Phases a monkey drop pauses (§6.14): the round is on and the monkey is needed. */
+const MONKEY_PHASES: readonly RoundPhase[] = ['intro', 'headStart', 'go', 'chase'];
+/** Phases a hidden host tab pauses (§6.14): the round's own moments, endings included. */
+const TV_PHASES: readonly RoundPhase[] = [...MONKEY_PHASES, 'caught', 'timeUp'];
 
 const LEADER_MSGS: Partial<Record<PhoneMsg['t'], HostControl>> = {
   start: 'start',
@@ -90,6 +102,7 @@ export function emptyRoom(): Room {
     lastRecord: null,
     nextRoundId: 1,
     nextJoinIndex: 0,
+    pause: null,
   };
 }
 
@@ -104,6 +117,13 @@ export function createRoom(opts: RoomOptions): RoomMachine {
   let rulesSource: RulesSource = 'firstStart';
   let rulesSeen = false;
   let tally: Tally | null = null;
+  /** The monkey went silent for monkeyStallMs (§6.14, BUILD_PLAN §8); cleared by its next input. */
+  let monkeyStalled = false;
+  let tvHidden = false;
+  /** What is left of the monkey's reconnect window (real ms), kept across a TV pause. */
+  let windowLeftMs = 0;
+  /** The held phase's timer, restarted with its time left on resume. */
+  let heldTimer: TimerId | null = null;
   /** Relay player id → key, from peer events (a join message carries no key). */
   const keys = new Map<string, string>();
   const refused = new Set<string>();
@@ -124,9 +144,10 @@ export function createRoom(opts: RoomOptions): RoomMachine {
 
   // ---- timers ----
 
-  function startTimer(id: TimerId, ms: number): void {
+  /** `raw`: `ms` is already scaled (time left on an interrupted timer). */
+  function startTimer(id: TimerId, ms: number, raw = false): void {
     stopTimer();
-    const t = Math.round(ms / timeScale);
+    const t = Math.round(raw ? ms : ms / timeScale);
     timer = { id, deadline: now() + t };
     out.push({ type: 'startTimer', timer: id, ms: t });
   }
@@ -135,6 +156,8 @@ export function createRoom(opts: RoomOptions): RoomMachine {
     if (timer) out.push({ type: 'clearTimer', timer: timer.id });
     timer = null;
   }
+
+  const timerLeft = (): number => (timer ? Math.max(0, Math.round(timer.deadline - now())) : 0);
 
   // ---- transitions ----
 
@@ -206,6 +229,7 @@ export function createRoom(opts: RoomOptions): RoomMachine {
 
   function endRound(ending: Ending): void {
     const round = s.round!;
+    clearPause();
     s.lastRecord = finishRecord(round, roundTicks, tally!, ending, sim.totals());
     markMonkey(s.players, round.monkey);
     s.phase = ending.outcome;
@@ -215,11 +239,146 @@ export function createRoom(opts: RoomOptions): RoomMachine {
 
   function toLobby(): void {
     stopTimer();
+    clearPause();
     s.round = null;
     tally = null;
+    // Gone at the round's end: out of the room and the rotation history (§6.3, §6.14).
+    for (const p of [...s.players]) if (!p.bot && (!p.connected || p.gone)) drop(p.id);
     for (const p of s.players) p.waiting = false;
     s.phase = 'lobby';
     out.push({ type: 'music', state: 'lobby' });
+  }
+
+  function drop(id: string): void {
+    removePlayer(s, id);
+    sent.delete(id);
+  }
+
+  // ---- pause, resume, call-off (§6.14) ----
+
+  function clearPause(): void {
+    s.pause = null;
+    monkeyStalled = false;
+  }
+
+  const monkeyPlayer = (): Player | undefined => (s.round ? find(s.round.monkey) : undefined);
+
+  function monkeyAway(): boolean {
+    const m = monkeyPlayer();
+    return !m || !m.connected || monkeyStalled;
+  }
+
+  /** Freezes the phase in play: its timer's time left is kept, the sim stops. */
+  function hold(reason: PauseReason): void {
+    s.pause = { reason, held: s.phase, heldLeftMs: timer ? timerLeft() : 0 };
+    heldTimer = timer?.id ?? null;
+    stopTimer();
+    out.push({ type: 'simRunning', running: false });
+    windowLeftMs = Math.round(PHASE_MS.monkeyWindow / timeScale);
+  }
+
+  function pauseFor(reason: PauseReason): void {
+    const p = s.pause!;
+    if (p.reason === 'monkey' && s.phase === 'paused' && timer?.id === 'pause') {
+      windowLeftMs = timerLeft(); // the window keeps what is left while the TV is away
+    }
+    p.reason = reason;
+    s.phase = 'paused';
+    if (reason === 'monkey') startTimer('pause', windowLeftMs, true);
+    else stopTimer(); // a hidden TV counts nothing down
+  }
+
+  /**
+   * Brings the pause state in line with the monkey and the TV after any event: pause when the TV is
+   * hidden or the monkey is away, count down to resume when neither is true any more.
+   */
+  function settlePause(): void {
+    if (!s.round) return;
+    const p = s.pause;
+    if (!p) {
+      if (tvHidden && TV_PHASES.includes(s.phase)) {
+        hold('tv');
+        pauseFor('tv');
+      } else if (monkeyAway() && MONKEY_PHASES.includes(s.phase)) {
+        hold('monkey');
+        pauseFor('monkey');
+      }
+      return;
+    }
+    const away = monkeyAway() && MONKEY_PHASES.includes(p.held);
+    if (tvHidden) {
+      if (s.phase !== 'paused' || p.reason !== 'tv') pauseFor('tv');
+    } else if (away) {
+      if (s.phase !== 'paused' || p.reason !== 'monkey') pauseFor('monkey');
+    } else if (s.phase !== 'resume') {
+      // A new drop during the countdown is a new trigger: a full window again.
+      windowLeftMs = Math.round(PHASE_MS.monkeyWindow / timeScale);
+      s.phase = 'resume';
+      startTimer('resume', PHASE_MS.resume);
+    }
+  }
+
+  function resumePlay(): void {
+    const p = s.pause!;
+    s.pause = null;
+    s.phase = p.held;
+    if (heldTimer) startTimer(heldTimer, p.heldLeftMs, true);
+    heldTimer = null;
+    if (SIM_RUNNING.includes(p.held)) out.push({ type: 'simRunning', running: true });
+  }
+
+  /** No results; the monkey doesn't count as having been the monkey (§6.14). */
+  function callOff(): void {
+    stopTimer();
+    clearPause();
+    heldTimer = null;
+    tally = null;
+    s.phase = 'calledOff';
+    out.push({ type: 'simRunning', running: false }, { type: 'endRound' });
+    out.push({ type: 'music', state: 'off' });
+    startTimer('calledOff', PHASE_MS.calledOff);
+  }
+
+  // ---- lifecycle (§6.14) ----
+
+  /** Leave game: full removal. In a round, a disconnect that never returns; the monkey calls it off. */
+  function leave(p: Player): void {
+    out.push({ type: 'kick', to: p.id });
+    if (!s.round || roleOf(s, p.id) === null) {
+      drop(p.id);
+      return;
+    }
+    p.connected = false;
+    p.gone = true;
+    p.key = ''; // never matched by a later rejoin
+    const live = MONKEY_PHASES.includes(s.pause?.held ?? s.phase);
+    if (s.round.monkey === p.id && live) callOff();
+  }
+
+  /** The same phone (player key) back under a new relay id takes its seat back (§6.14). */
+  function rekey(p: Player, to: string): void {
+    const from = p.id;
+    p.id = to;
+    sent.delete(from);
+    if (s.leader === from) s.leader = to;
+    const r = s.round;
+    if (r) {
+      if (r.monkey === from) r.monkey = to;
+      r.keepers = r.keepers.map((k) => (k === from ? to : k));
+    }
+    const rec = s.lastRecord;
+    if (rec) {
+      const sw = (id: string | null) => (id === from ? to : id);
+      if (rec.stats[from]) {
+        rec.stats[to] = rec.stats[from]!;
+        delete rec.stats[from];
+      }
+      rec.monkeyId = sw(rec.monkeyId)!;
+      rec.catcherId = sw(rec.catcherId);
+      rec.closestForLongestId = sw(rec.closestForLongestId);
+      if (rec.nearMiss) rec.nearMiss.keeperId = sw(rec.nearMiss.keeperId)!;
+    }
+    out.push({ type: 'rekey', from, to });
   }
 
   // ---- events ----
@@ -269,6 +428,12 @@ export function createRoom(opts: RoomOptions): RoomMachine {
       startTimer('results', PHASE_MS.results);
     } else if (id === 'results' && s.phase === 'results') {
       toLobby();
+    } else if (id === 'pause' && s.phase === 'paused') {
+      callOff();
+    } else if (id === 'resume' && s.phase === 'resume') {
+      resumePlay();
+    } else if (id === 'calledOff' && s.phase === 'calledOff') {
+      toLobby();
     }
   }
 
@@ -288,9 +453,14 @@ export function createRoom(opts: RoomOptions): RoomMachine {
         if (lobby) p.name = name;
         return;
       }
-      // A joiner mid-round waits for the next round (§6.14; CTM11 finishes late joins).
+      // A joiner mid-round waits for the next round (§6.14).
       const waiting = !lobby && s.phase !== 'howToPlay';
       const key = keys.get(from) ?? '';
+      if (s.players.length >= s.cap) {
+        // At the cap, a seat held by someone gone and outside the round frees up for the joiner.
+        const ghost = s.players.find((q) => !q.bot && !q.connected && roleOf(s, q.id) === null);
+        if (ghost) drop(ghost.id);
+      }
       if (!addPlayer(s, { id: from, key, name, waiting }, rng) && !refused.has(from)) {
         refused.add(from);
         out.push({ type: 'screen', to: from, screen: { kind: 'roomFull', max: s.cap } });
@@ -315,7 +485,7 @@ export function createRoom(opts: RoomOptions): RoomMachine {
         if (lobby) p.ready = msg.ready;
         return;
       case 'leave':
-        p.connected = false; // the CTM11 hook: full removal comes with leave handling
+        leave(p);
         return;
       case 'in':
         return; // inputs go to the sim through the wiring's input sources, never here
@@ -333,11 +503,23 @@ export function createRoom(opts: RoomOptions): RoomMachine {
         return;
       case 'peer': {
         if (e.playerKey) keys.set(e.playerId, e.playerKey);
-        const p = find(e.playerId);
+        let p = find(e.playerId);
         if (e.event === 'left') refused.delete(e.playerId);
-        if (!p) return;
+        if (!p && e.event !== 'left' && e.playerKey) {
+          const old = s.players.find(
+            (q) => !q.bot && !q.connected && !q.gone && q.key === e.playerKey,
+          );
+          if (old) {
+            rekey(old, e.playerId);
+            p = old;
+          }
+        }
+        if (!p || p.gone) return;
         p.connected = e.event !== 'left';
-        if (p.connected) sent.delete(p.id); // a (re)connected phone gets its screen again
+        if (p.connected) {
+          sent.delete(p.id); // a (re)connected phone gets its screen again
+          if (s.round?.monkey === p.id) monkeyStalled = false;
+        }
         return;
       }
       case 'timer':
@@ -355,8 +537,18 @@ export function createRoom(opts: RoomOptions): RoomMachine {
           endRound({ outcome: 'timeUp', tick: e.event.tick });
         }
         return;
-      case 'monkeyStall': // CTM11: the monkey pause
-      case 'hidden': // CTM11: host-tab-hidden pause
+      case 'monkeyStall':
+        // Only a human monkey in play goes silent; the pause itself is settlePause's.
+        if (s.round?.sources?.monkey !== 'bot' && SIM_RUNNING.includes(s.phase)) {
+          monkeyStalled = true;
+        }
+        return;
+      case 'monkeyInput':
+        monkeyStalled = false;
+        return;
+      case 'hidden':
+        tvHidden = e.hidden;
+        return;
       case 'room':
         return;
     }
@@ -398,6 +590,7 @@ export function createRoom(opts: RoomOptions): RoomMachine {
   return {
     dispatch(event) {
       apply(event);
+      settlePause();
       sync();
       const effects = out;
       out = [];

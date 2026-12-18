@@ -48,6 +48,20 @@ export interface Player {
   joinIndex: number;
   /** A debug bot (`?bots=`, §12.11): no phone, always ready, never leader. Added by CTM4. */
   bot?: boolean;
+  /** Left mid-round (Leave game): a disconnect that never returns, removed at round end. CTM11. */
+  gone?: boolean;
+}
+
+/** Why the round is paused (§6.14): the monkey dropped, or the host tab is hidden. CTM11. */
+export type PauseReason = 'monkey' | 'tv';
+
+/** A paused round (§6.14): the phase it interrupted and why it waits. CTM11. */
+export interface PausedRound {
+  reason: PauseReason;
+  /** The phase play resumes in. */
+  held: RoundPhase;
+  /** Time that was left on the held phase's timer, ms (0 with none). */
+  heldLeftMs: number;
 }
 
 /** The round being played: its active players, apart from the listed ones (§9 prep). */
@@ -83,6 +97,8 @@ export interface Room {
   lastRecord: RoundRecord | null;
   nextRoundId: number;
   nextJoinIndex: number;
+  /** Set while `paused` / `resume` (§6.14); null or absent otherwise. Added by CTM11. */
+  pause?: PausedRound | null;
 }
 
 /** One player's round stats (§6.11). */
@@ -132,6 +148,8 @@ export type RoundEvent =
   | { type: 'sim'; event: SimEvent }
   /** No monkey input for BALANCE.monkeyStallMs (BUILD_PLAN §8): treated as a monkey drop. */
   | { type: 'monkeyStall' }
+  /** A monkey input arrived (ends a stall pause, BUILD_PLAN §8). Added by CTM11. */
+  | { type: 'monkeyInput' }
   /** The host tab was hidden or shown (§6.14). */
   | { type: 'hidden'; hidden: boolean }
   /** Room created or reclaimed. */
@@ -153,7 +171,12 @@ export type Effect =
   | { type: 'endRound' }
   | { type: 'sfx'; cue: CueName }
   | { type: 'music'; state: MusicState }
-  | { type: 'kick'; to: string };
+  | { type: 'kick'; to: string }
+  /**
+   * A dropped player came back under a new relay id (same player key, §6.14): the wiring moves
+   * its per-player state (inputs, the round's ids) from `from` to `to`. Added by CTM11.
+   */
+  | { type: 'rekey'; from: string; to: string };
 
 export interface Reduced {
   state: Room;
@@ -189,7 +212,8 @@ export type TvView =
   | { kind: 'caught'; catcherName: string; catcherColor: PlayerColorId }
   | { kind: 'timeUp' }
   | { kind: 'results'; record: RoundRecord; names: Record<string, string> }
-  | { kind: 'paused'; endsInMs: number }
+  /** `reason` (CTM11): absent means the monkey dropped. */
+  | { kind: 'paused'; endsInMs: number; reason?: PauseReason }
   | { kind: 'resume'; endsInMs: number }
   | { kind: 'calledOff' };
 

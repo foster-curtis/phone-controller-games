@@ -19,6 +19,7 @@ import {
   cleanName,
   GAME_ID,
   isHostMsg,
+  MAX_PLAYERS,
   NAME_MAX,
   type PhoneMsg,
   type PhoneScreen,
@@ -257,6 +258,8 @@ export function createApp(opts: AppOptions): App {
     client.onKicked(() => shell.setOverlay('kicked', true)),
     client.onError((e) => {
       if (e.code === 'room-closed' || e.code === 'no-room') shell.setOverlay('closed', true);
+      // The relay refuses a 6th phone before the host sees it (§6.14, decision #41).
+      else if (e.code === 'room-full') showScreen({ kind: 'roomFull', max: MAX_PLAYERS });
     }),
   ];
 

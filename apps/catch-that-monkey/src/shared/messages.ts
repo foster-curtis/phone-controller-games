@@ -134,8 +134,11 @@ export type PhoneScreen =
   /** Late join (§6.14): in next round. */
   | { kind: 'waiting' }
   | { kind: 'roomFull'; max: number }
-  /** The monkey dropped: the round waits up to the reconnect window. */
-  | { kind: 'paused'; endsInMs: number }
+  /**
+   * The monkey dropped: the round waits up to the reconnect window. `reason: 'tv'` (CTM11): the
+   * host tab is hidden, no countdown.
+   */
+  | { kind: 'paused'; endsInMs: number; reason?: 'monkey' | 'tv' }
   /** The monkey is back: countdown to play. */
   | { kind: 'resume'; endsInMs: number }
   /** The round was called off; back to the lobby. */

@@ -14,4 +14,10 @@ export const PHASE_MS = {
   catchCam: BALANCE.catchCamS * 1000,
   victoryDance: BALANCE.victoryDanceS * 1000,
   results: BALANCE.resultsS * 1000,
+  /** The monkey's reconnect window (§6.14, decision #46). */
+  monkeyWindow: BALANCE.monkeyReconnectS * 1000,
+  /** "Back in… 3" after the pause (§6.14). */
+  resume: BALANCE.resumeCountdownS * 1000,
+  /** "Round called off" before the lobby (a presentation beat, BUILD_PLAN §8 [CTM11]). */
+  calledOff: 3000,
 } as const;

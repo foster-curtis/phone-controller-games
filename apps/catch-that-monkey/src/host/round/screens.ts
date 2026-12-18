@@ -85,28 +85,50 @@ export function screenFor(ctx: ViewCtx, id: string): Screen {
   }
   if (me.waiting) return { kind: 'waiting' };
   const leader = s.leader === id;
+  const role = roleOf(s, id);
   switch (s.phase) {
     case 'lobby':
       return lobbyScreen(s, id);
     case 'howToPlay':
       return { kind: 'rules', card: s.rulesCard, cards: RULES_CARDS, leader };
     case 'paused':
-      return { kind: 'paused', endsInMs: ctx.endsInMs() };
-    case 'resume':
-      return { kind: 'resume', endsInMs: ctx.endsInMs() };
+    case 'resume': {
+      const p = s.pause;
+      // A monkey pause keeps the monkey on its own view (held phase), so its scene stays up and
+      // its next input can end a stall (§6.14, BUILD_PLAN §8 [CTM11]).
+      if (role === 'monkey' && p && p.reason === 'monkey') {
+        return phaseScreen(s, me, role, p.held, p.heldLeftMs);
+      }
+      if (s.phase === 'resume') return { kind: 'resume', endsInMs: ctx.endsInMs() };
+      return p?.reason === 'tv'
+        ? { kind: 'paused', endsInMs: 0, reason: 'tv' }
+        : { kind: 'paused', endsInMs: ctx.endsInMs() };
+    }
     case 'calledOff':
       return { kind: 'calledOff' };
     default:
       break;
   }
-  const role = roleOf(s, id);
   if (role === null) return { kind: 'waiting' };
-  switch (s.phase) {
+  return phaseScreen(s, me, role, s.phase, ctx.endsInMs());
+}
+
+/** A round participant's screen in one of the round's own phases. */
+function phaseScreen(
+  s: Room,
+  me: Player,
+  role: Role,
+  phase: Room['phase'],
+  endsInMs: number,
+): Screen {
+  const id = me.id;
+  const leader = s.leader === id;
+  switch (phase) {
     case 'pick':
     case 'intro':
       return { kind: 'role', role, color: me.color, look: me.look };
     case 'headStart':
-      return { kind: 'headStart', role, endsInMs: ctx.endsInMs() };
+      return { kind: 'headStart', role, endsInMs };
     case 'go':
     case 'chase':
       return role === 'monkey'
@@ -128,6 +150,9 @@ export function screenFor(ctx: ViewCtx, id: string): Screen {
         stats: phoneStats(s, id, role),
         leader,
       };
+    default:
+      // lobby, howToPlay, paused, resume, calledOff: screenFor answers those.
+      return lobbyScreen(s, id);
   }
 }
 
@@ -167,7 +192,9 @@ export function tvView(ctx: ViewCtx): TvView {
       return { kind: 'results', record, names };
     }
     case 'paused':
-      return { kind: 'paused', endsInMs: ctx.endsInMs() };
+      return s.pause?.reason === 'tv'
+        ? { kind: 'paused', endsInMs: 0, reason: 'tv' }
+        : { kind: 'paused', endsInMs: ctx.endsInMs() };
     case 'resume':
       return { kind: 'resume', endsInMs: ctx.endsInMs() };
     case 'calledOff':

@@ -143,15 +143,12 @@ describe('leader (SPEC §6.14)', () => {
     expect(resolveLeader('p1', [player('p1', { connected: false })])).toBeNull();
   });
 
-  it('the leave hook only clears connected (full removal is CTM11)', () => {
+  it('Leave game in the lobby is full removal; the leader hands off (§6.14)', () => {
     const d = driver();
     d.join('p1');
     d.join('p2');
     d.msg('p1', { t: 'leave' });
-    expect(d.state.players.map((p) => [p.id, p.connected])).toEqual([
-      ['p1', false],
-      ['p2', true],
-    ]);
+    expect(d.state.players.map((p) => [p.id, p.connected])).toEqual([['p2', true]]);
     expect(d.state.leader).toBe('p2');
   });
 });

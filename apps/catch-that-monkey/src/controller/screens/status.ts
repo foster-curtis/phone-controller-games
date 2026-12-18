@@ -67,6 +67,11 @@ export function createStatusView(screen: StatusScreen, ctx: ScreenCtx): View<Pho
         break;
       case 'paused':
       case 'resume':
+        if (s.kind === 'paused' && s.reason === 'tv') {
+          // The host tab is hidden (§6.14): nothing counts down until it is back.
+          root.replaceChildren(h('Game paused'), p('Bring the TV back to keep playing.'));
+          break;
+        }
         seconds = el('p', { class: 'meter', 'data-role': 'seconds' });
         root.replaceChildren(
           h(s.kind === 'paused' ? 'Waiting for the monkey…' : 'Back in…'),

@@ -4,9 +4,13 @@
 // the head start, "GO!" on `startChase`, dropped on `endRound`), sound cues and kicks. Each fixed
 // step turns the inputs into sim inputs (keeper sticks through that keeper's camera yaw with CTM3
 // steering, the monkey's world stick as is with its `seq` acked, debug bots), steps the sim, feeds
-// its events back to the room, and offers a snapshot to the monkey's phone only. No DOM: main.ts
-// owns the canvas, the TV UI and the loop; this file is testable with a fake relay.
-import type { Rng } from '@pcg/game-kit';
+// its events back to the room, and offers a snapshot to the monkey's phone only. Lifecycle (§6.14,
+// CTM11): the monkey's silence for `monkeyStallMs` is a `monkeyStall`, its next input a
+// `monkeyInput`; a pause lets a slide in progress finish first; a returning monkey gets its round
+// setup again; a rejoin under a new relay id moves that player's inputs (`rekey`); the host tab's
+// visibility (`watchVisibility`) is the `hidden` event. No canvas or UI: main.ts owns the canvas,
+// the TV UI and the loop; this file is testable with a fake relay.
+import { watchVisibility, type Rng, type VisibilityDoc } from '@pcg/game-kit';
 import { BALANCE, TICK_S, ticks } from '../content/balance';
 import { mapById } from '../content/maps';
 import {
@@ -81,6 +85,8 @@ export interface GameOptions {
   mapId?: string | null;
   bots?: number;
   timerEnv?: TimerEnv;
+  /** The page whose visibility pauses the round (§6.14). Default `document` when there is one. */
+  doc?: VisibilityDoc | null;
 }
 
 export interface GameStats {
@@ -154,6 +160,10 @@ export function createGame(opts: GameOptions): Game {
   const keeperIn = new Map<string, KeeperIn>();
   let monkeyIn: InputTuple | null = null;
   let monkeySeq = 0;
+  /** When the monkey's last input arrived this round (null before its first: no stall yet). */
+  let monkeyAt: number | null = null;
+  /** Paused with a body still on a slide: the sim steps (idle inputs) until it lands (§6.14). */
+  let draining = false;
   const stats: GameStats = {
     ticks: 0,
     snapshotsSent: 0,
@@ -213,7 +223,13 @@ export function createGame(opts: GameOptions): Game {
         if (live) for (const ev of live.sim.startChase()) simEvent(ev);
         return;
       case 'simRunning':
+        if (!e.running && running && live && sliding(live.sim.state)) draining = true;
         running = e.running;
+        if (running) {
+          draining = false;
+          // Stall time counts from here: a pause or the intro is no silence of the monkey's.
+          if (monkeyAt !== null) monkeyAt = now();
+        }
         return;
       case 'endRound':
         endRound();
@@ -228,7 +244,24 @@ export function createGame(opts: GameOptions): Game {
       case 'kick':
         net.kick(e.to);
         return;
+      case 'rekey':
+        rekey(e.from, e.to);
+        return;
     }
+  }
+
+  function sliding(s: SimState): boolean {
+    return s.monkey.move !== null || s.keepers.some((k) => k.slide !== null);
+  }
+
+  /** A player back under a new relay id keeps its body and inputs (§6.14). */
+  function rekey(from: string, to: string): void {
+    const k = keeperIn.get(from);
+    keeperIn.delete(from);
+    if (k) keeperIn.set(to, k);
+    if (!live) return;
+    if (live.monkeyId === from) live.monkeyId = to;
+    live.keeperIds = live.keeperIds.map((id) => (id === from ? to : id));
   }
 
   function player(id: string): Player | undefined {
@@ -270,8 +303,10 @@ export function createGame(opts: GameOptions): Game {
     };
     prev = snapshot(sim.state);
     running = false;
+    draining = false;
     monkeyIn = null;
     monkeySeq = 0;
+    monkeyAt = null;
     stats.ack = 0;
     keeperIn.clear();
     steering = keeperIds.map((_, i) => createSteering(view.cameraYaw(i)));
@@ -285,6 +320,7 @@ export function createGame(opts: GameOptions): Game {
     live = null;
     prev = null;
     running = false;
+    draining = false;
     bots = null;
     steering = [];
     view.roundEnded();
@@ -307,6 +343,8 @@ export function createGame(opts: GameOptions): Game {
           monkeyIn = s;
           stats.monkeyInputs++;
         }
+        monkeyAt = now();
+        if (room.state.phase === 'paused') dispatch({ type: 'monkeyInput' });
         return;
       }
       const prevIn = keeperIn.get(from);
@@ -322,8 +360,12 @@ export function createGame(opts: GameOptions): Game {
     if (msg.t === 'join' && !joinOutdated(msg)) {
       const name = cleanName(msg.name);
       if (name) net.joined(from, name);
-      // A reloaded monkey phone counts its seq from 1 again.
-      if (live && from === live.monkeyId) monkeySeq = 0;
+      if (live && from === live.monkeyId) {
+        // A reloaded monkey phone counts its seq from 1 again and needs the setup again (its
+        // round store is new; the same round id is ignored by a phone that kept it).
+        monkeySeq = 0;
+        if (room.state.round?.sources?.monkey !== 'bot') net.round(live.monkeyId, live.setup);
+      }
     }
     dispatch({ type: 'msg', from, msg });
   }
@@ -374,11 +416,27 @@ export function createGame(opts: GameOptions): Game {
     }
   }
 
+  /** The stall rule (§6.14, BUILD_PLAN §8): real ms of monkey silence, never time-scaled. */
+  function checkStall(): void {
+    const sources = room.state.round?.sources;
+    if (sources?.monkey !== 'human' || monkeyAt === null) return;
+    if (now() - monkeyAt > BALANCE.monkeyStallMs) dispatch({ type: 'monkeyStall' });
+  }
+
   function tick(): void {
     const round = live;
-    if (!round || !running) return;
+    if (!round) return;
+    if (running) {
+      checkStall();
+      if (!running || live !== round) return;
+    } else if (draining && !sliding(round.sim.state)) {
+      draining = false;
+    }
+    if (!running && !draining) return;
     const sim = round.sim;
-    const inputs = readInputs(round);
+    const inputs: Inputs = running
+      ? readInputs(round)
+      : { monkey: IDLE, keepers: round.keeperIds.map(() => IDLE) };
     prev = snapshot(sim.state);
     const events = sim.step(inputs);
     stats.ticks++;
@@ -402,7 +460,20 @@ export function createGame(opts: GameOptions): Game {
     });
   }
 
+  const doc =
+    opts.doc === undefined
+      ? ((globalThis as { document?: VisibilityDoc }).document ?? null)
+      : opts.doc;
   const offs = [
+    ...(doc
+      ? [
+          // A microtask: the first call comes at once, before the caller holds the game.
+          watchVisibility(
+            (visible) => queueMicrotask(() => dispatch({ type: 'hidden', hidden: !visible })),
+            doc,
+          ),
+        ]
+      : []),
     net.onMsg(onMsg),
     net.onPeer((c) =>
       dispatch({ type: 'peer', event: c.event, playerId: c.playerId, playerKey: c.playerKey }),

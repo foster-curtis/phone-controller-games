@@ -1547,9 +1547,9 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C4 (slice, 3 people in a room)
 - **CTM11**
-  - [ ] Lobby rules, room full, late joins + tests
-  - [ ] Keeper disconnect, monkey pause / resume / call-off, leave, tab hidden + tests
-  - [ ] Lifecycle e2e
+  - [x] Lobby rules, room full, late joins + tests
+  - [x] Keeper disconnect, monkey pause / resume / call-off, leave, tab hidden + tests
+  - [x] Lifecycle e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM12**
   - [x] Keys-and-hats intro timeline, hat tug in the head start, GO beat (hats pop)
@@ -2054,6 +2054,15 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM12] decision: outside Owns, `host/main.ts` (the old `endingShot` replaced by one `applyTvShot` call, `scripted: true`, `src/host/view3d/index.ts` export) and in `scene.ts` the keeper looks/colors for the world, `scripted: true`, `createMonkeyShots` and its use in `render`; `MonkeySceneStats.shot` is additive. The monkey phone's keepers now wear their real player colors and looks (it used the brand default order before).
 - [CTM12] decision: `timeline` constants copy two art numbers (`CATCH_NET_R` = `CATCH_R`, the gloat foot offsets) and a unit test keeps them equal to `characters.ts`, because world code may not import the rigs.
 - [CTM12] deferred: the shot's slow push-in (`setShot` zoom is a constant 1), the monkey's door/plaza-slide intro variants, and audio cues for the pops (CTM14); real clips (`keySwipe`, `hatShove`, `hatDown`, `hatPop`, `huh`) are still the boundary's placeholder poses until CTM17.
+- [CTM11] decision: contracts, additive: `Player.gone`, `Room.pause` (`PausedRound`, `PauseReason`), `RoundEvent` `monkeyInput`, `Effect` `rekey`, and `reason?: 'monkey' | 'tv'` on the `paused` TV view and phone screen (`src/shared/messages.ts`); SPEC §12.3 and §12.4 updated, because the pause must remember the held phase, a stall needs an end event, a rejoin by player key changes the relay id the wiring keys inputs by, and phones must tell a hidden TV from a dropped monkey.
+- [CTM11] decision: the monkey's own phone keeps its held-phase screen (its live view) through a monkey pause and the resume countdown, because its scene must stay up and its next input is what ends a stall; its prediction runs on without snapshots and is corrected on resume. A TV pause shows every phone, the monkey's too, "Game paused".
+- [CTM11] decision: the stall clock (`monkeyStallMs`, real ms, never time-scaled) starts at the monkey's first input of the round and restarts whenever the sim starts running again, because the monkey's chunk may still be loading at the head start and a pause is no silence of the monkey's.
+- [CTM11] decision: a slide in progress when the round pauses finishes in game.ts by stepping the sim with idle inputs for every body until no body slides, and the round machine still takes a catch or time up in `paused` / `resume`, because the sim has no partial step and a catch during that drain must end the round cleanly.
+- [CTM11] decision: a hidden host tab pauses `intro` through `timeUp` (results and the lobby run on), holds what is left of the monkey's window while hidden, and resumes through the 3 s countdown, because the TV is everyone's view of the round.
+- [CTM11] decision: Leave game kicks the phone (the relay slot frees; the phone shows the kit's "You were removed"); in a round the player's key is cleared so it can't take the seat back; players disconnected or gone when the room returns to the lobby are removed, and at the cap a seat held by a disconnected player outside the round goes to the joiner, because SPEC §6.14 says "removed from the next round's player count" and a ghost must not fill the room.
+- [CTM11] decision: the "Round called off" beat is 3 s (`PHASE_MS.calledOff` in `src/host/round/config.ts`), because SPEC §7 names no value; a presentation beat, not balance.
+- [CTM11] decision: outside Owns, small edits: `src/controller/app.ts` shows `roomFull` on the relay's `room-full` error (the relay refuses the 6th phone before the host sees it), `src/controller/screens/status.ts` shows "Game paused" for `reason: 'tv'` (the Owns' `screens/{waiting,roomFull,paused,calledOff}.ts` live in CTM5's `status.ts`), and CTM10's tests in `src/host/__tests__/game.test.ts`, `round/__tests__/{phases,roster}.test.ts` stop treating `leave` and the stall as no-ops, because the deliverables need them. The TV lobby (CTM6's `src/host/lobby.ts`) already had every §6.3/§6.14 field; the phone lobby gained the "Been the monkey" note and Leave game. Hooks for CTM13/CTM14: none needed.
+- [CTM11] decision: `e2e/ctm11-lifecycle.spec.ts` runs round 1 at `timeScale=1` (the real 15 s window) and round 2 at 4× (`setTimeScale`, window 3.75 s), not the entry's `timeScale=0.2` (CTM10's decision: the param is a speed-up); keeper and monkey drops use game-kit's socket control (`setOffline` + `dropSockets`), and (e) closes the monkey's browser context.
 
 ## 9. Final handoff (and early setup)
 

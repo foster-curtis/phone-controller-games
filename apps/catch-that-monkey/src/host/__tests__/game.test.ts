@@ -190,7 +190,6 @@ describe('host wiring', () => {
       { t: 'rulesNext' },
       { t: 'rulesSkip' },
       { t: 'continue' },
-      { t: 'leave' },
       { t: 'caught' },
       { t: 'snap', s: [] },
     ];

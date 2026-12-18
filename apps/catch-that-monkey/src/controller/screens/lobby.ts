@@ -1,7 +1,8 @@
 // Lobby phone screen (SPEC §6.13, §6.3, §6.14): player-color banner, color picker, keeper look (man,
 // woman or random), the large leaf "Let me be the monkey!" toggle with the monkey face, Ready, and
 // for the leader How to play and Start. Full screen is the kit's inline button. All state comes from
-// the host's `lobby` screen; taps only send intents (host-authoritative, PLATFORM §2).
+// the host's `lobby` screen; taps only send intents (host-authoritative, PLATFORM §2). CTM11: the
+// "been the monkey this cycle" note on the toggle (§6.3) and Leave game (full removal, §6.14).
 import { createFullscreenButton } from '@pcg/controller-kit';
 import { KEEPER_LOOKS, type PhoneScreen } from '../../shared/messages';
 import { PLAYER_COLOR_IDS } from '../../shared/theme';
@@ -84,6 +85,12 @@ export function createLobbyView(screen: LobbyScreen, ctx: ScreenCtx): View<Phone
       el('span', { class: 'toggle-label' }, 'Let me be the monkey!'),
       el('span', { class: 'toggle-state caption' }, me.monkeyToggle ? 'On' : 'Off'),
     );
+    if (me.beenMonkey) {
+      // §6.3: the rotation is visible; others get their turn first this cycle.
+      toggle.append(
+        el('span', { class: 'caption', 'data-role': 'been-monkey' }, 'Been the monkey'),
+      );
+    }
     toggle.addEventListener('click', () => ctx.send({ t: 'monkeyToggle', on: !me.monkeyToggle }));
 
     const ready = button(me.ready ? 'Ready!' : 'Ready', 'primary', () =>
@@ -106,7 +113,10 @@ export function createLobbyView(screen: LobbyScreen, ctx: ScreenCtx): View<Phone
       start.disabled = !lobby.canStart;
       actions.append(how, start);
     }
-    actions.append(fullscreen.element);
+    actions.append(
+      fullscreen.element,
+      button('Leave game', 'quiet', () => ctx.send({ t: 'leave' }), { 'data-action': 'leave' }),
+    );
 
     root.replaceChildren(
       banner(me.name, me.color),

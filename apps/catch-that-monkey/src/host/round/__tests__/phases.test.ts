@@ -285,7 +285,7 @@ describe('only the host sim ends a round (SPEC §2, §12.3)', () => {
       { t: 'rulesNext' },
       { t: 'rulesSkip' },
       { t: 'continue' },
-      { t: 'leave' },
+      // `leave` is no ending either: the monkey's calls the round off (lifecycle.test.ts).
     ];
     for (const from of ['p1', 'p2', 'p3', 'stranger']) {
       for (const msg of msgs) {
@@ -304,9 +304,12 @@ describe('only the host sim ends a round (SPEC §2, §12.3)', () => {
     for (const control of ['start', 'howToPlay', 'rulesNext', 'rulesSkip', 'continue'] as const) {
       d.room.dispatch({ type: 'control', control });
     }
+    expect(d.state.phase).toBe('chase');
+    // A stall or a hidden TV pauses (§6.14), never ends the round.
     d.room.dispatch({ type: 'monkeyStall' });
     d.room.dispatch({ type: 'hidden', hidden: true });
-    expect(d.state.phase).toBe('chase');
+    expect(d.state.phase).toBe('paused');
+    expect(d.state.lastRecord).toBeNull();
   });
 });
 
