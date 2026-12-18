@@ -1546,6 +1546,9 @@ Rules:
   - [x] Spike removed; round + guards e2e
   - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C4 (slice, 3 people in a room)
+- **CTM10-fix-1**
+  - [x] Monkey phone sfx wired (mount.ts)
+  - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM11**
   - [x] Lobby rules, room full, late joins + tests
   - [x] Keeper disconnect, monkey pause / resume / call-off, leave, tab hidden + tests
@@ -1564,7 +1567,7 @@ Rules:
 - **CTM14**
   - [x] Engine (unlock, ZzFX, ducking) + tests
   - [x] Tone.js music with speed-ups (lazy, TV only)
-  - [x] Host + monkey phone sfx wiring + audio e2e (done, checks pending: e2e/ctm14-audio.spec.ts not run, no Chromium in this sandbox; monkey phone wiring pending a `bindMonkeySfx(createMonkeySfx(), ctx.client.onMessage)` call in mount.ts, not in CTM14's Owns)
+  - [x] Host + monkey phone sfx wiring + audio e2e (done, checks pending: e2e/ctm14-audio.spec.ts not run, no Chromium in this sandbox; monkey phone wiring done in CTM10-fix-1)
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTM14-fix-1**
   - [x] Audio e2e green
