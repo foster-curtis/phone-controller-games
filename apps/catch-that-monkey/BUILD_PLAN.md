@@ -1548,7 +1548,7 @@ Rules:
   - [ ] User approved C4 (slice, 3 people in a room)
 - **CTM10-fix-1**
   - [x] Monkey phone sfx wired (mount.ts)
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM11**
   - [x] Lobby rules, room full, late joins + tests
   - [x] Keeper disconnect, monkey pause / resume / call-off, leave, tab hidden + tests
@@ -1575,7 +1575,7 @@ Rules:
 - **CTM15**
   - [x] Report on all maps and keeper counts + sensitivity
   - [x] Proposed §7 table
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C6 (§7 values); values applied
 - **CTM16**
   - [ ] Quality tiers + auto step-down
