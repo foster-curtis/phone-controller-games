@@ -1427,6 +1427,7 @@ Rules:
 - [x] Pre-flight green (S3)
 - [x] Pre-flight green (S4)
 - [x] Pre-flight green (S8)
+- [x] Pre-flight green (S9)
 - [x] Rev 7 plan update (BUILD_PLAN.md) committed and pushed
 - [x] User answered the rev 7 open questions Q1–Q8 (§8 `[plan] rev 7 answers`)
 - [x] User approved [R]: rev 7 plan and the one-time freeze exception; Q9 and the bushes answered (2026-12-15)
