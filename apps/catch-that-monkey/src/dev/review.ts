@@ -780,7 +780,7 @@ const SHOTS: Record<string, Shot> = {
       {
         k: 'keeper',
         at: [51.0, 51.2, 75],
-        pose: { kind: 'getUp', p: 0.35 },
+        pose: { kind: 'getUp', p: 0.33 },
         color: 3,
         look: 'woman',
       },

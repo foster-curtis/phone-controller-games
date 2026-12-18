@@ -861,7 +861,8 @@ export class KeeperRig {
         const keys = [
           // g, pitch, armWorld, elbow, grip, hipL(world), kneeL, hipR(world), kneeR, head
           [0.0, 1.45, -1.58, 0.15, 3.05, 1.55, 0.35, 1.55, 0.6, -0.6],
-          [0.33, 1.45, -0.05, 0.05, 1.55, 0.0, 1.57, 0.0, 1.57, -0.35],
+          // Hands and knees: palms and kneecaps on the ground, shins tucked up behind.
+          [0.33, 1.35, -0.25, 0.05, 1.55, 0.0, 2.0, 0.0, 2.0, -0.35],
           [0.68, 0.3, 0.2, 0.3, 1.25, -1.45, 1.5, 0.0, 1.6, -0.1],
           [1.0, 0.0, -0.25, 0.9, 1.15, 0.0, 0.0, 0.0, 0.0, 0.0],
         ] as const;
