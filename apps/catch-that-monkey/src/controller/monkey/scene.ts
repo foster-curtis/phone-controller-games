@@ -32,6 +32,7 @@ import type { InterpSample, RoundSetup, Snapshot } from '../../shared/viewer/typ
 import { createDebugOverlay, p95 } from './debugOverlay';
 import { displayState, formatClock, interpMonkey } from './display';
 import { createMonkeyPredictor, roundWorld } from './predict';
+import { createMonkeyShots } from './shots';
 import { DEFAULT_QUALITY, describeQuality, type Quality } from './quality';
 import './monkey.css';
 
@@ -53,6 +54,8 @@ export interface MonkeySceneOptions {
 }
 
 export interface MonkeySceneStats {
+  /** The ending shot's label while the catch cam or dance is up (CTM12, additive), else null. */
+  shot: string | null;
   frames: number;
   snapshots: number;
   snapHz: number;
@@ -137,7 +140,12 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
   }
-  const world = new World(rw.map, keeperCount, { shadows: q.shadows, far: q.far });
+  const world = new World(rw.map, keeperCount, {
+    shadows: q.shadows,
+    far: q.far,
+    keepers: setup.keepers.map((k) => ({ color: colorHex(k.color), look: k.look })),
+    scripted: true,
+  });
   const cam = new FollowCam(PHONE_RIG, false, q.far);
   // Terrain (CTMR4): the camera never dips under a ramp or a raised ring behind the monkey. Occlusion
   // `both` and per-block culling as on the TV and in /camlab's phone view (§12.8, #20).
@@ -148,6 +156,12 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   });
   const culler = new BlockCuller(world.zoo.blocks.values());
   BlockCuller.setupCamera(cam.camera, 0);
+  const shots = createMonkeyShots(
+    world,
+    cam.camera,
+    banner,
+    setup.keepers.map((k) => k.color),
+  );
 
   // The scene as it stands before the first snapshot: everyone on their spawn.
   const initial: Snapshot = snapshotOf(
@@ -285,6 +299,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   let lastRender = -Infinity;
   let nextDebug = 0;
   let primed = false;
+  let shotLabel: string | null = null;
   let blocksDrawn = 0;
   const loop = createFixedStep({ stepMs: TICK_MS, maxSteps: 8 });
   let raf = 0;
@@ -318,11 +333,15 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     });
     world.update(state, state, 1, now / 1000);
     const mv = world.monkeyView;
-    if (!primed) {
-      primed = true;
-      cam.snapTo(mv.pos, mv.facing);
-    } else cam.update(mv.pos, mv.facing, mv.speed, dt);
-    cam.occlusion?.prepareRender(cam.camera);
+    // After a catch or at time up, the whole screen is the shared full-screen shot (CTM12).
+    shotLabel = shots.apply(state) ? (world.ending(state)?.shot.label ?? null) : null;
+    if (!shotLabel) {
+      if (!primed) {
+        primed = true;
+        cam.snapTo(mv.pos, mv.facing);
+      } else cam.update(mv.pos, mv.facing, mv.speed, dt);
+      cam.occlusion?.prepareRender(cam.camera);
+    }
     blocksDrawn = culler.update(0, cam.camera.position, q.far);
     renderer.render(world.scene, cam.camera);
     frames++;
@@ -387,6 +406,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
       ? predictor.sim()!.state.monkey.pos
       : (newest ?? initial).monkey.pos;
     return {
+      shot: shotLabel,
       frames,
       snapshots,
       snapHz: span >= 250 ? (arrivals.length * 1000) / span : 0,

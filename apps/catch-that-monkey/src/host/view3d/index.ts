@@ -10,6 +10,7 @@ export {
   type TvLayout,
   type Viewport,
 } from './layout';
+export { applyTvShot } from './shots';
 export { createTvOverview, type TvOverview } from './overview';
 export {
   createTvRenderer,

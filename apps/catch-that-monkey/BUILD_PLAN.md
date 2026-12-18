@@ -1552,9 +1552,9 @@ Rules:
   - [ ] Lifecycle e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM12**
-  - [ ] Keys-and-hats intro timeline, hat tug in the head start, GO beat (hats pop)
-  - [ ] Catch moment + gloat + angle picker; time-up dance; phone shot
-  - [ ] Endings e2e
+  - [x] Keys-and-hats intro timeline, hat tug in the head start, GO beat (hats pop)
+  - [x] Catch moment + gloat + angle picker; time-up dance; phone shot
+  - [x] Endings e2e
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM13**
   - [x] Results (every stat, QR, Continue) TV + phone
@@ -2042,6 +2042,15 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM13] decision: additive edits outside Owns: `UiContext.onControl` (`ui/types.ts`; the host wiring routes How to play keys and gamepad into `rulesNext` / `rulesSkip`; omitted, the TV adds no listeners), `fixtures.ts` gets How to play cards 2–6 appended at the end (so pinned `view=<n>` indexes hold), and `gallery.ts` accepts `view=<kind or label fragment>` (`view=howto`, `view=results`, `view=results time up`), because C5 links those URLs.
 - [CTM13] decision: the phone's How to play stays `controller/screens/rules.ts` (CTM5) and its results screen was already complete for §6.13 (own stats, Give feedback, leader Continue), so no `howto.ts` phone file was added; the near-miss line is TV-only because `PhoneStats` carries none.
 - [CTM13] decision: `feedbackUrl('catch-that-monkey')` has no entry id in `packages/catalog/src/feedback.ts`, so the QR and Give feedback open the plain form; adding the id is a platform change for the user.
+- [CTM12] decision: the director lives in `World` (`src/shared/render/world.ts`) over pure schedules in `src/shared/render/timeline/` (clips, gloat spot, shared shots); `World` now builds and poses everything through the boundary models (`createMonkeyModel`, `createKeeperModel`, `createCatchNetModel`) and no longer imports the rigs, `kit` or `characters`, because the CTM12 acceptance grep demands boundary-only calls (the blob shadow disc and sky/player colors moved into `world.ts`/`theme.ts`).
+- [CTM12] decision: `WorldOptions.scripted` (additive, default false) turns the beats on: the intro plays while the sim stands at tick 0 (clock = accumulated frame time), the head start tugs hats, "GO!" is seen as `headStart → chase` and pops the hats for `goBeatS`; the title scene and dev pages (a sim at tick 0 with no round) stay unscripted. The TV (`host/main.ts`) and the monkey phone (`scene.ts`) pass `scripted: true`.
+- [CTM12] decision: the intro's dash is presentation only: the monkey hops beside each keeper (their plaza side) for its shove, then darts to its sim spawn by the intro's end, so the head start starts with no jump; the sim never scripts movement.
+- [CTM12] decision: the phone's shot is derived, not sent: `World.ending(state)` picks it from the sim state (the snapshot carries `outcome`, `endTick`, `caughtBy`, `netPos`) and the static zoo blockers only (keepers move differently on each screen), so the TV and the phone run the same deterministic picker; the phone's catcher position is interpolated, so a few centimeters of difference can in theory change a borderline angle.
+- [CTM12] decision: the gloat spot (`gloatSpotOnLevel`) puts the foot on the handle toward the catcher, but swings the handle round in 30° steps to the nearest side that is on the net's level (within 0.3 m) and crosses no ledge (`ledgeBetween`); the net's handle points at that spot.
+- [CTM12] decision: the TV shows an establishing plaza shot for the intro (`introShot`, one full-screen view), then goes back to the covered split screen at the head start (`applyTvShot` in `src/host/view3d/shots.ts`); results and pauses leave the last shot as it was.
+- [CTM12] decision: outside Owns, `host/main.ts` (the old `endingShot` replaced by one `applyTvShot` call, `scripted: true`, `src/host/view3d/index.ts` export) and in `scene.ts` the keeper looks/colors for the world, `scripted: true`, `createMonkeyShots` and its use in `render`; `MonkeySceneStats.shot` is additive. The monkey phone's keepers now wear their real player colors and looks (it used the brand default order before).
+- [CTM12] decision: `timeline` constants copy two art numbers (`CATCH_NET_R` = `CATCH_R`, the gloat foot offsets) and a unit test keeps them equal to `characters.ts`, because world code may not import the rigs.
+- [CTM12] deferred: the shot's slow push-in (`setShot` zoom is a constant 1), the monkey's door/plaza-slide intro variants, and audio cues for the pops (CTM14); real clips (`keySwipe`, `hatShove`, `hatDown`, `hatPop`, `huh`) are still the boundary's placeholder poses until CTM17.
 
 ## 9. Final handoff (and early setup)
 

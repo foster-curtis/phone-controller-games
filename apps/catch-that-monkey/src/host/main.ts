@@ -2,8 +2,8 @@
 // the round machine and the sim through game.ts, and draws: the three.js title scene behind the
 // title / lobby / results, and for each round the split-screen renderer (view3d) with CTM6's HUD
 // placed by the renderer's rectangles. The intro shows the keepers on the plaza, the head start is
-// covered ("Hats off in… N"), the catch and time up drop to one full-screen shot (`pickShot`; the
-// choreography is CTM12's). Wake Lock, the full-screen button and, in dev or with `?debug=1`,
+// covered ("Hats off in… N"), the intro, the catch and time up are full-screen shots with CTM12's
+// choreography (`view3d/shots.ts`). Wake Lock, the full-screen button and, in dev or with `?debug=1`,
 // `window.__pcg` from the debug hook groups. `/?gallery=1` shows every view offline (CTM6, CTM9).
 import {
   createHostFullscreenButton,
@@ -12,7 +12,6 @@ import {
   installDebug,
   rngStream,
 } from '@pcg/game-kit';
-import { pickShot } from '../shared/render/cameras';
 import { World } from '../shared/render/world';
 import { theme } from '../shared/theme';
 import { mountVersionTag } from '../shared/version';
@@ -27,7 +26,13 @@ import { createTitleScene, type TitleScene } from './scene/titleScene';
 import { createHostSfx } from './sfx';
 import { createTvUi } from './ui/tvUi';
 import type { QuadrantVM, UiContext } from './ui/types';
-import { createTvRenderer, toHudModel, TV_WORLD_OPTIONS, type TvRenderer } from './view3d';
+import {
+  applyTvShot,
+  createTvRenderer,
+  toHudModel,
+  TV_WORLD_OPTIONS,
+  type TvRenderer,
+} from './view3d';
 
 const tv = document.getElementById('tv') ?? document.body;
 mountVersionTag();
@@ -111,18 +116,6 @@ function startHost(): void {
     return { code: net.code, colors };
   };
 
-  /** The full-screen ending shot (§6.9, §6.10): the catcher's gloat spot with the monkey, or the monkey alone. */
-  function endingShot(v: TvView): void {
-    if (!round) return;
-    const { world, renderer, live } = round;
-    const s = live.sim.state;
-    const monkey = world.monkeyView.pos.clone();
-    const catcher = v.kind === 'caught' && s.caughtBy >= 0 ? s.caughtBy : -1;
-    const also = catcher >= 0 ? (world.keeperViews[catcher]?.pos.clone() ?? null) : null;
-    const yaw = catcher >= 0 ? renderer.cameraYaw(catcher) : 0;
-    renderer.setShot(pickShot(monkey, yaw, world.blockers(), also), 0);
-  }
-
   const game = createGame({
     net,
     sfx: createHostSfx(),
@@ -137,7 +130,8 @@ function startHost(): void {
         if (round) {
           // The intro shows everyone on the plaza; from the head start the sim's phase decides (#78).
           round.renderer.setCovered(v.kind === 'intro' ? false : null);
-          if (v.kind === 'caught' || v.kind === 'timeUp') endingShot(v);
+          // Intro, catch cam and dance are full-screen shots (CTM12).
+          applyTvShot(v, round.renderer, round.world, round.live.sim.state);
         }
         if ((v.kind === 'lobby' || v.kind === 'title') && !round) showTitle();
         ui.show(shown(v), uiCtx());
@@ -149,6 +143,7 @@ function startHost(): void {
         stage.append(canvas);
         const world = new World(live.map, live.keeperIds.length, {
           ...TV_WORLD_OPTIONS,
+          scripted: true,
           seed: live.setup.seed,
           keepers: live.colors.map((c, i) => ({ color: colorHex(c), look: live.looks[i]! })),
         });
@@ -164,6 +159,8 @@ function startHost(): void {
         // Shader warm-up during the escape intro, before the round clock starts (§5, §12.8).
         renderer.warmUp();
         round = { canvas, world, renderer, live };
+        // The view may already be the intro (it is sent with the round's start).
+        applyTvShot(view, renderer, world, s);
       },
       roundEnded() {
         if (!round) return;
