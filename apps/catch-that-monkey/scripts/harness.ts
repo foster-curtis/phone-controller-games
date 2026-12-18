@@ -204,8 +204,7 @@ async function main(): Promise<void> {
   if (brain !== 'team' && brain !== 'legacy') fail('--brain is team or legacy');
 
   // A map's own keeper counts: the counts whose registry list holds it (zoo-r4 plays 3 and 4).
-  const homesOf = (def: MapDef): number[] =>
-    KEEPER_COUNTS.filter((k) => mapsFor(k).includes(def));
+  const homesOf = (def: MapDef): number[] => KEEPER_COUNTS.filter((k) => mapsFor(k).includes(def));
   // Rows: each map at its keeper counts, then each skill. With `all`, a keeper count runs on its
   // own map and the neighbouring ring counts (SPEC §10.5): 2 keepers (zoo-r3) also on zoo-r2 and
   // zoo-r4, 3 and 4 keepers (zoo-r4) also on zoo-r3.

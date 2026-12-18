@@ -254,7 +254,8 @@ export function sensitivityMarkdown(
   base: readonly Summary[],
   cells: readonly SensitivityCell[],
 ): string[] {
-  const rowKey = (s: Summary): string => `${s.mapId}|${s.keepers}|${s.keeperSkill}|${s.monkeySkill}`;
+  const rowKey = (s: Summary): string =>
+    `${s.mapId}|${s.keepers}|${s.keeperSkill}|${s.monkeySkill}`;
   const cell = (s: Summary | undefined): string =>
     s ? `${pct(1 - s.catchRate)} · ${f1(s.survivalS.median)} s` : '–';
   const out = [
@@ -262,7 +263,7 @@ export function sensitivityMarkdown(
     '',
     'Each home row again with one value 20% lower or higher, everything else as in `balance.ts` ' +
       '(same seeds, so the Base row matches the headline). Cells: share of rounds the monkey ' +
-      'survives the 90 s · median survival. Dive reach scales the dive travel and the net\'s reach ' +
+      "survives the 90 s · median survival. Dive reach scales the dive travel and the net's reach " +
       'together; the catch window scales its width about its middle; path width and block depth ' +
       'regenerate the zoo.',
     '',
@@ -274,8 +275,7 @@ export function sensitivityMarkdown(
   ];
   for (const sk of skills) {
     const mine = cells.filter(
-      (c) =>
-        c.summary.keeperSkill === sk.keeperSkill && c.summary.monkeySkill === sk.monkeySkill,
+      (c) => c.summary.keeperSkill === sk.keeperSkill && c.summary.monkeySkill === sk.monkeySkill,
     );
     const rows = [...new Map(mine.map((c) => [rowKey(c.summary), c.summary])).values()];
     const changes = [...new Map(mine.map((c) => [`${c.key}|${c.factor}`, c])).values()];

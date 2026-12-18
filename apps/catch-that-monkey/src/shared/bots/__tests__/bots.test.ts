@@ -1,4 +1,4 @@
-// Bots and the harness on the rev 7 zoos (BUILD_PLAN CTM7, CTMR6; SPEC §6.5, §6.9, §7, §10.5,
+// Bots and the harness on the rev 7 zoos (BUILD_PLAN CTM7, CTMR6, CTM15; SPEC §6.5, §6.9, §7, §10.5,
 // §12.11): same seed, same numbers; no bot stick longer than 1; the keepers spread out on zoo-r3 and
 // the monkey takes slides; nobody walks up a slide or across a ledge; no dive at a sliding monkey.
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -136,6 +136,57 @@ describe('harness', () => {
     const json = JSON.parse(prettyJson(reportData(meta, s)));
     expect(json.cells[0].summary.nearMiss).toEqual([0, 1, 0, 0, 0]);
     expect(json.cells[0].runS).toBe(1.5);
+  });
+
+  it('lists a map with several keeper counts as home and writes the sensitivity section (CTM15)', () => {
+    const result = {
+      mapId: 'm',
+      keepers: 3,
+      seed: 1,
+      outcome: 'timeUp' as const,
+      survivalS: 90,
+      dives: 1,
+      misses: 1,
+      missGaps: [1.2],
+      spreadM: 9,
+      nearestShare: [0.4, 0.3, 0.3],
+      monkeySlides: 1,
+      keeperSlides: 1,
+    };
+    const skills = { keeperSkill: 0.8, monkeySkill: 0.8 };
+    const summary = summarize([result], skills);
+    const varied = summarize([{ ...result, outcome: 'caught' as const, survivalS: 20 }], skills);
+    const s: SuiteResult = { cells: [{ summary, results: [result] }] };
+    const meta = {
+      date: '2026-01-01',
+      command: 'harness',
+      map: 'all',
+      keepers: [3],
+      rounds: 1,
+      seed: 1,
+      skills: [skills],
+      brain: 'team',
+      homes: { m: [3, 4] },
+      name: 'c6',
+    };
+    const sens = [
+      {
+        key: 'pathWidth',
+        label: 'Path width',
+        factor: 1.2,
+        values: { pathWidthM: 4.8 },
+        summary: varied,
+      },
+    ];
+    const md = reportMarkdown(meta, s, undefined, sens);
+    expect(md).toContain('bot numbers for C6');
+    expect(md).toContain('## m (the 3 and 4-keeper map)');
+    expect(md).toMatch(/\| m +\| 3 +\| 0\.8 +\| 0% +\| 100% +\|/);
+    expect(md).toContain('## Sensitivity (±20%)');
+    expect(md).toMatch(/\| Base \(`balance.ts`\) +\| – +\| 100% · 90\.0 s \|/);
+    expect(md).toMatch(/\| Path width \+20% +\| pathWidthM 4\.8 +\| 0% · 20\.0 s +\|/);
+    const json = JSON.parse(prettyJson(reportData(meta, s, sens)));
+    expect(json.sensitivity[0]).toMatchObject({ key: 'pathWidth', factor: 1.2, catchRate: 1 });
   });
 });
 
