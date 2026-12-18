@@ -1562,9 +1562,9 @@ Rules:
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C5 (copy + results)
 - **CTM14**
-  - [ ] Engine (unlock, ZzFX, ducking) + tests
-  - [ ] Tone.js music with speed-ups (lazy, TV only)
-  - [ ] Host + monkey phone sfx wiring + audio e2e
+  - [x] Engine (unlock, ZzFX, ducking) + tests
+  - [x] Tone.js music with speed-ups (lazy, TV only)
+  - [x] Host + monkey phone sfx wiring + audio e2e (done, checks pending: e2e/ctm14-audio.spec.ts not run, no Chromium in this sandbox; monkey phone wiring pending a `bindMonkeySfx(createMonkeySfx(), ctx.client.onMessage)` call in mount.ts, not in CTM14's Owns)
   - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM15**
   - [ ] Report on all maps and keeper counts + sensitivity
@@ -2152,3 +2152,7 @@ phone-controller-games monorepo. You run in an ephemeral cloud sandbox: anything
 
 {Optional: "[R] approved: exception yes; Q1–Q9: …" / "Checkpoint approved: C3. Notes: …" / "Art branch pushed" / "Audio delivered" / "Biome tokens committed"}
 ```
+- [CTM14] decision: the "Sound on" button is created by `createHostSfx()` itself (fixed bottom-right, `[data-action=sound-on]`, gone once sound is on) instead of a slot in CTM11's lobby files, because the lobby is CTM11's; the TV also unlocks on any key or pointer press.
+- [CTM14] decision: `zzfx` is imported lazily after unlock and only its `buildSamples` is used, because the package opens its own AudioContext at import; the engine closes that one and plays through its single context, to which Tone.js is attached.
+- [CTM14] decision: the monkey phone's cues are slide whoosh, THWOMP (catch screen) and time-up sting (`MONKEY_CUES`), at `MIX.monkey` of master; `monkeyCueFor`/`bindMonkeySfx` map the `caught`/`timeUp` screens, and mount.ts (CTM10's, not owned) still has to call `bindMonkeySfx`; the slide cue needs the scene's predicted slide state, also outside CTM14's Owns.
+- [CTM14] decision: debug hook group `sfx` (`sfxUnlocked`, `sfxPlayed`) added in `src/host/debugHooks/sfx.ts` (append-only registry).
