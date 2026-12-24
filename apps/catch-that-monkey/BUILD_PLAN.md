@@ -1590,7 +1590,7 @@ Rules:
 - **CTM17**
   - [x] Art branch merged, boundary intact, review e2e green
   - [x] Card re-rendered, art README updated
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C9 (art on a TV)
 - **CTM18**
   - [ ] Delivered cues and samples wired, licenses checked
