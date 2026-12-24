@@ -2092,6 +2092,7 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM17] decision: draw calls and triangles are logged in SPEC §12.8 with no phone-only level of detail, because calls rose about 6% and no budget exists yet; CTM16 tunes on devices.
 - [CTM17] decision: the spike's `render/zoo.ts`, its two glTF props and their license are deleted, because nothing imported them once the dressed zoo landed.
 - [CTM17] decision: the catalog card is staged on the `zoo-r4` plaza (`src/dev/card.ts`), because the fixture map it used has none of the delivered dressing.
+- [CTM17] decision: `?e2e=1` rounds also draw without real shadows (the game keeps them), because the dressed zoo made a software-GL TV frame about 50% slower (49 → 74 ms at 640×360, 2 keepers) and the ctm10 and ctm12 specs timed out; without shadows the frame is about 32 ms. This is a test accommodation: real TV cost is checked at C9 and tuned at CTM16.
 - [CTM17] deferred: characters stand upright on slides; no door slam in the intro; frame rate and heat on a real TV and phone (C9); the spike-era victory dance is not re-checked.
 
 ## 9. Final handoff (and early setup)

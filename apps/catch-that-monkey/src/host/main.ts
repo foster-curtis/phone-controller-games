@@ -74,8 +74,10 @@ function startHost(): void {
   const params = readDebugParams(location.search, debug);
   const stage = document.createElement('div');
   stage.className = 'tv-stage';
-  // `?e2e=1` (debug only): a small 640×360 stage, so software GL keeps up in e2e (BUILD_PLAN §8).
-  if (debug && new URLSearchParams(location.search).get('e2e') === '1') {
+  // `?e2e=1` (debug only): a small 640×360 stage and no round shadows, so software GL keeps up in
+  // e2e (BUILD_PLAN §8).
+  const e2e = debug && new URLSearchParams(location.search).get('e2e') === '1';
+  if (e2e) {
     Object.assign(stage.style, { width: '640px', height: '360px' });
   }
   tv.append(stage);
@@ -145,6 +147,7 @@ function startHost(): void {
         stage.append(canvas);
         const world = new World(live.map, live.keeperIds.length, {
           ...TV_WORLD_OPTIONS,
+          ...(e2e && { shadows: false }),
           scripted: true,
           seed: live.setup.seed,
           keepers: live.colors.map((c, i) => ({ color: colorHex(c), look: live.looks[i]! })),
@@ -154,6 +157,7 @@ function startHost(): void {
           map: live.map,
           keepers: live.colors.map((c) => ({ color: colorHex(c) })),
           overlayParent: stage,
+          ...(e2e && { shadows: false }),
         });
         const s = live.sim.state;
         world.update(s, s, 1, 0);
