@@ -57,7 +57,7 @@ function keeperRow(k: KeeperResult): HTMLElement {
 /** Fills `root` from the view model. */
 export function renderResultsModel(root: HTMLElement, m: ResultsModel): void {
   const caught = m.outcome === 'caught';
-  root.style.backgroundImage = `url("${ASSETS_2D.resultsBg}")`;
+  root.style.backgroundImage = `linear-gradient(var(--map-backdrop), var(--map-backdrop)), url("${ASSETS_2D.resultsBg}")`;
 
   const headline = h('h1', `banner tv-headline raised ${caught ? '' : 'tv-headline-monkey'}`);
   headline.dataset.outcome = m.outcome;

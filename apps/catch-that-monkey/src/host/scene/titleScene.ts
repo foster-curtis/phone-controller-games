@@ -27,6 +27,8 @@ const SEED = 1;
 export interface TitleScene {
   /** Frames rendered so far (e2e and `window.__pcg`). */
   stats(): { frames: number; calls: number; triangles: number };
+  /** Stops drawing while something opaque covers the scene (the title art). */
+  setCovered(covered: boolean): void;
   destroy(): void;
 }
 
@@ -92,7 +94,11 @@ export function createTitleScene(parent: HTMLElement): TitleScene {
   resize();
   window.addEventListener('resize', resize);
 
+  let covered = false;
   const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    // A few frames are always drawn, so there is a picture before the title art has loaded.
+    if (covered && frames >= 3) return;
     const t = (now - start) / 1000;
     // Start south-east of the spot so the first frame shows the monkey's face.
     const a = Math.PI * 0.3 + (t / ORBIT_S) * Math.PI * 2;
@@ -105,11 +111,13 @@ export function createTitleScene(parent: HTMLElement): TitleScene {
     world.update(state, state, 1, t);
     renderer.render(world.scene, camera);
     frames++;
-    raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
 
   return {
+    setCovered(c) {
+      covered = c;
+    },
     stats: () => ({
       frames,
       calls: renderer.info.render.calls,

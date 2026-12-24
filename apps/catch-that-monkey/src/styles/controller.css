@@ -355,24 +355,17 @@ body,
 .look-random {
   padding: var(--space-2) var(--space-3);
 }
-/* The look art framed in the player color (multiply tints the art; the art pass swaps the files). */
+/* The look art in a frame edged in the player color; only its white hat is tinted (CTM17). */
 .keeper-look {
-  display: grid;
-  place-items: center;
-  background: var(--pc);
+  display: block;
+  background: var(--surface-strong);
+  border: 3px solid var(--pc);
   border-radius: var(--radius);
   overflow: hidden;
 }
-.keeper-look img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  mix-blend-mode: multiply;
-}
 .look-option .keeper-look {
-  width: 40px;
-  height: 52px;
+  width: 46px;
+  height: 56px;
 }
 .role-art.keeper-look {
   width: clamp(80px, 30vh, 140px);

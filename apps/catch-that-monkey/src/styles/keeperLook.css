@@ -1,0 +1,23 @@
+/* SPEC §6.13, §12.8 (CTM17): used by the TV lobby and the phones. */
+/* Keeper look preview (shared/keeperLook.ts): the hat alone is a mask over the picture, so the
+   player color lands on the hat and keeps its shading; everything else keeps its own colors. */
+.keeper-art {
+  position: relative;
+  isolation: isolate;
+}
+.keeper-art > img,
+.keeper-art > .keeper-hat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.keeper-art > img {
+  object-fit: contain;
+}
+.keeper-hat {
+  background: var(--pc);
+  mix-blend-mode: multiply;
+  -webkit-mask: var(--hat) center / contain no-repeat;
+  mask: var(--hat) center / contain no-repeat;
+}

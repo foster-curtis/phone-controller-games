@@ -1588,8 +1588,8 @@ Rules:
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C7 (full rounds, 5 players, 3 sizes)
 - **CTM17**
-  - [ ] Art branch merged, boundary intact, review e2e green
-  - [ ] Card re-rendered, art README updated
+  - [x] Art branch merged, boundary intact, review e2e green
+  - [x] Card re-rendered, art README updated
   - [ ] Merged to `catch-that-monkey` and pushed
   - [ ] User approved C9 (art on a TV)
 - **CTM18**
@@ -2085,6 +2085,14 @@ Format: `- [CTM#] decision: one line, with the reason.`
 - [CTM15] decision: the C6 report is based on the harness and the C3 notes only, because the user had not played C4 when CTM15 ran (orchestrator: continue anyway).
 - [CTM15] decision: the one proposed change is `blockDepthM` 8 → 9 (`reports/notes-c6.md`), not 9.6, because 9.6 fails the map junction-gap test on `zoo-r4` (20.1 m > 19.8 m) and 9 passes (19.5 m).
 - [CTM15] decision: SPEC §12.11's harness paragraph (old pairing "`zoo-r2` at 2–3 …", `--name` default `c3`, no `--sensitivity` / `--set`) is left out of date for the C6 fix (`build/ctm15-fix-1`, which gets SPEC §7) to refresh, because SPEC is outside CTM15's Owns.
+- [CTM17] decision: the fountain radius change is the only edit under `src/content/maps`, because the user approved it (2026-12-24). Spawns (5.5 m and 3.5 m from the center), paths and slide landings stay clear; 60 bot rounds per map showed no body stuck by the fountain.
+- [CTM17] decision: bot harness, 200 rounds per row, before → after (catch rate): zoo-r3 2 keepers 72 → 76% (skill 0.5), 75 → 74% (0.8); zoo-r4 3 keepers 56 → 59%, 64 → 61%; 4 keepers 74 → 73%, 85 → 89%. No clear direction, so no balance change.
+- [CTM17] decision: animals are faded per instance from their block's fade (a one-row float texture read with `gl_DrawID`), because they are one batched mesh and would otherwise float over a faded pen.
+- [CTM17] decision: `BlockerIndex` indexes only pieces of 0.45 m and up, and block meshes are merged with a numeric vertex hash, because the dressed zoo made the index build 650 ms and the world build 1.26 s (now 90 ms and under 1 s, headless). Ground heights are looked up through 4 m cells (`ground.ts`), because the camera clamp calls them many times a frame.
+- [CTM17] decision: draw calls and triangles are logged in SPEC §12.8 with no phone-only level of detail, because calls rose about 6% and no budget exists yet; CTM16 tunes on devices.
+- [CTM17] decision: the spike's `render/zoo.ts`, its two glTF props and their license are deleted, because nothing imported them once the dressed zoo landed.
+- [CTM17] decision: the catalog card is staged on the `zoo-r4` plaza (`src/dev/card.ts`), because the fixture map it used has none of the delivered dressing.
+- [CTM17] deferred: characters stand upright on slides; no door slam in the intro; frame rate and heat on a real TV and phone (C9); the spike-era victory dance is not re-checked.
 
 ## 9. Final handoff (and early setup)
 

@@ -14,6 +14,14 @@ const FAR: readonly [from: number, size: number][] = [
 ];
 /** Pieces smaller than this cast no shadow (m); a court's kiosks are all small pieces. */
 const SHADOW_SIZE = { solid: 1.7, court: 1.15 } as const;
+/**
+ * Camera rays skip pieces smaller than this (m): a leaf or a pebble never hides a character, and the
+ * ray index is built from fewer triangles when a round loads.
+ */
+const BLOCKER_SIZE = 0.45;
+
+/** Geometry `userData` key: how many leading indices camera rays test (`BlockerIndex`, cameras.ts). */
+export const BLOCKER_INDICES = 'ctmBlockerIndices';
 
 /** Orders an indexed geometry's connected pieces big to small; returns each size's index count. */
 export function sortPieces(geo: THREE.BufferGeometry): (size: number) => number {
@@ -61,6 +69,7 @@ export function addDetailLevels(mesh: THREE.Mesh, kind: BlockKind): void {
   const upTo = sortPieces(geo);
   const levels = FAR.map(([from, size]) => [from, upTo(size)] as const);
   const shadow = upTo(SHADOW_SIZE[kind]);
+  geo.userData[BLOCKER_INDICES] = upTo(BLOCKER_SIZE);
   geo.computeBoundingSphere();
   const middle = geo.boundingSphere!.center;
   const eye = new THREE.Vector3();

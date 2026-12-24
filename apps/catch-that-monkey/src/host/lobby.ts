@@ -6,6 +6,7 @@ import { joinUrl, qrMatrix } from '@pcg/game-kit';
 import wordmarkUrl from '../../brand/wordmark.svg?url';
 import { title } from '../../game.meta';
 import { ASSETS_2D } from '../assets/2d';
+import { fillKeeperArt } from '../shared/keeperLook';
 import type { TvLobbyRow } from './round/types';
 import { h } from './ui/dom';
 
@@ -70,9 +71,8 @@ function row(p: TvLobbyRow): HTMLElement {
 
   const swatch = h('span', 'tv-swatch');
   swatch.dataset.role = 'color';
-  const look = h('img', 'tv-look');
-  look.src = p.look === 'woman' ? ASSETS_2D.keeperWoman : ASSETS_2D.keeperMan;
-  look.alt = p.look === 'woman' ? 'Keeper (woman)' : 'Keeper (man)';
+  const look = h('span', 'tv-look');
+  fillKeeperArt(look, p.look, p.look === 'woman' ? 'Keeper (woman)' : 'Keeper (man)');
   look.dataset.role = 'look';
   look.dataset.look = p.look;
   // `data-role=player` holds the name alone (the smoke spec reads it).
@@ -113,6 +113,8 @@ export function createLobby(parent: HTMLElement, origin: string): Lobby {
   const root = h('section', 'lobby');
   root.dataset.screen = 'lobby';
   root.dataset.tv = 'title';
+  // Shown by tv.css while the screen is the title (SPEC §6.12 title art, §12.8).
+  root.style.setProperty('--title-art', `url("${ASSETS_2D.title}")`);
 
   const brand = h('div', 'lobby-brand');
   // The wordmark's text is outlined in the SVG; the <h1> carries the title for screen readers.

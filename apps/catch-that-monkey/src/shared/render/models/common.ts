@@ -1,7 +1,6 @@
 // What every dressed block shares (SPEC §6.5, §6.17): shades mixed from the brand tokens, the block's
 // own frame, and the pieces blocks have in common (pen, mound, boulders, posts along the wall).
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Block } from '../../../content/maps/types';
 import type { Vec2 } from '../../sim/geom';
 import { theme } from '../../theme';
@@ -216,11 +215,66 @@ export function dropUndersides(geo: THREE.BufferGeometry): THREE.BufferGeometry 
   return g;
 }
 
-/** Shares the vertices of each flat-colored piece: the same picture for well under half the work. */
+/**
+ * Shares the vertices of each flat-colored piece: the same picture for well under half the work.
+ * Vertices merge when position and color agree to 1 mm / 0.001; triangles keep their order. It does
+ * what three's `mergeVertices` does with number keys instead of strings, because the zoo merges
+ * over a hundred thousand vertices while a round loads.
+ */
 export function share(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  geo.deleteAttribute('normal'); // flat shading works out its own
-  const g = mergeVertices(geo, 1e-3);
+  const pos = geo.getAttribute('position').array;
+  const col = geo.getAttribute('color').array;
+  const given = geo.index;
+  const n = given ? given.count : pos.length / 3;
+  let bits = 4;
+  while (1 << bits < n * 2) bits++;
+  const mask = (1 << bits) - 1;
+  /** Open addressing: slot → new vertex number + 1. */
+  const table = new Int32Array(1 << bits);
+  const keys: number[] = [];
+  const p: number[] = [];
+  const c: number[] = [];
+  const index = new Uint32Array(n);
+  const q = new Int32Array(6);
+  for (let i = 0; i < n; i++) {
+    const v = (given ? given.getX(i) : i) * 3;
+    let h = 0;
+    for (let j = 0; j < 6; j++) {
+      q[j] = Math.round((j < 3 ? pos[v + j]! : col[v + j - 3]!) * 1000);
+      h = Math.imul(h ^ q[j]!, 0x01000193);
+    }
+    let slot = (h >>> 0) & mask;
+    for (;;) {
+      const found = table[slot]! - 1;
+      if (found < 0) {
+        const next = p.length / 3;
+        table[slot] = next + 1;
+        for (let j = 0; j < 6; j++) keys.push(q[j]!);
+        p.push(pos[v]!, pos[v + 1]!, pos[v + 2]!);
+        c.push(col[v]!, col[v + 1]!, col[v + 2]!);
+        index[i] = next;
+        break;
+      }
+      const at = found * 6;
+      if (
+        keys[at] === q[0] &&
+        keys[at + 1] === q[1] &&
+        keys[at + 2] === q[2] &&
+        keys[at + 3] === q[3] &&
+        keys[at + 4] === q[4] &&
+        keys[at + 5] === q[5]
+      ) {
+        index[i] = found;
+        break;
+      }
+      slot = (slot + 1) & mask;
+    }
+  }
   geo.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
 

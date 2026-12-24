@@ -8,7 +8,6 @@ import * as THREE from 'three';
 import { BALANCE, ticks } from '../../content/balance';
 import type { Slide } from '../../content/maps/types';
 import { theme, type PlayerColorId } from '../theme';
-import { heightAt } from '../sim/geom';
 import type { ZooMap } from '../sim/map';
 import { slidePosAt } from '../sim/slides';
 import type { Move } from '../sim/types';
@@ -24,6 +23,7 @@ import {
   type ZooModel,
 } from './boundary';
 import { FEATURE_SIZES } from './blockout/features';
+import { groundLookup } from './ground';
 import {
   CATCH_NET_R,
   caughtMonkey,
@@ -129,7 +129,7 @@ export class World {
   private wasHeadStart = false;
   private endingFor = -2;
   private endingShotCache: EndingShot | null = null;
-  /** Ground height at a map point (`heightAt`): cameras clamp to it, characters stand on it. */
+  /** Ground height at a map point (`heightAt`, bucketed): cameras clamp to it, characters stand on it. */
   readonly ground: (x: number, z: number) => number;
 
   constructor(
@@ -137,7 +137,7 @@ export class World {
     keeperCount: number,
     opts: WorldOptions,
   ) {
-    this.ground = (x, z) => heightAt(map, x, z);
+    this.ground = groundLookup(map);
     this.scripted = opts.scripted ?? false;
     this.slides = new Map(map.slides.map((sl) => [sl.id, sl]));
     const s = this.scene;

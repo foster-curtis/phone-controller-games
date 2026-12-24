@@ -19,6 +19,7 @@
 // block bases), and fading only touches fragments above the character's own ground.
 import * as THREE from 'three';
 import { CHASE_TURN, wrapAngle } from '../input/steering';
+import { BLOCKER_INDICES } from './models/detail';
 
 export interface FollowRig {
   back: number;
@@ -323,7 +324,9 @@ export class BlockerIndex {
         if (!pos) return;
         const mi = this.meshes.push(o) - 1;
         const index = o.geometry.index;
-        const n = index ? index.count : pos.count;
+        const all = index ? index.count : pos.count;
+        // Dressed blocks put their small pieces last and ask rays to leave them out (detail.ts).
+        const n = Math.min(all, (o.geometry.userData[BLOCKER_INDICES] as number) ?? all);
         const corner: number[] = [];
         for (let i = 0; i + 2 < n; i += 3) {
           corner.length = 0;
@@ -427,7 +430,7 @@ export class BlockerIndex {
   }
 }
 
-interface FadeUniforms {
+export interface FadeUniforms {
   uCtmFade: { value: number };
   /** World height below which nothing fades: the faded character's ground plus FLOOR_Y. */
   uCtmFloor: { value: number };
@@ -440,37 +443,47 @@ const fadeRegistry = new Set<FadeUniforms>();
 const FADE_KEY = 'ctmFade';
 
 /**
- * Gives `mesh` its own material instance with the see-through disc (fade 0 until a view sets it).
- * Done up front for every blocker, so the shader compiles in the warm-up (§12.8), not mid-chase.
+ * A clone of `src` that dithers itself away in front of the faded character. `perInstance`: for a
+ * `BatchedMesh`, each instance's own fade is read from that one-row texture instead of `uCtmFade`,
+ * so the things standing on a block fade with it (the zoo's animals, models/animals.ts).
  */
-export function prepareFade(mesh: THREE.Mesh): FadeUniforms {
-  const existing = mesh.userData[FADE_KEY] as FadeUniforms | undefined;
-  if (existing) return existing;
-  const u: FadeUniforms = {
-    uCtmFade: { value: 0 },
-    uCtmFloor: { value: FLOOR_Y },
-    uCtmTarget: { value: new THREE.Vector3(0, 0, -1) },
-    uCtmRadius: { value: 1 },
-  };
-  const patch = (src: THREE.Material): THREE.Material => {
-    const m = src.clone();
-    m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, u);
-      shader.vertexShader =
-        'varying vec3 vCtmView;\nvarying float vCtmWorldY;\n' +
-        shader.vertexShader.replace(
-          '#include <project_vertex>',
-          '#include <project_vertex>\n  vCtmView = mvPosition.xyz;\n' +
-            '  vCtmWorldY = (modelMatrix * vec4(transformed, 1.0)).y;',
-        );
-      shader.fragmentShader =
-        'varying vec3 vCtmView;\nvarying float vCtmWorldY;\nuniform float uCtmFade;\n' +
-        'uniform float uCtmFloor;\n' +
-        'uniform vec3 uCtmTarget;\nuniform float uCtmRadius;\n' +
-        shader.fragmentShader.replace(
-          '#include <clipping_planes_fragment>',
-          `#include <clipping_planes_fragment>
-  if (uCtmFade > 0.0 && vCtmWorldY > uCtmFloor) {
+export function seeThroughMaterial(
+  src: THREE.Material,
+  u: FadeUniforms,
+  perInstance?: { value: THREE.DataTexture },
+): THREE.Material {
+  const m = src.clone();
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    if (perInstance) shader.uniforms['uCtmFades'] = perInstance;
+    const varyings =
+      'varying vec3 vCtmView;\nvarying float vCtmWorldY;\n' +
+      (perInstance ? 'varying float vCtmFade;\n' : '');
+    shader.vertexShader =
+      varyings +
+      (perInstance ? 'uniform highp sampler2D uCtmFades;\n' : '') +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+  vCtmView = mvPosition.xyz;
+  vec4 ctmAt = vec4(transformed, 1.0);
+  #ifdef USE_BATCHING
+    ctmAt = batchingMatrix * ctmAt;
+  #endif
+  vCtmWorldY = (modelMatrix * ctmAt).y;` +
+          (perInstance
+            ? '\n  vCtmFade = texelFetch(uCtmFades, ivec2(int(getIndirectIndex(gl_DrawID)), 0), 0).r;'
+            : ''),
+      );
+    shader.fragmentShader =
+      varyings +
+      'uniform float uCtmFade;\nuniform float uCtmFloor;\n' +
+      'uniform vec3 uCtmTarget;\nuniform float uCtmRadius;\n' +
+      shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+  float ctmFade = ${perInstance ? 'vCtmFade' : 'uCtmFade'};
+  if (ctmFade > 0.0 && vCtmWorldY > uCtmFloor) {
     float tz = -uCtmTarget.z;
     float fz = -vCtmView.z;
     if (fz > 0.05 && fz < tz - 0.4) {
@@ -480,15 +493,45 @@ export function prepareFade(mesh: THREE.Mesh): FadeUniforms {
       float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       // A thin ghost stays far off; right in front of the lens it would only be noise.
       float ghost = 0.12 * smoothstep(3.0, 6.0, fz);
-      if (n < uCtmFade * edge * (1.0 - ghost)) discard;
+      if (n < ctmFade * edge * (1.0 - ghost)) discard;
     }
   }`,
-        );
-    };
-    m.customProgramCacheKey = () => 'ctm-see-through';
-    return m;
+      );
   };
-  mesh.material = Array.isArray(mesh.material) ? mesh.material.map(patch) : patch(mesh.material);
+  m.customProgramCacheKey = () => (perInstance ? 'ctm-see-through-batched' : 'ctm-see-through');
+  return m;
+}
+
+export function fadeUniforms(): FadeUniforms {
+  return {
+    uCtmFade: { value: 0 },
+    uCtmFloor: { value: FLOOR_Y },
+    uCtmTarget: { value: new THREE.Vector3(0, 0, -1) },
+    uCtmRadius: { value: 1 },
+  };
+}
+
+/** The see-through state of a blocker, if a follow camera has prepared it. */
+export function fadeStateOf(mesh: THREE.Object3D): FadeUniforms | undefined {
+  return mesh.userData[FADE_KEY] as FadeUniforms | undefined;
+}
+
+/** Makes every blocker solid again: call before drawing a camera that fades nothing (the catch cam). */
+export function clearFades(): void {
+  for (const u of fadeRegistry) u.uCtmFade.value = 0;
+}
+
+/**
+ * Gives `mesh` its own material instance with the see-through disc (fade 0 until a view sets it).
+ * Done up front for every blocker, so the shader compiles in the warm-up (§12.8), not mid-chase.
+ */
+export function prepareFade(mesh: THREE.Mesh): FadeUniforms {
+  const existing = fadeStateOf(mesh);
+  if (existing) return existing;
+  const u = fadeUniforms();
+  mesh.material = Array.isArray(mesh.material)
+    ? mesh.material.map((m) => seeThroughMaterial(m, u))
+    : seeThroughMaterial(mesh.material, u);
   mesh.userData[FADE_KEY] = u;
   fadeRegistry.add(u);
   return u;
@@ -595,7 +638,7 @@ export class Occlusion {
    * `camera` (each split-screen view in turn): materials this camera isn't fading are zeroed.
    */
   prepareRender(camera: THREE.Camera): void {
-    for (const u of fadeRegistry) u.uCtmFade.value = 0;
+    clearFades();
     if (!this.faded.size) return;
     camera.updateMatrixWorld();
     this.view.copy(this.pivot).applyMatrix4(camera.matrixWorldInverse);

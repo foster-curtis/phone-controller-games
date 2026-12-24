@@ -70,14 +70,14 @@ and
 Its `tv.html` and `phone.html` (split screen, catch cam, monkey view, bench) stayed on that branch:
 the build rebuilds them on the real round flow.
 
-| Spike                                                            | Here                                       |
-| ---------------------------------------------------------------- | ------------------------------------------ |
-| `src/sim/{geom,map,nav,layout,sim,bots,zoo}.ts` + tests          | `src/shared/sim/`                          |
-| `src/sim/balance.ts`                                             | `src/content/balance.ts`                   |
-| `src/render/{kit,characters,zoo,world,cameras,overview,perf}.ts` | `src/shared/render/`                       |
-| `public/kit/*.glb` + licence                                     | `src/shared/render/props/` (asset imports) |
-| `review.html`, `src/review/main.ts`                              | `dev/review.html`, `src/dev/review.ts`     |
-| `tv.html`, `phone.html`, `poses.html`, `src/common/`             | Not brought over                           |
+| Spike                                                            | Here                                   |
+| ---------------------------------------------------------------- | -------------------------------------- |
+| `src/sim/{geom,map,nav,layout,sim,bots,zoo}.ts` + tests          | `src/shared/sim/`                      |
+| `src/sim/balance.ts`                                             | `src/content/balance.ts`               |
+| `src/render/{kit,characters,zoo,world,cameras,overview,perf}.ts` | `src/shared/render/`                   |
+| `public/kit/*.glb` + licence                                     | Dropped at CTM17                       |
+| `review.html`, `src/review/main.ts`                              | `dev/review.html`, `src/dev/review.ts` |
+| `tv.html`, `phone.html`, `poses.html`, `src/common/`             | Not brought over                       |
 
 The spike already used game-kit's fixed-step loop and seeded RNG (`rngStream`), so nothing was
 swapped.

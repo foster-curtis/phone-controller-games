@@ -1,15 +1,16 @@
 // dev/card.html (dev only; catalog/README in packages/catalog): renders the catalog card art from the
-// game's own 3D art. A staged chase on the v2 fixture map (the monkey bolting off the plaza, one keeper
-// mid-dive, one running), the wordmark composited on top, 1200×630. Publishes JPEG and WebP data URLs
+// game's own 3D art. A staged chase on the 4-keeper zoo's plaza (the monkey bolting away from the
+// fountain, one keeper mid-dive, one running), the wordmark composited on top, 1200×630. Publishes JPEG and WebP data URLs
 // on `window.__card`; `node scripts/render-card.mjs` saves them as catalog/card.jpg and share.webp.
 // Params (for framing tweaks): `cam=x,y,z`, `look=x,y,z`, `t=seconds` (animation phase).
 import * as THREE from 'three';
 import wordmarkUrl from '../../brand/wordmark.svg?url';
 import { BALANCE, ticks } from '../content/balance';
+import { mapById } from '../content/maps';
 import { World } from '../shared/render/world';
-import { yawOf } from '../shared/sim/geom';
+import { heightAt, yawOf } from '../shared/sim/geom';
+import { toZooMap } from '../shared/sim/map';
 import { createSim, snapshot, type SimState } from '../shared/sim/sim';
-import { FIXTURE_ZOO } from '../shared/sim/zoo';
 import { theme } from '../shared/theme';
 
 const W = 1200;
@@ -20,24 +21,28 @@ const vec = (key: string, fallback: [number, number, number]) => {
   return v?.length === 3 && v.every(Number.isFinite) ? (v as [number, number, number]) : fallback;
 };
 
+const ZOO = toZooMap(mapById('zoo-r4')!);
+/** The chase spot on the plaza, just south of the fountain; the staging below is relative to it. */
+const ORIGIN = { x: ZOO.def.plaza.center.x, z: ZOO.def.plaza.center.z + 5.6 };
+
 function stage(): SimState {
-  const s = snapshot(createSim(FIXTURE_ZOO, 2).state);
+  const s = snapshot(createSim(ZOO, 2).state);
   s.tick = ticks(10);
   const run = BALANCE.runSpeed;
-  const at = (x: number, z: number) => ({ x, z });
+  const at = (x: number, z: number) => ({ x: ORIGIN.x + x, z: ORIGIN.z + z });
   const head = (from: { x: number; z: number }, to: { x: number; z: number }) =>
     yawOf({ x: to.x - from.x, z: to.z - from.z });
-  // The monkey bolts south-east, off the plaza, toward the camera.
-  s.monkey.pos = at(34.6, 21.5);
+  // The monkey bolts south-east, away from the fountain, toward the camera.
+  s.monkey.pos = at(0, 0);
   s.monkey.vel = { x: run * 0.45, z: run * 0.9 };
   s.monkey.facing = yawOf(s.monkey.vel);
   // Keeper 1 leaps after it with the net out ahead; keeper 2 cuts in from the east.
   const [k1, k2] = s.keepers;
-  k1!.pos = at(34.2, 18.4);
+  k1!.pos = at(-0.4, -3.1);
   k1!.facing = head(k1!.pos, s.monkey.pos);
   k1!.mode = 'dive';
   k1!.modeStart = s.tick - Math.round(ticks(BALANCE.diveS) * 0.42);
-  k2!.pos = at(37.9, 20.2);
+  k2!.pos = at(3.3, -1.3);
   k2!.vel = { x: -run * 0.7, z: run * 0.6 };
   k2!.facing = head(k2!.pos, s.monkey.pos);
   return s;
@@ -58,16 +63,17 @@ async function main(): Promise<void> {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const seed = Number(q.get('seed') ?? 1);
-  const world = new World(FIXTURE_ZOO, 2, { shadows: true, far: 90, seed });
+  const world = new World(ZOO, 2, { shadows: true, far: 90, seed });
   await world.zoo.ready;
   const state = stage();
   // Advance the run cycles to a stride where legs are apart.
   const t = Number(q.get('t') ?? 0.42);
   for (let i = 0; i <= 30; i++) world.update(state, state, 1, (t * i) / 30);
 
-  const camera = new THREE.PerspectiveCamera(36, W / H, 0.2, 90);
-  camera.position.set(...vec('cam', [38.6, 2.4, 27.4]));
-  camera.lookAt(new THREE.Vector3(...vec('look', [34.4, 1.0, 20.4])));
+  const camera = new THREE.PerspectiveCamera(42, W / H, 0.2, 90);
+  const floor = heightAt(ZOO, ORIGIN.x, ORIGIN.z);
+  camera.position.set(...vec('cam', [ORIGIN.x + 1.6, floor + 2.2, ORIGIN.z + 4.9]));
+  camera.lookAt(new THREE.Vector3(...vec('look', [ORIGIN.x - 0.2, floor + 1, ORIGIN.z - 1.1])));
   renderer.render(world.scene, camera);
 
   // Composite: the render, a soft ink wash on the left for contrast, then the wordmark.

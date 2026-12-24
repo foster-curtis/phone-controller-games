@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { BALANCE } from '../../content/balance';
 import {
   BlockerIndex,
+  clearFades,
   DEFAULT_OCCLUSION_MODE,
   FollowCam,
   Occlusion,
@@ -319,6 +320,7 @@ export function createTvRenderer(canvas: HTMLCanvasElement, opts: TvRendererOpti
       tmpShot.copy(shot.position).lerp(shot.target, 0.08 * shotZoom);
       shotCam.position.copy(tmpShot);
       shotCam.lookAt(shot.target);
+      clearFades(); // the full-screen shot picks a clear angle: nothing is see-through
       stats.blocksDrawn += culler.update(SHOT_VIEW, shotCam.position, TV_FAR);
       renderer.render(world.scene, shotCam);
       stats.views = 1;

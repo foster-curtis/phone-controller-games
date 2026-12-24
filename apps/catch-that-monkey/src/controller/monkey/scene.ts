@@ -15,6 +15,7 @@ import { isHostMsg, STICK_SCALE } from '../../shared/messages';
 import { BlockCuller } from '../../shared/render/blockout';
 import {
   BlockerIndex,
+  clearFades,
   DEFAULT_OCCLUSION_MODE,
   FollowCam,
   Occlusion,
@@ -373,7 +374,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
         cam.snapTo(mv.pos, mv.facing);
       } else cam.update(mv.pos, mv.facing, mv.speed, dt);
       cam.occlusion?.prepareRender(cam.camera);
-    }
+    } else clearFades(); // the ending shot picks a clear angle: nothing is see-through
     blocksDrawn = culler.update(0, cam.camera.position, q.far);
     renderer.render(world.scene, cam.camera);
     frames++;

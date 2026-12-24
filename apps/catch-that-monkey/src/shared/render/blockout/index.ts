@@ -72,7 +72,7 @@ export function buildBlockout(map: MapDef): Blockout {
   const blocks = new Map<string, THREE.Mesh>();
   for (const block of map.blocks) blocks.set(block.id, buildBlockMesh(map, block, material));
 
-  const animals = buildAnimals(map, material);
+  const animals = buildAnimals(map, material, blocks);
   if (railings) {
     const m = new THREE.Mesh(railings, material);
     m.name = 'zoo-plaza';

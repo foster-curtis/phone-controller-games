@@ -1,10 +1,11 @@
 // Shared phone UI bits (SPEC §6.0, §6.13): element helpers, brand buttons, the player-color banner,
-// the tinted keeper look, and the countdown ticker. Colors come from brand.css variables only; the
+// the keeper look (only its hat tinted), and the countdown ticker. Colors come from brand.css variables only; the
 // monkey's leaf green goes on monkey-side elements only (`data-side="monkey"`, SPEC §6.0).
 import { el, type ShellClient } from '@pcg/controller-kit';
 import type { PhoneMsg, Role } from '../shared/messages';
 import type { PlayerColorId } from '../shared/theme';
 import { ASSETS_2D } from '../assets/2d';
+import { fillKeeperArt } from '../shared/keeperLook';
 import type { KeeperLook } from '../shared/messages';
 
 export { el };
@@ -62,17 +63,10 @@ export function banner(name: string, color: PlayerColorId): HTMLElement {
   return b;
 }
 
-/** The keeper look from the 2D manifest, tinted to the player color (the art agent swaps the files). */
+/** The keeper look from the 2D manifest, its hat in the player color (shared/keeperLook.ts). */
 export function keeperLook(look: KeeperLook, color: PlayerColorId, cls = ''): HTMLElement {
-  const frame = el(
-    'span',
-    { class: `keeper-look ${cls}`.trim(), 'data-look': look },
-    el('img', {
-      src: look === 'man' ? ASSETS_2D.keeperMan : ASSETS_2D.keeperWoman,
-      alt: look === 'man' ? 'Zookeeper (man)' : 'Zookeeper (woman)',
-      draggable: 'false',
-    }),
-  );
+  const frame = el('span', { class: `keeper-look ${cls}`.trim(), 'data-look': look });
+  fillKeeperArt(frame, look, look === 'man' ? 'Zookeeper (man)' : 'Zookeeper (woman)');
   playerStyle(frame, color);
   return frame;
 }

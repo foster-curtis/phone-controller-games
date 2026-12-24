@@ -135,6 +135,8 @@ function startHost(): void {
         }
         if ((v.kind === 'lobby' || v.kind === 'title') && !round) showTitle();
         ui.show(shown(v), uiCtx());
+        // The title screen shows the title art over the live scene: stop drawing what's hidden.
+        title?.setCovered(shown(v).kind === 'title');
       },
       roundStarted(live) {
         hideTitle();
@@ -214,7 +216,10 @@ function startHost(): void {
   });
 
   net.onRoom(() => {
-    if (view.kind === 'title' || view.kind === 'lobby') ui.show(shown(game.room.tvView()), uiCtx());
+    if (view.kind !== 'title' && view.kind !== 'lobby') return;
+    const v = shown(game.room.tvView());
+    ui.show(v, uiCtx());
+    title?.setCovered(v.kind === 'title');
   });
 
   createHostFullscreenButton({ parent: tv });
@@ -243,7 +248,11 @@ function startHost(): void {
   ui.show(view, uiCtx());
   loop.start();
   void net.start().then(
-    () => ui.show(shown(game.room.tvView()), uiCtx()),
+    () => {
+      const v = shown(game.room.tvView());
+      ui.show(v, uiCtx());
+      title?.setCovered(v.kind === 'title');
+    },
     (e: unknown) => console.error('Catch That Monkey!: could not open a room', e),
   );
 }

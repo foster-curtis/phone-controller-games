@@ -1,6 +1,10 @@
 /* Results extras (SPEC §6.11, CTM13): backdrop, badges, near-miss line, feedback QR. Colors and
    sizes come from brand.css variables; the base layout is in tv.css. */
+/* The backdrop is dimmed so the headline reads over the art's sky, and the spacing is tight enough
+   for the feedback QR to stay on a 720p screen (CTM17). */
 .tv-results {
+  gap: var(--space-6);
+  padding-block: var(--space-6);
   background-size: cover;
   background-position: center;
   background-color: var(--map-backdrop);

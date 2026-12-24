@@ -14,8 +14,6 @@ export default defineConfig({
   plugins: [playRoute(), lanUrl(), webApp(), catalogCheck()],
   server: { host: true, port: 5173 },
   preview: { port: 4173 },
-  // The spike's two CC0 glTF props (src/shared/render/props/) are imported as asset URLs.
-  assetsInclude: ['**/*.glb'],
   build: {
     manifest: true,
     // three.js alone is ~700 KB minified; it ships to the TV (and later the monkey's lazy chunk).

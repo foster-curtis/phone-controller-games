@@ -5,7 +5,8 @@
 // height a vertical ledge face fills the step, and a coping strip marks each ledge's top edge. Ground
 // is the pale biome tint; the plaza and ramps take their feature colors.
 import type { BiomeId, MapDef } from '../../../content/maps/types';
-import { heightAt, pointInPoly, type Vec2 } from '../../sim/geom';
+import { pointInPoly, type Vec2 } from '../../sim/geom';
+import { groundLookup } from '../ground';
 import { BIOME_COLORS, FEATURE_COLORS } from './colors';
 import type { GeoBuilder } from './mesh';
 import {
@@ -105,6 +106,8 @@ export interface TerrainStats {
 
 /** Adds the terrain of `map` to `b`. */
 export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
+  // One lookup for the whole build: thousands of height queries (ground.ts).
+  const ground = groundLookup(map);
   const list = surfaces(map);
   const plaza = circlePts(map.plaza.center, map.plaza.radius, 40);
   // Every corner of a height shape: where a step along a piece's edge can begin or end.
@@ -136,10 +139,10 @@ export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
     for (const { piece, color } of colored) {
       pieces++;
       b.convex(piece, s.h, color);
-      ledgeFaces += stepFaces(map, piece, s.h, corners, b);
+      ledgeFaces += stepFaces(ground, piece, s.h, corners, b);
     }
   }
-  for (const l of map.ledges) addCoping(map, l.line, l.highH, b);
+  for (const l of map.ledges) addCoping(ground, l.line, l.highH, b);
   return { pieces, ledgeFaces };
 }
 
@@ -150,7 +153,7 @@ export function buildTerrain(map: MapDef, b: GeoBuilder): TerrainStats {
  * first cut at every shape corner lying on it: the step is then the same along each part.
  */
 function stepFaces(
-  map: MapDef,
+  ground: (x: number, z: number) => number,
   piece: Vec2[],
   h: (p: Vec2) => number,
   corners: readonly Vec2[],
@@ -190,8 +193,8 @@ function stepFaces(
       const p1 = { x: a.x + dx * t1, z: a.z + dz * t1 };
       const inset = Math.min(0.01, seg * 0.01);
       const off = 0.01;
-      const o0 = heightAt(map, p0.x + ux * inset + nx * off, p0.z + uz * inset + nz * off);
-      const o1 = heightAt(map, p1.x - ux * inset + nx * off, p1.z - uz * inset + nz * off);
+      const o0 = ground(p0.x + ux * inset + nx * off, p0.z + uz * inset + nz * off);
+      const o1 = ground(p1.x - ux * inset + nx * off, p1.z - uz * inset + nz * off);
       const h0 = h(p0);
       const h1 = h(p1);
       if (h0 - o0 < STEP_MIN && h1 - o1 < STEP_MIN) continue;
@@ -203,7 +206,12 @@ function stepFaces(
 }
 
 /** A strip along the ledge's top edge, on the high side, so ledges read from above. */
-function addCoping(map: MapDef, line: Vec2[], highH: number, b: GeoBuilder): void {
+function addCoping(
+  ground: (x: number, z: number) => number,
+  line: Vec2[],
+  highH: number,
+  b: GeoBuilder,
+): void {
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1]!;
     const e = line[i]!;
@@ -213,10 +221,7 @@ function addCoping(map: MapDef, line: Vec2[], highH: number, b: GeoBuilder): voi
     const nz = (e.x - a.x) / len;
     const mx = (a.x + e.x) / 2;
     const mz = (a.z + e.z) / 2;
-    const s =
-      heightAt(map, mx + nx * 0.5, mz + nz * 0.5) >= heightAt(map, mx - nx * 0.5, mz - nz * 0.5)
-        ? 1
-        : -1;
+    const s = ground(mx + nx * 0.5, mz + nz * 0.5) >= ground(mx - nx * 0.5, mz - nz * 0.5) ? 1 : -1;
     const shift = (p: Vec2): Vec2 => ({
       x: p.x + nx * s * (COPING_M / 2),
       z: p.z + nz * s * (COPING_M / 2),

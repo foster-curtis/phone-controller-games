@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { BiomeId, MapDef } from '../../../content/maps/types';
 import { theme } from '../../theme';
+import { fadeStateOf, fadeUniforms, seeThroughMaterial } from '../cameras';
 import { Kit } from '../kit';
 import { dropUndersides, mix, PEN_GROUND_M, reach, share, TONES } from './common';
 import { spotIn } from './dress';
@@ -390,12 +391,17 @@ const SHOW_M = 24;
 
 /**
  * Every animal on the map in one batched mesh: one draw call a view whatever the species, and three.js
- * skips the ones outside each camera.
+ * skips the ones outside each camera. An animal whose block is faded out of a camera's way fades with
+ * it (`blocks` by id), so none is left floating.
  */
-export function buildAnimals(map: MapDef, material: THREE.Material): AnimalsModel {
+export function buildAnimals(
+  map: MapDef,
+  material: THREE.Material,
+  blocks: ReadonlyMap<string, THREE.Object3D> = new Map(),
+): AnimalsModel {
   const root = new THREE.Group();
   root.name = 'zoo-animals';
-  const herd: { id: SpeciesId; a: Animal }[] = [];
+  const herd: { id: SpeciesId; a: Animal; block: string }[] = [];
   for (const block of map.blocks) {
     const pen = PENS[block.silhouette ?? ''];
     pen?.homes.forEach(([x, z, face, s, up = 0, id], i) => {
@@ -403,12 +409,13 @@ export function buildAnimals(map: MapDef, material: THREE.Material): AnimalsMode
       const y = block.floorHeight + PEN_GROUND_M + up;
       herd.push({
         id: id ?? pen.species,
+        block: block.id,
         a: { x: at.x, y, z: at.z, yaw: at.yaw + face, s, phase: i * 2.3 },
       });
     });
   }
   const trails = map.blocks.flatMap((b) =>
-    b.silhouette === 'coil-tower' ? slitherTracks(map, b) : [],
+    b.silhouette === 'coil-tower' ? slitherTracks(map, b).map((t) => ({ ...t, block: b.id })) : [],
   );
   if (!herd.length) return { root, count: 0, update() {}, dispose() {} };
 
@@ -422,12 +429,23 @@ export function buildAnimals(map: MapDef, material: THREE.Material): AnimalsMode
       verts += part.getAttribute('position').count;
       faces += part.index!.count;
     }
+  const instances = herd.length * 2 + trails.length * (LINKS + 1);
+  // One texel per instance: how faded its block is in the view being drawn.
+  const fades = new Float32Array(instances);
+  const fadeTexture = new THREE.DataTexture(fades, instances, 1, THREE.RedFormat, THREE.FloatType);
+  fadeTexture.needsUpdate = true;
+  const view = fadeUniforms();
   const mesh = new THREE.BatchedMesh(
-    herd.length * 2 + trails.length * (LINKS + 1),
+    instances,
     verts,
     faces,
-    material,
+    seeThroughMaterial(material, view, { value: fadeTexture }),
   );
+  /** The instances standing on each block. */
+  const standing = new Map<string, number[]>();
+  const stand = (block: string, ...ids: number[]): void => {
+    standing.set(block, [...(standing.get(block) ?? []), ...ids]);
+  };
   mesh.name = 'animals';
   mesh.sortObjects = false;
   mesh.frustumCulled = false; // each animal is culled on its own
@@ -440,19 +458,41 @@ export function buildAnimals(map: MapDef, material: THREE.Material): AnimalsMode
     g.body.dispose();
     g.head.dispose();
   }
-  const list = herd.map(({ id, a }) => {
-    const [body, head] = ids.get(id)!;
+  const list = herd.map(({ id, a, block }) => {
+    const [bodyId, headId] = ids.get(id)!;
     const far = SHOW_M * Math.sqrt(tall.get(id)! * a.s);
-    return { sp: SPECIES[id], a, body: mesh.addInstance(body), head: mesh.addInstance(head), far };
+    const body = mesh.addInstance(bodyId);
+    const head = mesh.addInstance(headId);
+    stand(block, body, head);
+    return { sp: SPECIES[id], a, body, head, far };
   });
   const snakes = trails.map((track) => {
     const [link, head] = ids.get('slither')!;
-    return {
-      track,
-      links: Array.from({ length: LINKS }, () => mesh.addInstance(link)),
-      head: mesh.addInstance(head),
-    };
+    const links = Array.from({ length: LINKS }, () => mesh.addInstance(link));
+    const at = mesh.addInstance(head);
+    stand(track.block, ...links, at);
+    return { track, links, head: at };
   });
+  // The blocks' fades are set for this camera by now (`Occlusion.prepareRender`): copy them over.
+  const copyFades = (): void => {
+    let changed = false;
+    for (const [id, instanceIds] of standing) {
+      const block = blocks.get(id);
+      const state = block && fadeStateOf(block);
+      const fade = state?.uCtmFade.value ?? 0;
+      if (state && fade > 0) {
+        view.uCtmFloor.value = state.uCtmFloor.value;
+        view.uCtmTarget.value.copy(state.uCtmTarget.value);
+        view.uCtmRadius.value = state.uCtmRadius.value;
+      }
+      for (const i of instanceIds) {
+        if (fades[i] === Math.fround(fade)) continue;
+        fades[i] = fade;
+        changed = true;
+      }
+    }
+    if (changed) fadeTexture.needsUpdate = true;
+  };
   // Each camera draws only the animals near it; the bigger the animal, the farther it shows.
   const eye = new THREE.Vector3();
   mesh.onBeforeRender = function (this: THREE.BatchedMesh, ...args) {
@@ -467,6 +507,7 @@ export function buildAnimals(map: MapDef, material: THREE.Material): AnimalsMode
       for (const l of k.links) this.setVisibleAt(l, near);
       this.setVisibleAt(k.head, near);
     }
+    copyFades();
     THREE.BatchedMesh.prototype.onBeforeRender.apply(this, args);
   };
   root.add(mesh);
@@ -503,7 +544,10 @@ export function buildAnimals(map: MapDef, material: THREE.Material): AnimalsMode
         });
       }
     },
-    dispose: () => mesh.dispose(),
+    dispose: () => {
+      mesh.dispose();
+      fadeTexture.dispose();
+    },
   };
   model.update(0);
   return model;
