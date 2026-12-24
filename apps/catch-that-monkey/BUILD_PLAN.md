@@ -1521,7 +1521,7 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTMR4-fix-2**
   - [x] Camera locked behind keepers and monkey, `chase` steering, whole-view fade + tests, e2e
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
   - [ ] User approved the feel (TV and monkey phone)
 - **CTMR5**
   - [x] Round machine (map by count, `go`, survival from GO) + tests
