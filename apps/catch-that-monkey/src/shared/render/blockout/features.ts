@@ -3,13 +3,12 @@
 // rails, and the octagon wall. Plain vertex-colored geometry in the brand's feature colors.
 import type { MapDef, Slide } from '../../../content/maps/types';
 import { heightAt, type Vec2 } from '../../sim/geom';
+import { addWallTrim } from '../models/ground';
 import { FEATURE_COLORS } from './colors';
 import type { GeoBuilder } from './mesh';
-import { band, centroid, circlePts } from './poly';
+import { band, centroid } from './poly';
 
 export const FEATURE_SIZES = {
-  /** The fountain's rim above the plaza (m). */
-  fountainM: 0.8,
   /** Water sits this far over the ground under it (m). */
   waterLiftM: 0.04,
   /** A slide lane rides this far over the ground at its ends (m). */
@@ -21,18 +20,6 @@ export const FEATURE_SIZES = {
   /** The octagon wall's height above the highest ground beside it (m). */
   wallM: 2.2,
 } as const;
-
-/** The fountain: a round block on the plaza, its top the water's color. */
-export function addFountain(map: MapDef, b: GeoBuilder): void {
-  const p = map.plaza;
-  b.prism(
-    circlePts(p.center, p.fountainRadius, 16),
-    p.height - 0.05,
-    p.height + FEATURE_SIZES.fountainM,
-    FEATURE_COLORS.ledge,
-    FEATURE_COLORS.water,
-  );
-}
 
 /** Water outlines, flat just over the ground at their centers. */
 export function addWater(map: MapDef, b: GeoBuilder): void {
@@ -152,6 +139,7 @@ export function addSlide(map: MapDef, sl: Slide, b: GeoBuilder): number {
 /** The octagon wall: a band per side, up past the highest ground beside it. */
 export function addWall(map: MapDef, b: GeoBuilder): void {
   const w = map.wall.outline;
+  const tops: number[] = [];
   for (let i = 0; i < w.length; i++) {
     const a = w[i]!;
     const e = w[(i + 1) % w.length]!;
@@ -165,6 +153,7 @@ export function addWall(map: MapDef, b: GeoBuilder): void {
       return heightAt(map, p.x + (dx / l) * k, p.z + (dz / l) * k);
     });
     const lo = Math.min(...hs, map.heightField.base) - 0.5;
+    tops.push(Math.max(...hs) + FEATURE_SIZES.wallM);
     b.prism(
       piece,
       lo,
@@ -173,4 +162,5 @@ export function addWall(map: MapDef, b: GeoBuilder): void {
       FEATURE_COLORS.ledge,
     );
   }
+  addWallTrim(map, b, (i) => tops[i]!);
 }

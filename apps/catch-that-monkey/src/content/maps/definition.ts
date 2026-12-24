@@ -81,4 +81,4 @@ export const KEEPER_SPAWNS = { radiusM: 5.5, degrees: [22.5, 112.5, 202.5, 292.5
 export const MONKEY_SPAWN = { radiusM: 3.5, degree: 90 } as const;
 
 /** The fountain in the middle of the plaza (solid), meters. */
-export const FOUNTAIN_RADIUS_M = 1.5;
+export const FOUNTAIN_RADIUS_M = 2.4;

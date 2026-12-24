@@ -1,10 +1,8 @@
 // The art boundary (SPEC §5, §6.17, §12.8). Frozen at CTMR0 (BUILD_PLAN §3): additive changes only;
 // the art agent keeps every name and signature here and in src/assets/2d/index.ts (BUILD_PLAN §9).
 // Game code builds and poses art only through this file. The character adapters sit over the
-// spike's rigs (`MonkeyRig`, `KeeperRig`, `CatchNet`); the clips the rigs lack (`keySwipe`,
-// `hatShove`, `slide`, `hatDown`, `hatPop`, `huh`) map to the nearest existing pose as placeholders
-// until the art pass (CTM17). `createZooModel(map)` draws the block-out (`./blockout`, CTMR4), one
-// mesh per block.
+// rigs (`MonkeyRig`, `KeeperRig`, `CatchNet`), rev 7's clips included. `createZooModel(map)` draws
+// `./blockout` (CTMR4), one mesh per block, dressed by `./models` where a block's silhouette has art.
 import * as THREE from 'three';
 import type { MapDef } from '../../content/maps/types';
 import type { KeeperLook } from '../messages';
@@ -98,12 +96,11 @@ function monkeyPose(clip: MonkeyClip, q: ClipParams, t: number): MonkeyPose {
     case 'dance':
       return { kind: 'dance', t };
     case 'keySwipe':
+      return { kind: 'keySwipe', t };
     case 'hatShove':
-      // Placeholder: the dance waves the keys about.
-      return { kind: 'dance', t };
+      return { kind: 'hatShove', t };
     case 'slide':
-      // Placeholder: standing still while the lane carries it.
-      return { kind: 'idle' };
+      return { kind: 'slide', p: q.p ?? 0 };
   }
 }
 
@@ -136,11 +133,13 @@ function keeperPose(clip: KeeperClip, q: ClipParams, t: number): KeeperPose {
     case 'slump':
       return { kind: 'slump', t };
     case 'huh':
+      return { kind: 'huh', t };
     case 'slide':
+      return { kind: 'slide', p: q.p ?? 0 };
     case 'hatDown':
+      return { kind: 'hatDown', t };
     case 'hatPop':
-      // Placeholder: standing still.
-      return { kind: 'idle' };
+      return { kind: 'hatPop', p: q.p ?? 0 };
   }
 }
 
@@ -178,7 +177,7 @@ export function createZooModel(map: MapDef): ZooModel {
     root: zoo.root,
     blockers: zoo.blockers,
     blocks: zoo.blocks,
-    update() {},
+    update: (t) => zoo.animals.update(t),
     ready: Promise.resolve(),
     dispose: () => zoo.dispose(),
   };

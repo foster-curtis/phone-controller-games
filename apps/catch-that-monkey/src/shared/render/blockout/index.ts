@@ -5,8 +5,12 @@
 // wall, the fountain, and one mesh per block (culled and faded per camera).
 import * as THREE from 'three';
 import type { MapDef } from '../../../content/maps/types';
+import { buildAnimals, type AnimalsModel } from '../models/animals';
+import { addRampPlanks } from '../models/ground';
+import { addDetailLevels } from '../models/detail';
+import { dressPlaza, fountainGeometry } from '../models/plaza';
 import { buildBlockMesh } from './blocks';
-import { addFountain, addSlide, addWall, addWater } from './features';
+import { addSlide, addWall, addWater } from './features';
 import { blockoutMaterial, GeoBuilder } from './mesh';
 import { buildTerrain, type TerrainStats } from './terrain';
 
@@ -22,6 +26,8 @@ export interface Blockout {
   readonly blocks: ReadonlyMap<string, THREE.Mesh>;
   /** What a camera ray may hit: every block, the fountain and the wall. */
   readonly blockers: readonly THREE.Mesh[];
+  /** The animals in the enclosures: decoration, never blockers. */
+  readonly animals: AnimalsModel;
   readonly stats: TerrainStats & { slides: number; chevrons: number };
   dispose(): void;
 }
@@ -44,6 +50,8 @@ export function buildBlockout(map: MapDef): Blockout {
 
   const fb = new GeoBuilder();
   addWater(map, fb);
+  addRampPlanks(map, fb);
+  const railings = dressPlaza(map, fb);
   let chevrons = 0;
   for (const sl of map.slides) chevrons += addSlide(map, sl, fb);
   const features = meshOf(fb, material, 'zoo-features');
@@ -55,16 +63,26 @@ export function buildBlockout(map: MapDef): Blockout {
   wall.castShadow = true;
   wall.receiveShadow = true;
 
-  const ob = new GeoBuilder();
-  addFountain(map, ob);
-  const fountain = meshOf(ob, material, 'zoo-fountain');
+  const fountain = new THREE.Mesh(fountainGeometry(map), material);
+  fountain.name = 'zoo-fountain';
   fountain.castShadow = true;
   fountain.receiveShadow = true;
+  addDetailLevels(fountain, 'solid');
 
   const blocks = new Map<string, THREE.Mesh>();
   for (const block of map.blocks) blocks.set(block.id, buildBlockMesh(map, block, material));
 
-  root.add(terrain, features, wall, fountain, ...blocks.values());
+  const animals = buildAnimals(map, material);
+  if (railings) {
+    const m = new THREE.Mesh(railings, material);
+    m.name = 'zoo-plaza';
+    m.castShadow = true;
+    m.receiveShadow = true;
+    addDetailLevels(m, 'solid');
+    root.add(m);
+  }
+
+  root.add(terrain, features, wall, fountain, ...blocks.values(), animals.root);
   return {
     root,
     terrain,
@@ -72,9 +90,11 @@ export function buildBlockout(map: MapDef): Blockout {
     wall,
     fountain,
     blocks,
+    animals,
     blockers: [...blocks.values(), fountain, wall],
     stats: { ...terrainStats, slides: map.slides.length, chevrons },
     dispose() {
+      animals.dispose();
       root.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         o.geometry.dispose();

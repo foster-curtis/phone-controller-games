@@ -41,7 +41,13 @@ export type MonkeyPose =
   | { kind: 'gate'; p: number }
   | { kind: 'vine'; p: number; hands?: THREE.Vector3 }
   | { kind: 'caught'; t: number }
-  | { kind: 'dance'; t: number };
+  | { kind: 'dance'; t: number }
+  /** Intro (§6.2): snatches the keys off a keeper's belt and holds them up; `t` seconds, ~0.9 s. */
+  | { kind: 'keySwipe'; t: number }
+  /** Intro: springs up and yanks a keeper's hat down; `t` seconds, one shove ~0.6 s. */
+  | { kind: 'hatShove'; t: number }
+  /** On a slide (§6.5): sitting, arms up; `p` 0..1 from top to landing. */
+  | { kind: 'slide'; p: number };
 
 export class MonkeyRig {
   readonly root = new THREE.Group();
@@ -148,8 +154,12 @@ export class MonkeyRig {
       k.add(new THREE.TorusGeometry(0.09, 0.022, 4, 10), P.gold);
       k.box(0.05, 0.22, 0.02, P.gold, { x: 0.05, y: -0.17, rz: 0.3 });
       k.box(0.05, 0.2, 0.02, P.gold, { x: -0.06, y: -0.16, rz: -0.4 });
-      k.box(0.09, 0.03, 0.02, P.gold, { x: 0.1, y: -0.25, rz: 0.3 });
+      // Each key's teeth, at the foot of its shaft.
+      k.box(0.07, 0.035, 0.02, P.gold, { x: 0.095, y: -0.155, rz: 0.3 });
+      k.box(0.07, 0.035, 0.02, P.gold, { x: -0.105, y: -0.145, rz: -0.4 });
     });
+    // Oversized on purpose: the prop has to read in a quarter of the TV.
+    this.keys.scale.setScalar(1.7);
     this.keys.visible = false;
     this.handR.add(this.keys);
   }
@@ -280,6 +290,71 @@ export class MonkeyRig {
         this.tailPose(-1.2, 0.45, 0.7, t * 3);
         break;
       }
+      case 'keySwipe': {
+        // Sneak in low (0–.25), snatch (.25–.45), spin away holding the keys up (.45–.9).
+        const t = p.t;
+        const reach = smooth(seg(t, 0.08, 0.3));
+        const snatch = smooth(seg(t, 0.36, 0.6));
+        const jig = smooth(seg(t, 0.6, 0.8)) * Math.sin(t * 22);
+        this.hips.position.y = 0.5 - 0.03 * reach * (1 - snatch);
+        this.hips.rotation.x = lerp(0.5 * reach, -0.12, snatch);
+        this.hips.rotation.y = lerp(0.35 * reach, -0.5, snatch);
+        this.head.rotation.x = lerp(-0.35 * reach, 0, snatch);
+        this.head.rotation.y = lerp(0, 0.4, snatch);
+        this.head.rotation.z = 0.12 * snatch + jig * 0.08;
+        this.armR.rotation.x = lerp(-1.75 * reach, -2.95, snatch);
+        this.armR.rotation.z = lerp(-0.1, -0.85 + jig * 0.25, snatch);
+        this.armL.rotation.x = lerp(0.6 * reach, -0.35, snatch);
+        this.armL.rotation.z = lerp(0.3, 0.9, snatch);
+        // Tiptoe: one foot back for the reach, then up on one leg.
+        this.legL.rotation.x = lerp(-0.45 * reach, 0, snatch);
+        this.legR.rotation.x = lerp(0.55 * reach, -0.75, snatch);
+        this.keys.visible = t > 0.34;
+        this.tailPose(-1.3, 0.4, 0.5, t * 4);
+        break;
+      }
+      case 'hatShove': {
+        // Crouch (0–.12), spring up with both hands high (.12–.32), yank down (.32–.42), land.
+        const t = p.t % 0.8;
+        const crouch = Math.sin(Math.PI * seg(t, 0, 0.16));
+        const air = seg(t, 0.12, 0.6);
+        const pull = smooth(seg(t, 0.32, 0.42));
+        const done = smooth(seg(t, 0.55, 0.7));
+        lift = HAT_SHOVE_JUMP * Math.sin(Math.PI * air);
+        this.hips.position.y = 0.5 - 0.12 * crouch;
+        this.hips.rotation.x = lerp(0.25 * crouch - 0.1, 0.3, pull) * (1 - done);
+        const arms = lerp(lerp(-0.8 - 0.3 * crouch, -2.85, smooth(seg(t, 0.1, 0.24))), -1.35, pull);
+        // Never hangs straight down: the big key ring would dip into the ground.
+        this.armL.rotation.x = this.armR.rotation.x = lerp(arms, -0.8, done);
+        this.armL.rotation.z = lerp(-0.1, 0.15, done);
+        this.armR.rotation.z = lerp(0.1, -0.15, done);
+        const tuck = Math.sin(Math.PI * air);
+        this.legL.rotation.x = -0.5 * crouch + 0.9 * tuck;
+        this.legR.rotation.x = -0.5 * crouch + 0.4 * tuck;
+        this.head.rotation.x = lerp(-0.35 * tuck, 0.1, pull);
+        this.keys.visible = true;
+        this.tailPose(-0.9 - 0.5 * tuck, 0.3, 0.4, t * 5);
+        break;
+      }
+      case 'slide': {
+        // "Wheee": on its bottom, legs out, arms up, tail streaming; it hops up to land.
+        const land = smooth(seg(p.p, 0.86, 1));
+        const wob = Math.sin(time * 13) * (1 - land);
+        this.hips.position.y = lerp(0.3, 0.5, land);
+        this.hips.rotation.x = lerp(-0.3, 0.15, land);
+        this.hips.rotation.z = wob * 0.05;
+        this.legL.rotation.x = lerp(-1.3 + wob * 0.12, 0, land);
+        this.legR.rotation.x = lerp(-1.3 - wob * 0.12, 0, land);
+        this.legL.rotation.z = lerp(0.25, 0, land);
+        this.legR.rotation.z = lerp(-0.25, 0, land);
+        this.armL.rotation.x = lerp(-2.7 + wob * 0.2, -0.5, land);
+        this.armR.rotation.x = lerp(-2.7 - wob * 0.2, -0.5, land);
+        this.armL.rotation.z = 0.5;
+        this.armR.rotation.z = -0.5;
+        this.head.rotation.x = 0.15 * (1 - land);
+        this.tailPose(-1.15, 0.12, 0.35, time * 4);
+        break;
+      }
     }
     this.root.updateMatrixWorld(true);
     // Between the hands (both hold the vine rope).
@@ -294,6 +369,8 @@ export class MonkeyRig {
 export const GATE_TOP = 2.35;
 export const VINE_GRAB = 2.8;
 export const VINE_DIP = 0.5;
+/** How high the monkey jumps to reach a keeper's hat (its hands reach ~1.75 m). */
+const HAT_SHOVE_JUMP = 0.85;
 
 // ─── Keeper ────────────────────────────────────────────────────────────────────────────────
 // Rounded, organic body (lathe torso, capsule limbs, ball joints) with elbows and knees, so poses
@@ -311,7 +388,15 @@ export type KeeperPose =
   /** The catcher: standing, one foot on the net's handle, looking down and shaking the head. */
   | { kind: 'gloat'; t: number }
   | { kind: 'cheer'; t: number }
-  | { kind: 'slump'; t: number };
+  | { kind: 'slump'; t: number }
+  /** Head start (§6.2): the hat is down over the eyes, both hands tugging at it (loops). */
+  | { kind: 'hatDown'; t: number }
+  /** "GO!": the hat pops off the eyes, up in the air and back onto the head; `p` 0..1. */
+  | { kind: 'hatPop'; p: number }
+  /** Intro react: looks round, then a puzzled shrug. */
+  | { kind: 'huh'; t: number }
+  /** On a slide (§6.5): sitting back, boots out, net held high; `p` 0..1 from top to landing. */
+  | { kind: 'slide'; p: number };
 
 /** The two keeper looks (SPEC §6.0): same uniform and rig; build, face and hair differ. */
 export type KeeperLook = 'man' | 'woman';
@@ -411,6 +496,7 @@ export class KeeperRig {
   private readonly body: THREE.Group;
   private readonly torso: THREE.Group;
   private readonly head: THREE.Group;
+  private readonly hat: THREE.Group;
   private readonly armL: Limb;
   private readonly armR: Limb;
   private readonly legL: Limb;
@@ -521,18 +607,22 @@ export class KeeperRig {
           for (const s of [-1, 1])
             k.box(0.03, 0.07, 0.05, P.hair, { x: s * 0.19, y: 0.26, z: 0.03 });
         }
-        // Hat band (the hat itself takes the player color, below).
-        k.cyl(0.212, 0.212, 0.05, P.boot, { y: 0.375 }, 10);
       }),
     );
     // Player color: the safari hat (material swap; SPEC §6.0, decision #60).
-    this.head.add(
+    // The hat moves on its own (pulled over the eyes, popped off), its band with it.
+    this.hat = pivot(
+      this.head,
+      0,
+      0,
+      0,
       part((k) => {
         k.cyl(0.34, 0.35, 0.035, 0xffffff, { y: 0.36 }, 12);
         k.cyl(0.17, 0.21, 0.2, 0xffffff, { y: 0.37 }, 10);
         k.ball(0.17, 0xffffff, { y: 0.56, sy: 0.35 });
       }, this.hatMaterial),
     );
+    this.hat.add(part((k) => k.cyl(0.212, 0.212, 0.05, P.boot, { y: 0.375 }, 10)));
 
     const arm = (side: 1 | -1): Limb => {
       const root = pivot(this.torso, side * 0.27, 0.53, 0);
@@ -642,6 +732,7 @@ export class KeeperRig {
     this.body.position.set(0, HIP_Y, 0);
     this.body.rotation.set(0, 0, 0);
     this.torso.rotation.set(0, 0, 0);
+    this.torso.position.set(0, 0, 0);
     this.head.rotation.set(0, 0, 0);
     this.arm(this.armL, 1, 0.05, 0.1, 0.25);
     this.arm(this.armR, -1, -0.25, 0.12, 0.9);
@@ -651,6 +742,15 @@ export class KeeperRig {
     this.grip.rotation.set(1.15, 0, 0.35);
     this.net.visible = true;
     this.netBack.visible = false;
+    this.hat.position.set(0, 0, 0);
+    this.hat.rotation.set(0, 0, 0);
+    this.hat.scale.setScalar(1);
+  }
+
+  /** The hat pulled down over the eyes by `d` (0..1); a little wider, so it clears the head. */
+  private hatOver(d: number): void {
+    this.hat.position.y = -0.135 * d;
+    this.hat.scale.set(1 + 0.24 * d, 1, 1 + 0.24 * d);
   }
 
   private readonly tmp = new THREE.Vector3();
@@ -761,7 +861,8 @@ export class KeeperRig {
         const keys = [
           // g, pitch, armWorld, elbow, grip, hipL(world), kneeL, hipR(world), kneeR, head
           [0.0, 1.45, -1.58, 0.15, 3.05, 1.55, 0.35, 1.55, 0.6, -0.6],
-          [0.33, 1.45, -0.05, 0.05, 1.55, 0.0, 1.57, 0.0, 1.57, -0.35],
+          // Hands and knees: palms and kneecaps on the ground, shins tucked up behind.
+          [0.33, 1.35, -0.25, 0.05, 1.55, 0.0, 2.0, 0.0, 2.0, -0.35],
           [0.68, 0.3, 0.2, 0.3, 1.25, -1.45, 1.5, 0.0, 1.6, -0.1],
           [1.0, 0.0, -0.25, 0.9, 1.15, 0.0, 0.0, 0.0, 0.0, 0.0],
         ] as const;
@@ -846,6 +947,138 @@ export class KeeperRig {
         this.grip.rotation.set(2.1, 0, 0.1);
         this.leg(legL, -0.08, 0.16);
         this.leg(legR, -0.08, 0.16);
+        break;
+      }
+      case 'hatDown': {
+        // Blind: both hands on the brim, heaving up at it in bursts, knees wobbling. The hat gives a
+        // little each time and snaps back.
+        const t = p.t;
+        const heave = Math.max(0, Math.sin(t * 4.2)) ** 2;
+        const jerk = Math.sin(t * 31) * 0.03 * heave;
+        this.hatOver(1 - 0.14 * heave);
+        this.hat.rotation.z = Math.sin(t * 2.1) * 0.1 + jerk;
+        this.body.position.y = HIP_Y - 0.05 + 0.04 * heave;
+        this.torso.rotation.x = -0.1 * heave + 0.05;
+        this.torso.rotation.z = Math.sin(t * 2.1) * 0.07;
+        this.head.rotation.x = -0.12 * heave;
+        this.arm(armL, 1, -2.52 - 0.06 * heave, 1.08 - 0.12 * heave, 1.79 - 0.2 * heave, -1.16);
+        this.arm(armR, -1, -2.52 - 0.06 * heave, 1.08 - 0.12 * heave, 1.79 - 0.2 * heave, -1.16);
+        const step = Math.sin(t * 2.1) * 0.12;
+        this.leg(legL, -0.16 + step, 0.3);
+        this.leg(legR, -0.16 - step, 0.3);
+        this.net.visible = false;
+        this.netBack.visible = true;
+        break;
+      }
+      case 'hatPop': {
+        // The last heave (0–.2), POP: the hat flies up, tumbling (.2–.75), and lands (.75–1).
+        const t = p.p;
+        const free = seg(t, 0.2, 0.75);
+        const out = smooth(seg(t, 0.2, 0.34));
+        const down = smooth(seg(t, 0.72, 1));
+        if (free <= 0) this.hatOver(1 - 0.2 * smooth(seg(t, 0, 0.2)));
+        else {
+          this.hat.position.y = 0.62 * Math.sin(Math.PI * free) - 0.14 * (1 - out);
+          this.hat.rotation.x = -TAU * smooth(free);
+        }
+        const squash = Math.sin(Math.PI * seg(t, 0.75, 1)) * 0.12;
+        if (free >= 1) this.hat.scale.set(1 + squash, 1 - squash, 1 + squash);
+        lift = 0.14 * Math.sin(Math.PI * seg(t, 0.2, 0.6));
+        this.torso.rotation.x = -0.12 * out * (1 - down);
+        this.head.rotation.x = -0.22 * out * (1 - down);
+        const a = (from: number, up: number, rest: number) => lerp(lerp(from, up, out), rest, down);
+        this.arm(
+          armL,
+          1,
+          a(-2.52, -2.6, 0.05),
+          a(1.08, 0.75, 0.1),
+          a(1.79, 0.35, 0.25),
+          a(-1.16, -0.6, 0),
+        );
+        this.arm(
+          armR,
+          -1,
+          a(-2.52, -2.6, -0.25),
+          a(1.08, 0.75, 0.12),
+          a(1.79, 0.35, 0.9),
+          a(-1.16, -0.6, 0),
+        );
+        this.leg(legL, -0.12 * (1 - down), 0.24 * (1 - down));
+        this.leg(legR, 0.08 * (1 - down), 0.2 * (1 - down));
+        this.net.visible = t > 0.85;
+        this.netBack.visible = !this.net.visible;
+        break;
+      }
+      case 'huh': {
+        // Pats the empty pocket, looks one way, the other, then shrugs with both palms up.
+        const t = p.t;
+        const shrug = smooth(seg(t, 0.45, 0.7));
+        this.head.rotation.y = Math.sin(t * 7) * 0.6 * (1 - shrug);
+        this.head.rotation.z = 0.28 * shrug;
+        this.head.rotation.x = 0.2 * (1 - shrug);
+        this.torso.rotation.x = 0.1 * (1 - shrug);
+        this.torso.position.y = 0.015 * shrug;
+        this.arm(
+          armL,
+          1,
+          lerp(0.15, -0.2, shrug),
+          lerp(0.2, 0.75, shrug),
+          lerp(0.9, 1.5, shrug),
+          0.9 * shrug,
+        );
+        this.arm(
+          armR,
+          -1,
+          lerp(0.15, -0.2, shrug),
+          lerp(0.2, 0.75, shrug),
+          lerp(1.1, 1.5, shrug),
+          0.9 * shrug,
+        );
+        this.leg(legL, -0.04, 0.08);
+        this.leg(legR, 0.04, 0.04);
+        this.net.visible = false;
+        this.netBack.visible = true;
+        break;
+      }
+      case 'slide': {
+        // Leaning back on the seat of the trousers, boots up front, then stepping off at the bottom.
+        const land = smooth(seg(p.p, 0.86, 1));
+        const wob = Math.sin(time * 12) * (1 - land);
+        const pitch = lerp(-0.42, 0, land);
+        this.body.rotation.x = pitch;
+        this.body.rotation.z = wob * 0.05;
+        this.body.position.y = lerp(0.2, HIP_Y, land);
+        this.head.rotation.x = 0.3 * (1 - land);
+        this.arm(
+          armL,
+          1,
+          lerp(-2.6 + wob * 0.2, 0.05, land),
+          lerp(0.55, 0.1, land),
+          lerp(0.35, 0.25, land),
+        );
+        this.arm(
+          armR,
+          -1,
+          lerp(-2.5 - wob * 0.15, -0.25, land),
+          lerp(0.35, 0.12, land),
+          lerp(0.3, 0.9, land),
+        );
+        this.grip.rotation.set(lerp(2.9, 1.15, land), 0, lerp(0.1, 0.35, land));
+        this.leg(
+          legL,
+          lerp(-1.5 - pitch + wob * 0.06, 0, land),
+          lerp(0.35, 0, land),
+          lerp(-0.5, 0, land),
+          land,
+        );
+        this.leg(
+          legR,
+          lerp(-1.42 - pitch - wob * 0.06, 0, land),
+          lerp(0.22, 0, land),
+          lerp(-0.4, 0, land),
+          land,
+        );
+        snap = true;
         break;
       }
     }
