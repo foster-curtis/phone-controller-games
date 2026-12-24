@@ -249,7 +249,7 @@ describe('FollowCam, lagging (debug)', () => {
     const target = new THREE.Vector3();
     cam.snapTo(target, 0);
     cam.update(target, Math.PI / 2, 5, 0.5);
-    expect(Math.abs(cam.yaw)).toBeLessThanOrEqual(LAG_FOLLOW.maxYawRate * 0.5 + 1e-9);
+    expect(Math.abs(cam.yaw)).toBeLessThanOrEqual(LAG_FOLLOW.tv.maxYawRate * 0.5 + 1e-9);
     const cam2 = new FollowCam(TV_RIG, false, 100, 0);
     cam2.mode = 'lag';
     cam2.snapTo(target, 0);

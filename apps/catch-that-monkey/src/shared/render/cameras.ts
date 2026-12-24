@@ -41,17 +41,21 @@ export const PHONE_RIG: FollowRig = { back: 4.2, height: 3.2, lookAhead: 2.0, mi
  */
 export type FollowMode = 'locked' | 'lag';
 
-/** The `lag` debug camera's tuning (CTM3); the locked camera uses none of it. */
-export const LAG_FOLLOW = {
+/** The `lag` debug camera's tuning (CTM3, C2); the locked camera uses none of it. */
+export interface LagFollow {
   /** Yaw catch-up rate (1/s) toward the character's facing. */
-  turnRate: 1.8,
+  turnRate: number;
   /** Top yaw speed (rad/s). */
-  maxYawRate: 100 * DEG,
+  maxYawRate: number;
   /** No swing while the character runs more than this far (rad) from the camera's forward. */
-  backpedalRad: 120 * DEG,
+  backpedalRad: number;
   /** Position and aim follow rate (1/s). */
-  followRate: 8,
-} as const;
+  followRate: number;
+}
+export const LAG_FOLLOW: Readonly<Record<'tv' | 'phone', LagFollow>> = {
+  tv: { turnRate: 1.8, maxYawRate: 100 * DEG, backpedalRad: 120 * DEG, followRate: 8 },
+  phone: { turnRate: 2.4, maxYawRate: 120 * DEG, backpedalRad: 120 * DEG, followRate: 9 },
+};
 
 /**
  * The locked camera follows any turn the character can make itself exactly. A facing that jumps
@@ -84,6 +88,8 @@ export class FollowCam {
   readonly camera: THREE.PerspectiveCamera;
   yaw: number;
   mode: FollowMode = 'locked';
+  /** Used by `lag` only. */
+  lag: LagFollow = LAG_FOLLOW.tv;
   /** Optional occlusion handling (CTM3); null: the camera sits where the rig says. */
   occlusion: Occlusion | null = null;
   /** Ground lookup for the terrain clamp (CTMR4); null: flat ground, no clamp. */
@@ -145,8 +151,8 @@ export class FollowCam {
       target.y + 0.8,
       target.z + f.z * r.lookAhead,
     );
-    const lag = this.mode === 'lag' && this.primed;
-    const k = lag ? 1 - Math.exp(-dt * LAG_FOLLOW.followRate) : 1;
+    const trails = this.mode === 'lag' && this.primed;
+    const k = trails ? 1 - Math.exp(-dt * this.lag.followRate) : 1;
     this.primed = true;
     this.pos.lerp(this.desiredPos, k);
     this.look.lerp(this.desiredLook, k);
@@ -175,9 +181,9 @@ export class FollowCam {
 
   private lagYaw(facing: number, dt: number): void {
     const diff = wrapAngle(facing - this.yaw);
-    if (Math.abs(diff) >= LAG_FOLLOW.backpedalRad) return;
-    const cap = LAG_FOLLOW.maxYawRate * dt;
-    const step = diff * (1 - Math.exp(-dt * LAG_FOLLOW.turnRate));
+    if (Math.abs(diff) >= this.lag.backpedalRad) return;
+    const cap = this.lag.maxYawRate * dt;
+    const step = diff * (1 - Math.exp(-dt * this.lag.turnRate));
     this.yaw = wrapAngle(this.yaw + Math.max(-cap, Math.min(cap, step)));
   }
 

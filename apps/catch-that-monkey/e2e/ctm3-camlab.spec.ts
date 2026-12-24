@@ -128,7 +128,9 @@ for (const view of ['tv', 'phone'] as const) {
   });
 }
 
-test('/camlab with no params uses the game modes (steer chase, occlusion fade)', async ({ page }) => {
+test('/camlab with no params uses the game modes (steer chase, occlusion fade)', async ({
+  page,
+}) => {
   await page.setViewportSize(TV_VIEWPORT);
   await page.goto('/camlab.html');
   await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(2);

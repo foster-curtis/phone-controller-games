@@ -16,6 +16,7 @@ import { BlockCuller } from '../shared/render/blockout';
 import {
   BlockerIndex,
   FollowCam,
+  LAG_FOLLOW,
   Occlusion,
   OCCLUSION_MODES,
   PHONE_RIG,
@@ -163,6 +164,7 @@ const fixedCam = params.steer === 'fixed';
 const rig = isTv ? TV_RIG : PHONE_RIG;
 const cam = new FollowCam(rig, fixedCam, far, 0);
 cam.mode = params.steer === 'chase' ? 'locked' : 'lag';
+cam.lag = LAG_FOLLOW[isTv ? 'tv' : 'phone'];
 cam.ground = world.ground;
 cam.occlusion = new Occlusion(new BlockerIndex(world.zoo.blockers, world.ground), {
   mode: params.occlusion,
