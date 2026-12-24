@@ -2,8 +2,8 @@
 // shape-checked by net.ts) and relay peer changes go to the round machine, whose effects this file
 // runs: per-phone screens, the TV view, phase timers, the sim (built on `startRound`, stepped from
 // the head start, "GO!" on `startChase`, dropped on `endRound`), sound cues and kicks. Each fixed
-// step turns the inputs into sim inputs (keeper sticks through that keeper's camera yaw with CTM3
-// steering, the monkey's world stick as is with its `seq` acked, debug bots), steps the sim, feeds
+// step turns the inputs into sim inputs (keeper sticks through `chase` steering from that keeper's
+// own facing, §12.6, the monkey's world stick as is with its `seq` acked, debug bots), steps the sim, feeds
 // its events back to the room, and offers a snapshot to the monkey's phone only. Lifecycle (§6.14,
 // CTM11): the monkey's silence for `monkeyStallMs` is a `monkeyStall`, its next input a
 // `monkeyInput`; a pause lets a slide in progress finish first; a returning monkey gets its round
@@ -22,7 +22,7 @@ import {
   type KeeperLook,
 } from '../shared/messages';
 import { createBotSet, fillBotInputs, type BotSet } from '../shared/bots';
-import { createSteering, type Steering } from '../shared/input/steering';
+import { createSteering, steerYaw, type Steering } from '../shared/input/steering';
 import type { CueName, MusicState, Sfx } from '../shared/sfx';
 import { toZooMap, type ZooMap } from '../shared/sim/map';
 import { createSim, IDLE, snapshot } from '../shared/sim/sim';
@@ -69,7 +69,7 @@ export interface GameView {
   roundStarted(round: LiveRound): void;
   /** `endRound`: drop it. */
   roundEnded(): void;
-  /** A keeper's camera yaw (the stick's frame, §12.6). */
+  /** A keeper's camera yaw (the stick's frame in every steering mode but `chase`, §12.6). */
   cameraYaw(keeper: number): number;
 }
 
@@ -309,7 +309,7 @@ export function createGame(opts: GameOptions): Game {
     monkeyAt = null;
     stats.ack = 0;
     keeperIn.clear();
-    steering = keeperIds.map((_, i) => createSteering(view.cameraYaw(i)));
+    steering = sim.state.keepers.map((k) => createSteering(k.facing));
     stream.reset();
     if (sources.monkey !== 'bot') net.round(monkeyId, sent);
     view.roundStarted(live);
@@ -372,17 +372,15 @@ export function createGame(opts: GameOptions): Game {
 
   function keeperInput(i: number, id: string, kind: InputSourceKind): StickInput {
     const st = steering[i];
-    if (kind !== 'human' || !st) return IDLE;
+    const k = live?.sim.state.keepers[i];
+    if (kind !== 'human' || !st || !k) return IDLE;
+    const yaw = steerYaw(st, k.facing, view.cameraYaw(i));
     const rec = keeperIn.get(id);
     if (!rec || now() - rec.at > KEEPER_STALE_MS) {
-      st.update({ x: 0, y: 0 }, view.cameraYaw(i), TICK_S);
+      st.update({ x: 0, y: 0 }, yaw, TICK_S);
       return IDLE;
     }
-    const w = st.update(
-      { x: rec.s[0] / STICK_SCALE, y: rec.s[1] / STICK_SCALE },
-      view.cameraYaw(i),
-      TICK_S,
-    );
+    const w = st.update({ x: rec.s[0] / STICK_SCALE, y: rec.s[1] / STICK_SCALE }, yaw, TICK_S);
     const button = (rec.s[2] & BTN_DIVE) !== 0 || rec.pressed;
     rec.pressed = false;
     return { x: w.x, z: w.z, button };

@@ -9,7 +9,8 @@
 import { createInputSender, createJoystick, createWakeLock } from '@pcg/controller-kit';
 import { createFixedStep } from '@pcg/game-kit';
 import * as THREE from 'three';
-import { BALANCE } from '../../content/balance';
+import { BALANCE, TICK_S } from '../../content/balance';
+import { createSteering, steerYaw, wrapAngle } from '../../shared/input/steering';
 import { isHostMsg, STICK_SCALE } from '../../shared/messages';
 import { BlockCuller } from '../../shared/render/blockout';
 import {
@@ -18,7 +19,6 @@ import {
   FollowCam,
   Occlusion,
   PHONE_RIG,
-  stickToWorld,
 } from '../../shared/render/cameras';
 import { OverviewMap } from '../../shared/render/overview';
 import { FrameMeter, gpuString } from '../../shared/render/perf';
@@ -148,7 +148,7 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   });
   const cam = new FollowCam(PHONE_RIG, false, q.far);
   // Terrain (CTMR4): the camera never dips under a ramp or a raised ring behind the monkey. Occlusion
-  // `both` and per-block culling as on the TV and in /camlab's phone view (§12.8, #20).
+  // and per-block culling as on the TV and in /camlab's phone view (§12.8).
   cam.ground = world.ground;
   cam.occlusion = new Occlusion(new BlockerIndex(world.zoo.blockers, world.ground), {
     mode: DEFAULT_OCCLUSION_MODE,
@@ -265,25 +265,47 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   });
 
   let seq = 0;
+  const steering = createSteering(initial.monkey.facing);
+  /** The monkey's last predicted tick (what it moved and turned), to draw between ticks. */
+  const lastTick = { x: 0, z: 0, turn: 0 };
+
+  /** Where the monkey faces, for steering: predicted, so the turn never waits for the relay. */
+  function monkeyFacing(): number {
+    const own = predictor?.sim()?.state.monkey.facing;
+    if (own !== undefined) return own;
+    // No prediction (`?predict=0`): snapshots lag, so a held stick turns on from its own heading.
+    const host = interp.newest()?.monkey;
+    return host && (host.move || !steering.state.held) ? host.facing : steering.state.basis;
+  }
+
   function tickOnce(): void {
     const [jx, jy] = joystick.value();
     let sx = jx / STICK_SCALE;
-    let sy = -jy / STICK_SCALE; // screen y grows down; the camera rig's forward is up
+    let sy = jy / STICK_SCALE; // screen y grows down, as `ScreenStick`
     const kx =
       (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) -
       (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
     const ky =
-      (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0) -
-      (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0);
+      (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) -
+      (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
     if (kx || ky) {
       const l = Math.hypot(kx, ky);
       sx = kx / l;
       sy = ky / l;
     }
-    // Today's camera-relative steering (CTM3 replaces it): world x east, z south.
-    const w = stickToWorld(sx, sy, cam.forward());
+    // The keepers' steering, run here because the monkey's camera is here (§12.6).
+    const yaw = steerYaw(steering, monkeyFacing(), cam.yaw);
+    const w = steering.update({ x: sx, y: sy }, yaw, TICK_S);
     seq = ++seqCounter;
+    const was = predictor?.sim()?.state.monkey;
+    const from = was ? { ...was.pos, facing: was.facing } : null;
     predictor?.input({ x: w.x, z: w.z, button: false }, seq);
+    const is = predictor?.sim()?.state.monkey;
+    if (from && is) {
+      lastTick.x = is.pos.x - from.x;
+      lastTick.z = is.pos.z - from.z;
+      lastTick.turn = wrapAngle(is.facing - from.facing);
+    }
     const wire = (v: number) =>
       Math.max(-STICK_SCALE, Math.min(STICK_SCALE, Math.round(v * STICK_SCALE))) || 0;
     sender.update({ x: wire(w.x), y: wire(w.z), seq });
@@ -302,13 +324,15 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
   let shotLabel: string | null = null;
   let blocksDrawn = 0;
   const loop = createFixedStep({ stepMs: TICK_MS, maxSteps: 8 });
+  /** How far this frame is past the last tick, in ticks (0..1). */
+  let alpha = 0;
   let raf = 0;
 
   function frame(now: number): void {
     raf = requestAnimationFrame(frame);
     const elapsed = lastFrame < 0 ? 0 : now - lastFrame;
     lastFrame = now;
-    loop.advance(elapsed, tickOnce);
+    alpha = loop.advance(elapsed, tickOnce).alpha;
     if (lost) return;
     if (q.fps > 0 && now - lastRender < 1000 / q.fps - 2) return;
     const dt = Math.min(0.1, (now - lastRender) / 1000);
@@ -321,7 +345,15 @@ export function mountMonkeyScene(parent: HTMLElement, opts: MonkeySceneOptions):
     const sample: InterpSample = interp.sample(now) ?? { a: initial, b: initial, alpha: 0 };
     const renderTick = interp.newest() ? interp.renderTick(now) : initial.tick;
     const predicted = predictor?.sim() ? predictor.sample(now) : null;
-    const tick = predicted ? predictor!.tick() : renderTick;
+    // Draw between the last two ticks: the camera is locked to the monkey, so whole ticks would
+    // shake the zoo whenever a frame runs none or two of them.
+    const behind = 1 - alpha;
+    if (predicted) {
+      predicted.pos.x -= lastTick.x * behind;
+      predicted.pos.z -= lastTick.z * behind;
+      predicted.facing -= lastTick.turn * behind;
+    }
+    const tick = predicted ? predictor!.tick() - behind : renderTick;
     const state = displayState({
       monkey: predicted ?? interpMonkey(sample),
       tick,

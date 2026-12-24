@@ -1,13 +1,14 @@
 // Host wiring (BUILD_PLAN CTM10; SPEC §2, §6.2, §6.9, §12.3–§12.6): a fake relay and manual clock and
 // timers drive the real round machine and sim through game.ts. Screens go to each phone, the round
-// setup and snapshots to the monkey alone, the head start freezes keepers, keeper sticks turn with
-// the camera yaw, the monkey's seq is acked, no phone message ends a round, and the round runs
+// setup and snapshots to the monkey alone, the head start freezes keepers, keeper sticks steer from
+// the keeper's own facing, the monkey's seq is acked, no phone message ends a round, and the round runs
 // lobby → results → lobby.
 import { rngStream } from '@pcg/game-kit';
 import type { HostRoom, PeerChange } from '@pcg/net-client';
 import { describe, expect, it } from 'vitest';
 import { BTN_DIVE, CTM_PROTOCOL, type HostMsg, type PhoneMsg } from '../../shared/messages';
 import type { CueName } from '../../shared/sfx';
+import { CHASE_TURN, wrapAngle } from '../../shared/input/steering';
 import { decodeSnapshot } from '../../shared/viewer/codec';
 import { createGame, type GameView, type LiveRound } from '../game';
 import { createHostNet, type HostClientLike } from '../net';
@@ -124,9 +125,11 @@ describe('host wiring', () => {
     for (const id of r.keeperIds) expect(h.lastScreen(id)?.kind).toBe('role');
   });
 
-  it('freezes keepers in the head start, then turns their sticks by the camera yaw after GO', () => {
-    const h = started({ yaw: Math.PI / 2 });
+  it('freezes keepers in the head start, then steers them from their own facing after GO', () => {
+    // The camera's yaw is no longer read: only the keeper's facing counts.
+    const h = started({ yaw: -1 });
     const k = h.round.keeperIds[0]!;
+    h.round.sim.state.keepers[0]!.facing = Math.PI / 2;
     h.advance(3100); // intro → head start
     expect(h.game.room.state.phase).toBe('headStart');
     const at = { ...h.round.sim.state.keepers[0]!.pos };
@@ -144,9 +147,25 @@ describe('host wiring', () => {
       h.advance(1000 / 30);
     }
     const after = h.round.sim.state.keepers[0]!.pos;
-    // Yaw π/2: the camera looks east (+x), so "up" runs east.
+    // Facing π/2 is east (+x): "up" runs straight on, east.
     expect(after.x - before.x).toBeGreaterThan(1.5);
     expect(Math.abs(after.z - before.z)).toBeLessThan(0.5);
+  });
+
+  it('a held right stick turns a keeper at the steady side rate, over the relay rate and ticks', () => {
+    const h = started();
+    const k = h.round.keeperIds[0]!;
+    h.advance(3100 + 10_100);
+    const keeper = () => h.round.sim.state.keepers[0]!;
+    const f0 = keeper().facing;
+    const t0 = h.round.sim.state.tick;
+    for (let i = 0; i < 15; i++) {
+      h.msg(k, { t: 'in', s: [100, 0, 0, 0] });
+      h.advance(1000 / 30);
+    }
+    const turned = wrapAngle(keeper().facing - f0);
+    const seconds = (h.round.sim.state.tick - t0) / 60;
+    expect(turned).toBeCloseTo(-CHASE_TURN.sideRate * seconds, 1);
   });
 
   it('streams snapshots to the monkey only, acking its newest seq', () => {

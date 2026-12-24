@@ -41,6 +41,8 @@ export function createThreeView(host: HTMLElement): ThreeView {
 
   const camera = new THREE.PerspectiveCamera(45, 1, 1, 400);
   const follow = new FollowCam(TV_RIG, false, 400, 0);
+  // The walk stick is read against this camera (main.ts), so it must trail turns, not lock to them.
+  follow.mode = 'lag';
   let walkCam = false;
   let aspect = 1;
   let lastPos: { x: number; z: number } | null = null;

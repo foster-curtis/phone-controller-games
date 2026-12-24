@@ -17,13 +17,19 @@ interface LabHooks {
   camDistance: number;
   rigDistance: number;
   faded: number;
+  cameraYaw: number;
+  facing: number;
+  clampLift: number;
+  place(x: number, z: number, facing: number): void;
 }
 type LabWindow = { __camlab?: LabHooks };
 
 const hooks = (page: Page) =>
   page.evaluate(() => {
     const h = (window as LabWindow).__camlab;
-    return h ? { ...h, player: { ...h.player } } : null;
+    if (!h) return null;
+    const { place: _place, ...rest } = h;
+    return { ...rest, player: { ...h.player } };
   });
 
 for (const view of ['tv', 'phone'] as const) {
@@ -90,17 +96,50 @@ test('/camlab?view=tv: the keyboard moves the keeper', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('/camlab with no params uses the C2 modes (steer live, occlusion both)', async ({ page }) => {
+for (const view of ['tv', 'phone'] as const) {
+  test(`/camlab?view=${view}: the camera stays right behind while the character turns`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(view === 'tv' ? TV_VIEWPORT : PHONE_VIEWPORT);
+    const errors = watchErrors(page);
+    await page.goto(`/camlab.html?view=${view}&bots=0&map=zoo-r4`);
+    await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(5);
+    // On a ring path between two blocks, so the camera also passes over and through them.
+    await page.evaluate(() => (window as LabWindow).__camlab!.place(82, 60, 0));
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `e2e/__screens__/ctmr4-fix-2-${view}-before.png` });
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    let turned = 0;
+    let last = (await hooks(page))!.facing;
+    await page.keyboard.down('KeyD');
+    for (let i = 0; i < 25; i++) {
+      await page.waitForTimeout(80);
+      const h = (await hooks(page))!;
+      expect(Math.abs(wrap(h.cameraYaw - h.facing))).toBeLessThan(1e-6);
+      expect(h.camDistance).toBeCloseTo(h.rigDistance, 6);
+      turned += wrap(h.facing - last);
+      last = h.facing;
+    }
+    await page.keyboard.up('KeyD');
+    // Right is falling yaw.
+    expect(turned).toBeLessThan(-0.5);
+    await page.screenshot({ path: `e2e/__screens__/ctmr4-fix-2-${view}-after.png` });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('/camlab with no params uses the game modes (steer chase, occlusion fade)', async ({ page }) => {
   await page.setViewportSize(TV_VIEWPORT);
   await page.goto('/camlab.html');
   await expect.poll(async () => (await hooks(page))?.frames ?? 0).toBeGreaterThan(2);
   const current = page.locator('.camlab-hud b');
-  await expect(current.filter({ hasText: /^live$/ })).toHaveCount(1);
-  await expect(current.filter({ hasText: /^both$/ })).toHaveCount(1);
+  await expect(current.filter({ hasText: /^chase$/ })).toHaveCount(1);
+  await expect(current.filter({ hasText: /^fade$/ })).toHaveCount(1);
 });
 
 for (const [steer, occlusion] of [
-  ['live', 'pull'],
+  ['live', 'both'],
+  ['chase', 'pull'],
   ['fixed', 'fade'],
   ['frozen', 'off'],
 ] as const) {

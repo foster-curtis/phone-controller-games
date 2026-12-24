@@ -2,12 +2,15 @@
 // handling, and the catch cam angle picker (SPEC §6.9: preset angles, raycast to the monkey, first
 // unblocked, top-down fallback; §6.12, §6.13, §12.1 known issues, §12.8).
 //
+// The follow camera (CTMR4-fix-2, SPEC §12.12 #47) sits straight behind its character at the rig's
+// distance and height, always: no lag, no pull-in. Only the terrain clamp may lift it.
+//
 // Occlusion (CTM3): every frame each follow camera casts rays from its character's pivot back to
 // where the rig wants the camera, against the zoo's blockers (`ZooModel.blockers`, through a grid
-// index so the merged zoo mesh is cheap to test). `pull` brings the camera in front of the first hit,
-// never closer than the rig's `minDist`; `fade` dithers away the blocking object, on its own material
-// instance, in a disc around the character and only in front of it (the ground and everything behind
-// stay); `both` pulls first and fades only where the pull-in stops at `minDist`. Both are smoothed:
+// index so the merged zoo mesh is cheap to test). `fade` (the game) dithers away the blocking object,
+// on its own material instance, wherever it is in front of the character (the ground and everything
+// behind stay). Debug: `pull` brings the camera in front of the first hit, never closer than the rig's
+// `minDist`; `both` pulls first and fades a disc where the pull-in stops. Both are smoothed:
 // in fast, out slow. Fading adds no draw calls (the material is cloned, not the mesh).
 //
 // Terrain (CTMR4, SPEC §5 heights, §6.5 ledges and ramps): with a `ground` lookup (`heightAt`) a
@@ -15,53 +18,54 @@
 // terrain clamp), the blocker index leaves out triangles at the ground under them (court floors,
 // block bases), and fading only touches fragments above the character's own ground.
 import * as THREE from 'three';
-import { wrapAngle } from '../input/steering';
+import { CHASE_TURN, wrapAngle } from '../input/steering';
 
 export interface FollowRig {
   back: number;
   height: number;
   lookAhead: number;
-  /** Yaw catch-up rate (1/s) toward the character's facing. */
-  turnRate: number;
-  /** Top yaw speed (rad/s), so a sharp turn never whips the view round. */
-  maxYawRate: number;
-  /**
-   * The camera doesn't swing while the character runs more than this far (rad) from the camera's
-   * forward: running at the camera backs it up instead of spinning it 180°. Keeps a held stick's
-   * camera swing under the steering's re-base threshold (`STEER_DEFAULTS.swingRad`).
-   */
-  backpedalRad: number;
-  /** Position and aim follow rate (1/s): the lag behind the character. */
-  followRate: number;
   /** Occlusion pull-in stops this far from the pivot (m); past it, fading takes over. */
   minDist: number;
 }
 
 const DEG = Math.PI / 180;
 
-// Lag tuned at CTM3 (feel checked at C2): a slower turn with a speed cap so the camera settles behind
-// the character over ~1 s without swinging fast; position lag a touch looser than the spike's.
-export const TV_RIG: FollowRig = {
-  back: 7.2,
-  height: 6.2,
-  lookAhead: 1.8,
-  turnRate: 1.8,
-  maxYawRate: 100 * DEG,
-  backpedalRad: 120 * DEG,
-  followRate: 8,
-  minDist: 2.6,
-};
+export const TV_RIG: FollowRig = { back: 7.2, height: 6.2, lookAhead: 1.8, minDist: 2.6 };
 // Closer than the spike first had it: the monkey is 0.66 scale now (art pass 3).
-export const PHONE_RIG: FollowRig = {
-  back: 4.2,
-  height: 3.2,
-  lookAhead: 2.0,
-  turnRate: 2.4,
-  maxYawRate: 120 * DEG,
+export const PHONE_RIG: FollowRig = { back: 4.2, height: 3.2, lookAhead: 2.0, minDist: 1.7 };
+
+/**
+ * How a follow camera moves (SPEC §12.8). `locked` (the game, user 2026-12-23): always straight
+ * behind the character at the rig's distance and height. `lag` (debug, the C2 camera): trails the
+ * character's turns and moves, for `/camlab`'s old steering modes and the map viewer's walk camera.
+ */
+export type FollowMode = 'locked' | 'lag';
+
+/** The `lag` debug camera's tuning (CTM3); the locked camera uses none of it. */
+export const LAG_FOLLOW = {
+  /** Yaw catch-up rate (1/s) toward the character's facing. */
+  turnRate: 1.8,
+  /** Top yaw speed (rad/s). */
+  maxYawRate: 100 * DEG,
+  /** No swing while the character runs more than this far (rad) from the camera's forward. */
   backpedalRad: 120 * DEG,
-  followRate: 9,
-  minDist: 1.7,
-};
+  /** Position and aim follow rate (1/s). */
+  followRate: 8,
+} as const;
+
+/**
+ * The locked camera follows any turn the character can make itself exactly. A facing that jumps
+ * instead (a slide's start, a prediction snap) would whip the view round in one frame, so the jump is
+ * eased out: this is its tuning.
+ */
+const JUMP = {
+  /** Turning faster than this (rad/s) plus `slackRad` in one frame is a jump, not a turn. */
+  rate: CHASE_TURN.maxRate * 1.5,
+  slackRad: 6 * DEG,
+  /** The leftover angle eases at this rate (1/s), never faster than `maxRate` (rad/s). */
+  easeRate: 10,
+  maxRate: 270 * DEG,
+} as const;
 
 /** The occlusion rays start this high above the character's feet (chest height). */
 export const PIVOT_Y = 1.0;
@@ -79,6 +83,7 @@ const CLAMP_RELEASE_RATE = 3;
 export class FollowCam {
   readonly camera: THREE.PerspectiveCamera;
   yaw: number;
+  mode: FollowMode = 'locked';
   /** Optional occlusion handling (CTM3); null: the camera sits where the rig says. */
   occlusion: Occlusion | null = null;
   /** Ground lookup for the terrain clamp (CTMR4); null: flat ground, no clamp. */
@@ -94,6 +99,9 @@ export class FollowCam {
   private readonly pivot = new THREE.Vector3();
   private readonly solved = new THREE.Vector3();
   private primed = false;
+  /** Locked: the facing last frame, and what is left of a jump in it (yaw − facing, rad). */
+  private lastFacing = 0;
+  private jump = 0;
 
   constructor(
     readonly rig: FollowRig,
@@ -114,7 +122,7 @@ export class FollowCam {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Forward direction on the ground for camera-relative sticks. */
+  /** Forward direction on the ground. */
   forward(): { x: number; z: number } {
     return { x: Math.sin(this.yaw), z: Math.cos(this.yaw) };
   }
@@ -126,13 +134,9 @@ export class FollowCam {
 
   update(target: THREE.Vector3, facing: number, speed: number, dt: number): void {
     const r = this.rig;
-    if (!this.fixed && speed > 0.6) {
-      const diff = wrapAngle(facing - this.yaw);
-      if (Math.abs(diff) < r.backpedalRad) {
-        const cap = r.maxYawRate * dt;
-        const step = diff * (1 - Math.exp(-dt * r.turnRate));
-        this.yaw = wrapAngle(this.yaw + Math.max(-cap, Math.min(cap, step)));
-      }
+    if (!this.fixed) {
+      if (this.mode === 'locked') this.lockYaw(facing, dt);
+      else if (speed > 0.6) this.lagYaw(facing, dt);
     }
     const f = this.forward();
     this.desiredPos.set(target.x - f.x * r.back, target.y + r.height, target.z - f.z * r.back);
@@ -141,7 +145,8 @@ export class FollowCam {
       target.y + 0.8,
       target.z + f.z * r.lookAhead,
     );
-    const k = this.primed ? 1 - Math.exp(-dt * r.followRate) : 1;
+    const lag = this.mode === 'lag' && this.primed;
+    const k = lag ? 1 - Math.exp(-dt * LAG_FOLLOW.followRate) : 1;
     this.primed = true;
     this.pos.lerp(this.desiredPos, k);
     this.look.lerp(this.desiredLook, k);
@@ -153,6 +158,27 @@ export class FollowCam {
     if (this.ground) this.clamp(target, dt);
     this.camera.lookAt(this.look);
     this.camera.updateMatrixWorld();
+  }
+
+  /** Exactly the facing, except for what is left of a jump in it. */
+  private lockYaw(facing: number, dt: number): void {
+    const turned = this.primed ? wrapAngle(facing - this.lastFacing) : 0;
+    this.lastFacing = facing;
+    const cap = JUMP.maxRate * dt;
+    const step = this.jump * (1 - Math.exp(-JUMP.easeRate * dt));
+    this.jump -= Math.max(-cap, Math.min(cap, step));
+    if (Math.abs(turned) > JUMP.rate * dt + JUMP.slackRad)
+      this.jump = wrapAngle(this.jump - turned);
+    if (Math.abs(this.jump) < 0.001) this.jump = 0;
+    this.yaw = wrapAngle(facing + this.jump);
+  }
+
+  private lagYaw(facing: number, dt: number): void {
+    const diff = wrapAngle(facing - this.yaw);
+    if (Math.abs(diff) >= LAG_FOLLOW.backpedalRad) return;
+    const cap = LAG_FOLLOW.maxYawRate * dt;
+    const step = diff * (1 - Math.exp(-dt * LAG_FOLLOW.turnRate));
+    this.yaw = wrapAngle(this.yaw + Math.max(-cap, Math.min(cap, step)));
   }
 
   /**
@@ -181,29 +207,27 @@ export class FollowCam {
   snapTo(target: THREE.Vector3, facing: number): void {
     this.primed = false;
     this.lift = 0;
+    this.jump = 0;
     if (!this.fixed) this.yaw = facing;
     this.occlusion?.reset();
     this.update(target, facing, 0, 0);
   }
 }
 
-/** Camera-relative stick (x right, y up on screen) → world stick (see `../input/steering.ts`). */
-export function stickToWorld(
-  sx: number,
-  sy: number,
-  fwd: { x: number; z: number },
-): { x: number; z: number } {
-  // Right of a camera looking along f (y up) is (-f.z, f.x).
-  return { x: fwd.x * sy - fwd.z * sx, z: fwd.z * sy + fwd.x * sx };
-}
-
 // ---------------------------------------------------------------------------------------------
 // Occlusion
 
 export type OcclusionMode = 'pull' | 'fade' | 'both' | 'off';
-export const OCCLUSION_MODES: readonly OcclusionMode[] = ['both', 'pull', 'fade', 'off'];
-/** The game's occlusion mode (C2, 2026-12-14; SPEC §12.8): `pull`, `fade` and `off` are debug only. */
-export const DEFAULT_OCCLUSION_MODE: OcclusionMode = 'both';
+export const OCCLUSION_MODES: readonly OcclusionMode[] = ['fade', 'both', 'pull', 'off'];
+/** The game's occlusion mode (user, 2026-12-23; SPEC §12.8): the camera never moves; the rest are debug. */
+export const DEFAULT_OCCLUSION_MODE: OcclusionMode = 'fade';
+/**
+ * `fade` clears the whole view this far (m) round the character, not just a disc on it: a fixed camera
+ * can end up inside a block, where a disc would leave the path ahead hidden.
+ */
+export const FADE_VIEW_RADIUS_M = 60;
+/** `fade` also looks from the ankles: nothing else brings back feet hidden by a low wall. */
+const FADE_PROBES = [-0.85, -0.45, 0.45] as const;
 
 export interface OcclusionConfig {
   mode: OcclusionMode;
@@ -217,7 +241,10 @@ export interface OcclusionConfig {
   /** Fade easing (1/s). */
   fadeInRate: number;
   fadeOutRate: number;
-  /** Radius of the see-through disc around the character, meters at its depth. */
+  /**
+   * Radius of the see-through disc around the character, meters at its depth (`fade` defaults to
+   * `FADE_VIEW_RADIUS_M`).
+   */
   fadeRadius: number;
   /** Ray starts relative to the pivot (m, up): one low, one high, so a low wall still counts. */
   probes: readonly number[];
@@ -445,7 +472,9 @@ export function prepareFade(mesh: THREE.Mesh): FadeUniforms {
       float lateral = length(d) * tz;
       float edge = 1.0 - smoothstep(uCtmRadius * 0.55, uCtmRadius, lateral);
       float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      if (n < uCtmFade * edge * 0.88) discard;
+      // A thin ghost stays far off; right in front of the lens it would only be noise.
+      float ghost = 0.12 * smoothstep(3.0, 6.0, fz);
+      if (n < uCtmFade * edge * (1.0 - ghost)) discard;
     }
   }`,
         );
@@ -479,6 +508,10 @@ export class Occlusion {
     config: Partial<OcclusionConfig> & { minDist: number },
   ) {
     this.config = { ...OCCLUSION_DEFAULTS, ...config };
+    if (this.config.mode === 'fade') {
+      this.config.fadeRadius = config.fadeRadius ?? FADE_VIEW_RADIUS_M;
+      this.config.probes = config.probes ?? FADE_PROBES;
+    }
     if (this.config.mode === 'fade' || this.config.mode === 'both')
       for (const m of index.meshes) prepareFade(m);
   }
@@ -523,7 +556,7 @@ export class Occlusion {
     const fadeAll = c.mode === 'fade';
     const fadeShort = c.mode === 'both' && allowed < minDist;
     if (!fadeAll && !fadeShort) this.hitNow.clear();
-    if (Number.isNaN(this.distance) || dt <= 0) this.distance = target;
+    if (!pulls || Number.isNaN(this.distance) || dt <= 0) this.distance = target;
     else {
       const rate = target < this.distance ? c.pullInRate : c.pullOutRate;
       this.distance += (target - this.distance) * (1 - Math.exp(-rate * dt));

@@ -6,11 +6,14 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_MAP } from '../../../content/maps';
 import { heightAt, type HeightSource } from '../../sim/geom';
+import { CHASE_TURN, wrapAngle } from '../../input/steering';
 import { buildBlockout } from '../blockout';
 import {
   BlockerIndex,
   CAMERA_CLEARANCE_M,
+  DEFAULT_OCCLUSION_MODE,
   FollowCam,
+  LAG_FOLLOW,
   Occlusion,
   PHONE_RIG,
   TV_RIG,
@@ -141,9 +144,95 @@ describe('Occlusion', () => {
   });
 });
 
-describe('FollowCam', () => {
+describe('FollowCam, locked behind the character (CTMR4-fix-2)', () => {
+  /** Where the rig puts the camera on flat ground, straight behind `facing`. */
+  const behind = (rig: typeof TV_RIG, at: THREE.Vector3, facing: number) =>
+    new THREE.Vector3(
+      at.x - Math.sin(facing) * rig.back,
+      at.y + rig.height,
+      at.z - Math.cos(facing) * rig.back,
+    );
+  const make = (rig: typeof TV_RIG, blockers: THREE.Object3D[] = []) => {
+    const cam = new FollowCam(rig, false, 100, 0);
+    cam.ground = () => 0;
+    cam.occlusion = new Occlusion(new BlockerIndex(blockers), {
+      mode: DEFAULT_OCCLUSION_MODE,
+      minDist: rig.minDist,
+    });
+    return cam;
+  };
+
+  for (const [name, rig] of [
+    ['TV', TV_RIG],
+    ['phone', PHONE_RIG],
+  ] as const) {
+    for (const hz of [30, 60, 120]) {
+      it(`${name}: exactly behind through a full turn while running, at ${hz} fps`, () => {
+        const cam = make(rig);
+        const at = new THREE.Vector3(10, 0, 10);
+        cam.snapTo(at, 0);
+        let facing = 0;
+        // The fastest turn steering allows, the whole way round (so also toward the old camera).
+        const step = CHASE_TURN.maxRate / hz;
+        for (let turned = 0; turned < 2 * Math.PI; turned += step) {
+          facing = wrapAngle(facing + step);
+          at.x += (Math.sin(facing) * 5.5) / hz;
+          at.z += (Math.cos(facing) * 5.5) / hz;
+          cam.update(at, facing, 5.5, 1 / hz);
+          expect(Math.abs(wrapAngle(cam.yaw - facing))).toBeLessThan(1e-9);
+          expect(cam.camera.position.distanceTo(behind(rig, at, facing))).toBeLessThan(1e-6);
+        }
+      });
+    }
+  }
+
+  it('turns with a character standing still, and ignores how fast it runs', () => {
+    const cam = make(TV_RIG);
+    const at = new THREE.Vector3();
+    cam.snapTo(at, 0);
+    cam.update(at, 0.05, 0, DT);
+    expect(cam.yaw).toBeCloseTo(0.05, 9);
+  });
+
+  it('keeps its place with a block in between, and fades the block', () => {
+    const w = wall(-3);
+    const cam = make(TV_RIG, [w]);
+    const at = new THREE.Vector3();
+    cam.snapTo(at, 0);
+    for (let i = 0; i < 60; i++) cam.update(at, 0, 5.5, DT);
+    expect(cam.camera.position.distanceTo(behind(TV_RIG, at, 0))).toBeLessThan(1e-6);
+    expect(cam.occlusion!.fadeOf(w)).toBeGreaterThan(0.9);
+  });
+
+  it('eases out a facing that jumps (a slide), then is exact again', () => {
+    const cam = make(TV_RIG);
+    const at = new THREE.Vector3();
+    cam.snapTo(at, 0);
+    let last = 0;
+    for (let i = 0; i < 60; i++) {
+      cam.update(at, Math.PI / 2, 8, DT);
+      const turned = wrapAngle(cam.yaw - last);
+      last = cam.yaw;
+      // Never whips (≤ 270°/s) and never swings back.
+      expect(turned).toBeGreaterThanOrEqual(-1e-9);
+      expect(turned).toBeLessThanOrEqual((270 * Math.PI * DT) / 180 + 1e-9);
+    }
+    expect(cam.yaw).toBe(Math.PI / 2);
+  });
+
+  it('snaps straight behind on a new round', () => {
+    const cam = make(TV_RIG);
+    cam.snapTo(new THREE.Vector3(), 0);
+    const at = new THREE.Vector3(20, 0, 5);
+    cam.snapTo(at, 2);
+    expect(cam.camera.position.distanceTo(behind(TV_RIG, at, 2))).toBeLessThan(1e-6);
+  });
+});
+
+describe('FollowCam, lagging (debug)', () => {
   it('settles behind a running character and returns to the rig distance', () => {
     const cam = new FollowCam(TV_RIG, false, 100, 0);
+    cam.mode = 'lag';
     cam.occlusion = new Occlusion(new BlockerIndex([]), { minDist: TV_RIG.minDist });
     const target = new THREE.Vector3(10, 0, 10);
     cam.snapTo(target, 0);
@@ -156,19 +245,24 @@ describe('FollowCam', () => {
 
   it('caps the swing speed and backs up instead of spinning when run at', () => {
     const cam = new FollowCam(TV_RIG, false, 100, 0);
+    cam.mode = 'lag';
     const target = new THREE.Vector3();
     cam.snapTo(target, 0);
     cam.update(target, Math.PI / 2, 5, 0.5);
-    expect(Math.abs(cam.yaw)).toBeLessThanOrEqual(TV_RIG.maxYawRate * 0.5 + 1e-9);
+    expect(Math.abs(cam.yaw)).toBeLessThanOrEqual(LAG_FOLLOW.maxYawRate * 0.5 + 1e-9);
     const cam2 = new FollowCam(TV_RIG, false, 100, 0);
+    cam2.mode = 'lag';
     cam2.snapTo(target, 0);
     for (let i = 0; i < 120; i++) cam2.update(target, Math.PI, 5, DT);
     expect(cam2.yaw).toBe(0);
   });
 
-  it('a camera pulled in by a wall behind the character', () => {
+  it('`both`: a camera pulled in by a wall behind the character', () => {
     const cam = new FollowCam(TV_RIG, false, 100, 0);
-    cam.occlusion = new Occlusion(new BlockerIndex([wall(-3)]), { minDist: TV_RIG.minDist });
+    cam.occlusion = new Occlusion(new BlockerIndex([wall(-3)]), {
+      mode: 'both',
+      minDist: TV_RIG.minDist,
+    });
     const target = new THREE.Vector3();
     cam.snapTo(target, 0);
     for (let i = 0; i < 30; i++) cam.update(target, 0, 0, DT);

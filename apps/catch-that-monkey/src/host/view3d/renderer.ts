@@ -1,6 +1,6 @@
 // The TV's 3D renderer (SPEC §6.12, §5, §12.8; BUILD_PLAN CTM9): one `WebGLRenderer`, split screen by
 // viewport and scissor (halves, three quadrants + the panel quadrant, or four quadrants), one
-// `FollowCam` per keeper (`TV_RIG`, occlusion `both` by default), one full-screen shot mode for the
+// `FollowCam` per keeper (`TV_RIG`, locked behind the keeper, `DEFAULT_OCCLUSION_MODE`), one full-screen shot mode for the
 // catch cam and dance (CTM12 picks the shot), the overview map where the views meet, shader warm-up
 // and `webglcontextlost` handling. It draws from sim snapshots only (rendering only reads snapshots)
 // and publishes the overlay rectangles for CTM6's HUD. Quality comes from `balance.ts`.
@@ -94,7 +94,7 @@ export interface TvRenderer {
   snapCameras(): void;
   /**
    * A keeper's follow-camera yaw (forward = (sin, cos) on (x, z), as `FollowCam.yaw`): the host turns
-   * that keeper's screen-relative stick with it (SPEC §12.6; CTM10, additive).
+   * that keeper's stick with it in the camera-relative steering modes (SPEC §12.6; CTM10, additive).
    */
   cameraYaw(keeper: number): number;
   /**

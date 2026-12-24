@@ -15,10 +15,10 @@ describe('parseCamlabParams', () => {
     expect(parseCamlabParams('')).toEqual(CAMLAB_DEFAULTS);
   });
 
-  it('no query params: the modes chosen at C2 (steer live, occlusion both)', () => {
+  it('no query params: the modes the game uses (steer chase, occlusion fade; SPEC §12.12 #47)', () => {
     const p = parseCamlabParams('');
-    expect(p.steer).toBe('live');
-    expect(p.occlusion).toBe('both');
+    expect(p.steer).toBe('chase');
+    expect(p.occlusion).toBe('fade');
   });
 
   it('reads every mode', () => {
@@ -33,7 +33,7 @@ describe('parseCamlabParams', () => {
       seed: 7,
       map: CAMLAB_DEFAULTS.map,
     });
-    for (const steer of ['frozen', 'live', 'fixed'] as const)
+    for (const steer of ['chase', 'frozen', 'live', 'fixed'] as const)
       expect(parseCamlabParams(`?steer=${steer}`).steer).toBe(steer);
     for (const occlusion of ['pull', 'fade', 'both', 'off'] as const)
       expect(parseCamlabParams(`?occlusion=${occlusion}`).occlusion).toBe(occlusion);

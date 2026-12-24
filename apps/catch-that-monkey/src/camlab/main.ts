@@ -2,17 +2,25 @@
 // §12.11): a local sim on the test zoo with bot opponents and one follow camera, to try the steering
 // and occlusion modes by feel. `?view=tv` is one keeper's quadrant at the real split-screen aspect
 // (keyboard or gamepad); `?view=phone` is the monkey's full-screen view at phone aspect with the touch
-// joystick. `?steer=live|frozen|fixed`, `?occlusion=both|pull|fade|off` (the first of each is the game's, C2), `?keepers=2|3|4`,
+// joystick. `?steer=chase|live|frozen|fixed`, `?occlusion=` (the first of each in the HUD is the game's; the
+// old steering modes bring back the lagging camera they were made for), `?keepers=2|3|4`,
 // `?bots=0`, `?seed=`, `?map=<registry id>` (CTMR4: default `zoo-r4` once registered, the v2
 // fixture before; the camera clamps to the terrain and blocks are culled per camera). No relay, no round machine: a round restarts a few seconds after it ends.
 // `window.__camlab` exposes counters for e2e.
 import { createFixedStep } from '@pcg/game-kit';
 import * as THREE from 'three';
-import { BALANCE } from '../content/balance';
+import { BALANCE, TICK_S } from '../content/balance';
 import { allMaps, DEBUG_MAPS } from '../content/maps';
-import { createSteering } from '../shared/input/steering';
+import { createSteering, STEER_MODES, steerYaw } from '../shared/input/steering';
 import { BlockCuller } from '../shared/render/blockout';
-import { BlockerIndex, FollowCam, Occlusion, PHONE_RIG, TV_RIG } from '../shared/render/cameras';
+import {
+  BlockerIndex,
+  FollowCam,
+  Occlusion,
+  OCCLUSION_MODES,
+  PHONE_RIG,
+  TV_RIG,
+} from '../shared/render/cameras';
 import { World } from '../shared/render/world';
 import { createBots, type Bots } from '../shared/sim/bots';
 import { IDLE, createSim, snapshot, type Sim, type SimState } from '../shared/sim/sim';
@@ -56,7 +64,11 @@ export interface CamlabHooks {
   faded: number;
   cameraYaw: number;
   basis: number;
+  /** The drawn character's facing: with `steer=chase` the camera's yaw equals it. */
+  facing: number;
   rounds: number;
+  /** Puts the player's character somewhere and snaps the camera behind it. */
+  place(x: number, z: number, facing: number): void;
 }
 
 declare global {
@@ -100,8 +112,8 @@ function modeLinks(label: string, key: keyof CamlabParams, options: readonly str
 hud.innerHTML = [
   `<div class="camlab-title">Camera lab</div>`,
   modeLinks('view', 'view', ['tv', 'phone']),
-  modeLinks('steer', 'steer', ['live', 'frozen', 'fixed']),
-  modeLinks('occlusion', 'occlusion', ['both', 'pull', 'fade', 'off']),
+  modeLinks('steer', 'steer', STEER_MODES),
+  modeLinks('occlusion', 'occlusion', OCCLUSION_MODES),
   isTv ? modeLinks('keepers', 'keepers', ['2', '3', '4']) : '',
   modeLinks('map', 'map', allMapIds()),
   `<div class="camlab-help">${
@@ -150,6 +162,7 @@ const world = new World(zooMap, keeperCount, { shadows, far, seed: params.seed }
 const fixedCam = params.steer === 'fixed';
 const rig = isTv ? TV_RIG : PHONE_RIG;
 const cam = new FollowCam(rig, fixedCam, far, 0);
+cam.mode = params.steer === 'chase' ? 'locked' : 'lag';
 cam.ground = world.ground;
 cam.occlusion = new Occlusion(new BlockerIndex(world.zoo.blockers, world.ground), {
   mode: params.occlusion,
@@ -181,9 +194,13 @@ function newRound(): void {
   rounds++;
   endedAt = -1;
   const me = isTv ? sim.state.keepers[0]! : sim.state.monkey;
+  snapBehind(me);
+}
+
+function snapBehind(me: { pos: { x: number; z: number }; facing: number }): void {
   const target = new THREE.Vector3(me.pos.x, world.ground(me.pos.x, me.pos.z), me.pos.z);
   cam.snapTo(target, fixedCam ? Math.PI : me.facing);
-  steering.reset(cam.yaw);
+  steering.reset(steerYaw(steering, me.facing, cam.yaw));
 }
 newRound();
 
@@ -203,7 +220,6 @@ window.addEventListener('resize', resize);
 renderer.compile(world.scene, cam.camera);
 
 const loop = createFixedStep({ stepMs: 1000 / BALANCE.tickHz });
-let steered: { x: number; z: number } = { x: 0, z: 0 };
 let button = false;
 const hooks: CamlabHooks = {
   params,
@@ -221,11 +237,21 @@ const hooks: CamlabHooks = {
   faded: 0,
   cameraYaw: 0,
   basis: 0,
+  facing: 0,
   rounds: 0,
+  place(x, z, facing) {
+    const me = isTv ? sim.state.keepers[0]! : sim.state.monkey;
+    Object.assign(me, { pos: { x, z }, vel: { x: 0, z: 0 }, cmd: { x: 0, z: 0 }, facing });
+    prev = snapshot(sim.state);
+    snapBehind(me);
+  },
 };
 window.__camlab = hooks;
 
 function step(): void {
+  // Steering runs with the sim's tick, as in the game, so the turn rate ignores the frame rate.
+  const me = isTv ? sim.state.keepers[0]! : sim.state.monkey;
+  const steered = steering.update(input.stick(), steerYaw(steering, me.facing, cam.yaw), TICK_S);
   const human = { x: steered.x, z: steered.z, button };
   const inputs = {
     monkey: isTv ? IDLE : human,
@@ -246,8 +272,6 @@ function frameLoop(now: number): void {
   last = now;
   const t = (now - start) / 1000;
 
-  // Steering reads the camera's yaw as the player sees it this frame.
-  steered = steering.update(input.stick(), cam.yaw, dt);
   button = input.button();
   const { alpha } = loop.advance(dt * 1000, step);
 
@@ -277,6 +301,7 @@ function frameLoop(now: number): void {
   hooks.rigDistance = occ.rigDistance;
   hooks.faded = occ.faded.size;
   hooks.cameraYaw = cam.yaw;
+  hooks.facing = view.facing;
   hooks.basis = steering.state.basis;
   hooks.rounds = rounds;
   if (now - statsAt > 250) {

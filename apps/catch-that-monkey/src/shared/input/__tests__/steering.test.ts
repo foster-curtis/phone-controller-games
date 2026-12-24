@@ -1,8 +1,11 @@
 // Steering (SPEC §12.6, BUILD_PLAN CTM3 acceptance): a held stick doesn't drift while the camera
 // swings, release + re-press rebases, zero in → zero out, the stick's length is never changed (#3).
 import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../../../content/balance';
 import {
   basisToWorld,
+  CHASE_TURN,
+  chaseTurnRate,
   createSteering,
   DEFAULT_STEER_MODE,
   STEER_DEFAULTS,
@@ -27,10 +30,10 @@ const sticks: ScreenStick[] = [
 ];
 
 describe('defaults', () => {
-  it('steer live by default (C2, SPEC §12.6)', () => {
-    expect(DEFAULT_STEER_MODE).toBe('live');
-    expect(STEER_DEFAULTS.mode).toBe('live');
-    expect(createSteering(0).config.mode).toBe('live');
+  it('steer chase by default (SPEC §12.6, §12.12 #47)', () => {
+    expect(DEFAULT_STEER_MODE).toBe('chase');
+    expect(STEER_DEFAULTS.mode).toBe('chase');
+    expect(createSteering(0).config.mode).toBe('chase');
   });
 });
 
@@ -114,6 +117,116 @@ describe('frozen steering', () => {
   });
 });
 
+describe('chase steering, closed loop (steer → facing → camera → steer)', () => {
+  /** Holds `stick` for `s` seconds at `hz`; the character faces where it was steered. */
+  function hold(stick: ScreenStick, hz: number, s: number, from = 0) {
+    const st = createSteering(from);
+    let facing = from;
+    let turned = 0;
+    const steps: number[] = [];
+    for (let i = 0; i < Math.round(s * hz); i++) {
+      const w = st.update(stick, facing, 1 / hz);
+      const step = wrapAngle(heading(w) - facing);
+      steps.push(deg(step));
+      turned += deg(step);
+      facing = heading(w);
+    }
+    return { st, facing, turned, steps };
+  }
+
+  for (const hz of [30, 60, 120]) {
+    it(`a held right stick turns right at one steady rate at ${hz} Hz, no spin`, () => {
+      const { turned, steps } = hold({ x: 1, y: 0 }, hz, 3);
+      // Right is falling yaw (basisToWorld above).
+      expect(turned).toBeCloseTo(-3 * deg(CHASE_TURN.sideRate), 3);
+      for (const s of steps) expect(s).toBeCloseTo(-deg(CHASE_TURN.sideRate) / hz, 6);
+    });
+
+    it(`straight back turns round once and runs on, at ${hz} Hz`, () => {
+      // A thumb pulled back is never exactly at 180°: it wobbles across it all the time.
+      const st = createSteering(0);
+      let facing = 0;
+      let turned = 0;
+      const signs = new Set<number>();
+      for (let i = 0; i < 3 * hz; i++) {
+        const x = (i % 2 ? 1 : -1) * 0.2;
+        const w = st.update({ x, y: Math.sqrt(1 - x * x) }, facing, 1 / hz);
+        const step = wrapAngle(heading(w) - facing);
+        if (Math.abs(step) > 1e-6) signs.add(Math.sign(step));
+        turned += step;
+        facing = heading(w);
+      }
+      expect(signs.size).toBe(1);
+      expect(Math.abs(deg(turned))).toBeCloseTo(180, 4);
+    });
+  }
+
+  it('up holds a straight line, a slightly crooked thumb too', () => {
+    for (const x of [0, 0.08, -0.08]) expect(hold({ x, y: -1 }, 60, 5, 0.7).turned).toBeCloseTo(0);
+  });
+
+  it('turns faster the further the stick leans, up to the cap', () => {
+    const rates = [10, 30, 60, 90, 120, 149].map((a) =>
+      Math.abs(hold({ x: Math.sin(rad(a)), y: -Math.cos(rad(a)) }, 60, 0.5).turned / 0.5),
+    );
+    for (let i = 1; i < rates.length; i++) expect(rates[i]!).toBeGreaterThanOrEqual(rates[i - 1]!);
+    expect(rates[0]!).toBeLessThan(15);
+    expect(rates.at(-1)!).toBeCloseTo(deg(CHASE_TURN.maxRate), 3);
+  });
+
+  it('a corner fits the path at full speed: the sideways turn is no wider than half the path', () => {
+    expect(BALANCE.runSpeed / CHASE_TURN.sideRate).toBeLessThanOrEqual(BALANCE.pathWidthM / 2);
+  });
+
+  it('left mirrors right', () => {
+    const r = hold({ x: 0.8, y: -0.6 }, 60, 1).turned;
+    expect(hold({ x: -0.8, y: -0.6 }, 60, 1).turned).toBeCloseTo(-r, 6);
+  });
+
+  it('a stick swept past sideways to the back keeps turning the same way', () => {
+    const st = createSteering(0);
+    let facing = 0;
+    for (let i = 0; i < 90; i++) {
+      const a = rad(Math.min(180, 90 + i * 6));
+      const w = st.update({ x: Math.sin(a), y: -Math.cos(a) }, facing, DT);
+      expect(deg(wrapAngle(heading(w) - facing))).toBeLessThanOrEqual(1e-6);
+      facing = heading(w);
+    }
+  });
+
+  it('picks up a facing something else turned: a slide, a new round', () => {
+    const { st, facing } = hold({ x: 0, y: -1 }, 60, 1);
+    expect(deg(facing)).toBeCloseTo(0);
+    const w = st.update({ x: 0, y: -1 }, rad(120), DT);
+    expect(deg(heading(w))).toBeCloseTo(120);
+    // Also with the stick pulled back mid-turn: the slide ends the turn-round.
+    const back = createSteering(0);
+    let f = 0;
+    for (let i = 0; i < 10; i++) f = heading(back.update({ x: 0, y: 1 }, f, DT));
+    f = rad(100);
+    for (let i = 0; i < 60; i++) f = heading(back.update({ x: 0, y: 1 }, f, DT));
+    expect(deg(f)).toBeCloseTo(100);
+  });
+
+  it('builds up nothing while the character cannot turn (a dive, the get-up)', () => {
+    const st = createSteering(0.5);
+    let w = { x: 0, z: 0 };
+    for (let i = 0; i < 120; i++) w = st.update({ x: 1, y: 0 }, 0.5, DT);
+    expect(Math.abs(deg(heading(w) - 0.5))).toBeLessThanOrEqual(deg(CHASE_TURN.sideRate) * DT + 1);
+  });
+
+  it("wire rounding of the facing doesn't bend a slow turn", () => {
+    const st = createSteering(0);
+    let facing = 0;
+    const stick = { x: Math.sin(rad(12)), y: -Math.cos(rad(12)) };
+    for (let i = 0; i < 120; i++) {
+      const w = st.update(stick, facing, DT);
+      facing = Math.atan2(Math.round(w.x * 100), Math.round(w.z * 100));
+    }
+    expect(Math.abs(deg(facing) + 2 * deg(chaseTurnRate(rad(12))))).toBeLessThan(1);
+  });
+});
+
 describe('every mode', () => {
   it('a zero-length frame (dt 0) keeps the basis finite', () => {
     const s = createSteering(0, FROZEN);
@@ -122,7 +235,7 @@ describe('every mode', () => {
     expect(Number.isFinite(s.state.basis)).toBe(true);
   });
 
-  for (const mode of ['frozen', 'live', 'fixed'] as const) {
+  for (const mode of ['chase', 'frozen', 'live', 'fixed'] as const) {
     it(`${mode}: zero stick → zero vector`, () => {
       const s = createSteering(1.2, { mode });
       for (let i = 0; i < 10; i++) {
