@@ -1355,6 +1355,7 @@ Rules:
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (TF16 outfit wiring merged)
   - [x] Merged to `thieves-forum` and pushed
   - [x] User approved C5 (full 3-round match, 4+ players) (with notes, 2026-12-25; fixed by the C5 fix wave)
+  - [x] TF18-fix-1: podium fireworks every 650 ms and confetti once; the celebration stops when the podium leaves
 - **TF19**
   - [x] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
   - [x] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
@@ -1863,6 +1864,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF19] decision: the reveal is silent apart from its pops, but the round transition's guard rush still plays its existing whistle and gate creak (`tv` events, SPEC §6.14).
 - [TF19] finding (not fixed, `ui/podium.ts` and the stage are TF18's): `PodiumScene.setCelebrate(true)` runs on every TV render (10 Hz) and resets the burst timer, so fireworks burst about every 120 ms instead of 650 ms and confetti restarts each time; the stage also keeps bursting after Play again, unseen. Fix: return early from `setCelebrate` when nothing changed, and stop it when the podium leaves. Until then the sound is held to one per 600 ms (`FIREWORK_GAP_MS`) and only while the podium shows.
 - [TF19] finding (audio-kit, not edited): `MusicHost.stop(fadeMs)` ramps from Tone's look-ahead (0.1 s on) but stops the song `fadeMs` after the call, so an 800 ms fade is cut at about 12% level. Quiet, but listen for it at C6.
+- [TF18-fix-1] decision: the [TF19] `setCelebrate` finding is fixed in `scene/podium.ts`: it acts only on a change, and the stage stops the celebration once its canvas is off the page (any route off the podium), because `tvUi.ts` has no leave call. `FIREWORK_GAP_MS` and the sound callback are unchanged.
 
 ## 9. Final handoff (and early setup)
 

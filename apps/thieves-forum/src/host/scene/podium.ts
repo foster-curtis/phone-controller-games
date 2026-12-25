@@ -124,8 +124,11 @@ class PodiumScene extends Phaser.Scene {
     if (this.built) this.rebuild();
   }
 
+  /** Acts only on a change: the TV asks again on every render (10 Hz). */
   setCelebrate(on: boolean) {
-    this.celebrating = on && !this.still;
+    const next = on && !this.still;
+    if (next === this.celebrating) return;
+    this.celebrating = next;
     this.spark = 0;
     if (this.celebrating) this.world.fx.spawn('confetti', { x: CANVAS_W / 2, y: 120 });
   }
@@ -202,6 +205,8 @@ class PodiumScene extends Phaser.Scene {
     this.age += dt;
     this.world.update(dt);
     this.placeCrowns();
+    // The stage outlives its screen: once the podium is taken off the TV, by any route, the party ends.
+    if (!this.game.canvas.isConnected) this.setCelebrate(false);
     if (this.celebrating) {
       this.spark -= dt;
       if (this.spark <= 0) {
