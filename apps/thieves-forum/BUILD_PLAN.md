@@ -1108,6 +1108,44 @@ the counter grabs. Yes to fix 2. And keep the fees where they're at." Runs in or
 | 2 | TF8-fix-5 | opus | Roll the Ask about turn-back per ask from the seeded RNG; catch rule unchanged; tf8 e2e no longer assumes 3 s | `src/host/sim/merchants/**`, `src/host/sim/stalls/**`, `e2e/tf8-*.spec.ts` |
 | 3 | TF17-fix-3 | opus | Bots can't know the turn-back; harness grab times from its content; rerun; explain the pickpocket and Catch! drops; §7 rule shown, fees kept until C5 | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
 
+#### C5 fix wave (2026-12-25)
+
+The user approved C5 with notes (SPEC §11 #49, verbatim there): everything is good except that stealing
+is far too difficult. TF0-fix-5 recorded the decisions below, set the values and added the contracts
+(§8 `[TF0-fix-5]`). E2 and E3 are the user's rules; the E1 values are the orchestrator's picks to meet the
+notes, to **judge at the next playtest**.
+
+- **E1 timing:** merchant and NPC glance wind-up 700 → 1200 ms (looks unchanged); grab base 1000 → 1400
+  ms; pickpocket hold 2000 → 2500 ms; merchant glance interval base 4–8 → 5–10 s, serving and away 2–4 →
+  3–5 s; NPC glance chance 25% → 20%, recently robbed 50% → 40%; Ask about turn-back 0.5–3 → 0.9–3.4 s
+  (shifted by the same 400 ms, so longer grabs don't make that window harder).
+- **E2 no start while seen:** a GRAB or PICKPOCKET can't start while the watcher (the stall's merchant; the
+  victim for a pickpocket) already sees the thief: the thief is in his front arc under exactly the rule and
+  exemptions of the catch by sight (serving another customer still exempts), or a look (not the wind-up)
+  covers the thief. A refused start has no effect: no hold, catch, shout, suspicion or alert. Starting
+  during a wind-up stays allowed. A running hold is unaffected: he turns to you mid-hold = caught, as
+  before. Bystanders don't block a start; their risk stays. A tap that races the phone's state is covered.
+- **E3 phone:** while seen at a stall, GRAB shows in the existing unavailable style (style unchanged) with a
+  small "The merchant is watching" banner; browsing, buying, Ask about and the dialog stay usable; a running
+  hold's control is never greyed or replaced. Within pickpocket reach of a character who faces the thief the
+  main button shows PICKPOCKET greyed with "They're watching you", only when nothing of higher priority
+  applies and only after `pickpocket.watchedAfterMs` (300 ms); it clears at once.
+- **E4 disguise:** the pickpocket watched state is identical for NPC and player victims (condition, copy,
+  timing), so a phone never tells a player from a shopper. Nothing new on the TV.
+- **E5 open:** the phone does not show glance wind-ups. Whether it should is a recommendation to the user,
+  **not decided** (SPEC §10.7).
+
+Wave 1 runs in parallel (Owns disjoint), wave 2 in parallel after wave 1 is merged. Acceptance = the
+owner's acceptance + one unit test per decision named after the E-number + the e2e named.
+
+| Wave | Fix | Model | Decisions | Scope | Owns |
+| --- | --- | --- | --- | --- | --- |
+| 1 | TF8-fix-6 | opus | E2 (merchant), E3 (host) | Implement `MerchantsApi.seesThief` in `sight.ts`, one rule shared with `catchBySight` and the look's catch (a look covers every thief at his counter); set `StallView.watched` in the stall view and re-send the view when it changes for a viewer; tile `state` unchanged | `src/host/sim/merchants/**`, `src/host/sim/stalls/**`, `e2e/tf8-*` |
+| 1 | TF14-fix-4 | opus | E2 (both holds), E3 (host), E4 | The hold machine refuses a GRAB (`merchants.seesThief?.(…) ?? false`; fakes in tests until TF8-fix-6 merges) and a PICKPOCKET (victim's front arc) when arming **and** when beginning, with no effect at all; the pickpocket provider's `watched()`: in reach, faced for `watchedAfterMs`, never reading NPC-only state or who controls the victim | `src/host/sim/pickpocket/**`, `src/host/sim/holds/**`, `src/host/net/context/pickpocket.ts`, `e2e/tf14-*` |
+| 1 | TF5-fix-4 | sonnet | E3 (phone) | Greyed GRAB from `stallView.watched`, greyed PICKPOCKET from `context.watched`, both banners, dev samples; a hold with a `holdStart` is never greyed, a press without one resets when the watched state arrives (the estimator otherwise runs to its cap on a refused start) | `src/controller/**`, `src/styles/controller.css`, `e2e/tf5-*` |
+| 2 | TF15-fix-5 | sonnet | E2, E3 | How to play cards 3–4: copy (SPEC §6.19 outline) and scenes | `src/content/rules.ts`, `src/host/ui/rules/**`, `src/host/scene/rules/**`, `e2e/tf15-*` |
+| 2 | TF17-fix-4 | opus | E1, E2 | Bots never start while seen and use the longer wind-up; report rerun at the new values; flag any method > 70%, the restock trip in particular (§8 `[TF0-fix-5]` finding) | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
+
 ## 4. Subagent brief template
 
 ```text
@@ -1192,6 +1230,7 @@ Rules:
   - [x] TF0-fix-1: C4 redesign recorded (SPEC §6, §7, §11 #39–#45, §12), contracts + balance keys, `roundMs` 210 s, fix wave planned
   - [x] TF0-fix-2: C4 second report recorded (SPEC §6.6, §6.7, §6.19, §7, §11 #47, §12), tip fee 5, wrong grab 6, pickpocket 4–10, serving/away glance keys, follow-ups planned
   - [x] TF0-fix-3: C4 third pass recorded (SPEC §6.5, §6.6, §6.7, §7, §11 #48, §12): grab base +500 ms, Ask about turn-back 0.5–3 s (`askAboutMs` a range), fees kept
+  - [x] TF0-fix-5: C5 notes recorded (SPEC §6.5–§6.8, §6.17, §6.19, §7, §10.7, §11 #49, §12): easier stealing values, watched-state contracts, C5 fix wave planned
   - [x] Content data: balance (every §7 value), items, shops, layout + tests
   - [x] Contracts: messages, hold, viewer, blob-transfer types, sim types/snapshot/systems/events, match + TvView, sfx + AudioMap
   - [x] Subsystem stubs, LICENSES.json + test, devDeps + lockfile
@@ -1224,6 +1263,7 @@ Rules:
   - [x] Every §6.17 screen + jsdom tests + dev e2e
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF5-fix-3: long press on hold buttons no longer selects text (user-select/callout off controller-wide)
+  - [ ] TF5-fix-4: greyed GRAB and PICKPOCKET while watched, both banners, dev samples (E3)
 - **TF6**
   - [x] Title, lobby, HUD, hands-up, reveal card, podium, rules host + tests
   - [x] Merged to `thieves-forum` and pushed
@@ -1242,6 +1282,7 @@ Rules:
   - [x] TF8-fix-3: restock route never crosses the counter (the e2e crossing was a sampling artifact; headless every-step check added)
   - [x] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
   - [x] TF8-fix-5: Ask about turn-back rolled per ask (0.5–3 s, seeded RNG) (§11 #48)
+  - [ ] TF8-fix-6: `seesThief` shared with the sight catch, `watched` in the stall view (E2, E3)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1279,6 +1320,7 @@ Rules:
   - [x] TF14-fix-1: registry unit tests (stale Vitest transform cache) and the NPC-glance e2e (NPC not yet arrived / still turning) fixed
   - [x] TF14-fix-2: tip-off e2e accepts the Lucky pickpocket toast ("+N" or "Lucky! +N"), deterministic
   - [x] TF14-fix-3: victim facing = catch, bystander notice, walk with the victim, no glance while picking up a coin (D4–D6, D8)
+  - [ ] TF14-fix-4: no GRAB or PICKPOCKET start while seen, greyed PICKPOCKET context, same for NPC and player victims (E2–E4)
   - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1289,6 +1331,7 @@ Rules:
   - [x] TF15-fix-3: How to play cards 3–5 redrafted for the C4 redesign (D17)
   - [x] User re-approved C3 (redesign copy)
   - [x] TF15-fix-4: Distract card copy + scene for the Ask about rule (no safe grab, caught on turn-back; §11 #47)
+  - [ ] TF15-fix-5: How to play cards 3–4 for the no-start rule (E2, E3)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
   - [x] Round transition + 3 rounds + podium + Play again
@@ -1305,10 +1348,11 @@ Rules:
   - [x] TF17-fix-2: rerun the report on the §11 #47 rules and values, confirm no method > 70% (four still flagged, fixes proposed)
   - [ ] User approved C4 (applied values + rerun report)
   - [x] TF17-fix-3: rerun the report on the §11 #48 rules (grab +500 ms, random turn-back), bots can't know the turn-back, harness grab times from its content, pickpocket and Catch! drops explained; fees kept until C5
+  - [ ] TF17-fix-4: bots under the C5 rules, report rerun (E1, E2)
 - **TF18**
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (TF16 outfit wiring merged)
   - [x] Merged to `thieves-forum` and pushed
-  - [ ] User approved C5 (full 3-round match, 4+ players)
+  - [x] User approved C5 (full 3-round match, 4+ players) (with notes, 2026-12-25; fixed by the C5 fix wave)
 - **TF19**
   - [ ] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
   - [ ] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
@@ -1772,6 +1816,15 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17-fix-3] decision: the report gains a pickpocket and Catch! breakdown (`PlayerRound.detail`: takes by victim, pots booked to a pickpocket with their pro-rata part, Catch! by what it touched). The second and third reports' columns come from rerunning the same seeds on `1c019da` and `a24112c` with these tallies (their method rows match the published reports) and are kept as constants (`EARLIER_BREAKDOWNS`), as `THIRD_REPORT` keeps the third report's rows for "Since the third report". The §7 section shows the rule's proposal and states the user's decision to keep 5 d / 6 d / 4–10 d until C5 (`KEPT_NOTE`). No changeset for the report (scripts and tests); the holds edit ships under this branch's TF0-fix-3/TF8-fix-5 notes and changes no in-game time.
 - [TF17-fix-3] finding (not a sim bug): pickpocket d/min fell 1.77 → 0.13 at the third report because the §11 #47 amount cut halved the average take (10.86 → 5.61 d) while the pots booked to it (a pot is 25% of the whole bag, booked to the thief's latest steal) stayed about the same (1084 → 1035 d); with pro-rata pots it went 2.43 → 0.79. Catch! fell 25% → 6% on 20 and 16 attempts, within chance; 12 of its 15 wrong grabs touched a shopper nearer than the suspect (Catch! takes the nearest character in reach, and the bots don't check for shoppers in between).
 - [TF17-fix-3] decision: `e2e/tf14-tipoff.spec.ts` (TF14's) expected a player pickpocket take ≥ 8 d, the old 8–20 d range; since §11 #47 it is 4–10 d, so it failed whenever the roll was under 8 (2 of 3 runs). It now checks the take lies in `balance.pickpocket.amount`. Found by this branch's e2e run, not caused by it.
+- [TF0-fix-5] contract+: `src/shared/viewer/types.ts` `StallView.watched?: boolean` and `src/shared/messages.ts` `context.watched?: boolean`, with guards; absent = not watched, so no `PROTOCOL_VERSION` bump (an old phone just shows the button live and the host refuses the start).
+- [TF0-fix-5] contract+: `src/host/sim/merchants/types.ts` `MerchantsApi.seesThief?(world, merchant, actor, content): boolean`, optional until TF8-fix-6 implements it; `content` because the front arc is a balance value.
+- [TF0-fix-5] contract+: `src/host/net/types.ts` `ContextProvider.watched?(input)` and `MainContext`; `registry.ts` `mainContext(providers, input)` returns `{ main, watched }` and `phone.ts` sends it, wired here because no wave-1 fix owns those files. Every usable action beats a watched one, whatever its priority, so SELL and Pick up are never hidden.
+- [TF0-fix-5] contract+: `src/content/types.ts` `pickpocket.watchedAfterMs` (300 ms), in `pickpocket` rather than `net` because it is a rule about facing, timed in sim ticks, not a wire setting.
+- [TF0-fix-5] decision: a look blocks a start for **everyone** at his counter, not only the one it is aimed at, because the look's catch already takes every live grab at his stall; otherwise a second thief could start into an instant catch.
+- [TF0-fix-5] decision: a refused press is spent (no hold starts by itself once he looks away), because an armed grab that fires later would surprise the player.
+- [TF0-fix-5] decision: the pickpocket watched state reads only reach and the victim's front arc. An NPC's landed look needs no test of its own: it turns the whole body, so the arc covers it, and a test only NPCs can pass would tell a player from a shopper (E4).
+- [TF0-fix-5] finding (for TF17-fix-4 and the user): with the away glance at 3–5 s and a 1200 ms wind-up, his first look back lands 4.2–6.2 s after he leaves, but a restock trip lasts at most 4 s, so no look can land during one (only his front arc still catches). SPEC §6 says no earning method may be near-guaranteed; values left as briefed, the rerun report should measure it.
+- [TF0-fix-5] decision: tests that failed only on the old numbers now read them from the balance (`merchants/__tests__/{c4b,merchants}`, `pickpocket/__tests__/{c4,pickpocket}`, `disguise-events`); in `disguise-events` the grab's step may also hold a shopper's own `enter` event, and its pickpocket beat lasts `holdMs` + 400 ms so the hold still completes.
 
 ## 9. Final handoff (and early setup)
 
