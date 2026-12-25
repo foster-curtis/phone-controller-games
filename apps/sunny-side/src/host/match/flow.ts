@@ -396,6 +396,7 @@ export function createMatch(deps: MatchDeps): Match {
         if (phase !== 'lobby' || p.ready === ready) return;
         p.ready = ready;
         emit({ type: 'roster' });
+        emit({ type: 'ready', playerId: p.id, ready });
         sync();
         return;
       }
@@ -470,9 +471,12 @@ export function createMatch(deps: MatchDeps): Match {
       }
       persistArmed = true;
       const known = roster.byKey(playerKey);
+      let fresh: PlayerRecord | null = null;
       if (known) joinKnown(known, playerId);
-      else roster.add(playerId, playerKey, { spectating: joinsSpectating() });
+      else fresh = roster.add(playerId, playerKey, { spectating: joinsSpectating() });
       emit({ type: 'roster' });
+      // Only a brand-new player; a key restore is a return, not a hello (audio, SPEC §6.10.3).
+      if (fresh) emit({ type: 'joined', playerId });
       updateLeader();
       sync();
     },

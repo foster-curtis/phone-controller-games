@@ -49,6 +49,11 @@ export interface GameRuntime {
   view(): MatchView;
   /** Subscribe to the sim events of each fixed step (render effects: jiggle, puffs). Returns an unsubscribe. */
   onSimEvents(cb: (events: readonly SimEvent[]) => void): () => void;
+  /**
+   * Like `onSimEvents`, but called on every fixed sim step (events may be empty) with that step's
+   * raw, non-interpolated snapshot: for snapshot edges and the round clock (audio director).
+   */
+  onSimStep(cb: (events: readonly SimEvent[], snapshot: SimSnapshot) => void): () => void;
   /** Bumps on every match event / room / status change (scenes re-render when it moves). */
   readonly version: number;
   setHostVisible(visible: boolean): void;
@@ -80,6 +85,7 @@ export function createGameRuntime(opts: GameRuntimeOptions = {}): GameRuntime {
   });
 
   const simListeners = new Set<(events: readonly SimEvent[]) => void>();
+  const stepListeners = new Set<(events: readonly SimEvent[], snapshot: SimSnapshot) => void>();
   let version = 0;
   const bump = () => {
     version++;
@@ -120,6 +126,7 @@ export function createGameRuntime(opts: GameRuntimeOptions = {}): GameRuntime {
         match.handleSimEvents(events);
         for (const cb of simListeners) cb(events);
       }
+      for (const cb of stepListeners) cb(events, curr);
     }
     match.tick(STEP_MS);
   };
@@ -145,6 +152,10 @@ export function createGameRuntime(opts: GameRuntimeOptions = {}): GameRuntime {
     onSimEvents(cb) {
       simListeners.add(cb);
       return () => simListeners.delete(cb);
+    },
+    onSimStep(cb) {
+      stepListeners.add(cb);
+      return () => stepListeners.delete(cb);
     },
     get version() {
       return version;
