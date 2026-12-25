@@ -2,9 +2,10 @@
 // merchant's front arc, the customer he is attending, "serving another customer", the back shelf per
 // actor (`shelfOpenFor`), and his walk out from behind the counter round its end (never through it).
 // Pure functions of world state that import no step code, so the stall view and the hold machine can
-// ask them without an import cycle.
-import type { StallSlotDef, Vec2 } from '../../../content/types';
-import type { EntityId, Merchant, World } from '../types';
+// ask them without an import cycle. TF8-fix-6 (C5, SPEC §11 #49): `seesThief`, the one rule the catch by
+// sight, the look's catch, the stall view's `watched` and the hold machine's start refusal share.
+import type { Content, StallSlotDef, Vec2 } from '../../../content/types';
+import type { Character, EntityId, Merchant, World } from '../types';
 import { MERCHANT_TUNING as T } from './tuning';
 
 /** True when (x, y) lies within ±`arcDeg` of his facing (SPEC §7 "Merchant front arc"). */
@@ -45,6 +46,48 @@ export function servingOther(m: Merchant, actor: EntityId): boolean {
   if (t.k === 'serve' || t.k === 'show' || t.k === 'nod') return t.customer !== actor;
   if (t.k === 'fetch') return t.customer !== null && t.customer !== actor;
   return false;
+}
+
+// ---- does he see the thief (SPEC §6.6, §11 #39, #47, #49) --------------------------------------
+
+/**
+ * Ask about (SPEC §6.6, §11 #47; TF8-fix-4): he has turned back from the shelf toward the counter and
+ * is walking the item over. From that moment his sight catches as it does at the counter.
+ */
+function askTurnedBack(m: Merchant): boolean {
+  const t = m.desk?.task;
+  return t?.k === 'fetch' && t.phase === 'bring' && t.until !== undefined;
+}
+
+/**
+ * His instant catch is off for `actor`: he is serving another customer (SPEC §6.6, §11 #39), except
+ * once he turns back from an Ask about fetch, when any grab in his sight is caught (§11 #47).
+ */
+export function sightExempt(m: Merchant, actor: EntityId): boolean {
+  return servingOther(m, actor) && !askTurnedBack(m);
+}
+
+/**
+ * He sees `c` without a glance: the customer he is attending, or anyone in his front arc, unless he is
+ * serving another customer (then only the glance can catch them).
+ */
+export function inSight(
+  m: Merchant,
+  c: Pick<Character, 'id' | 'x' | 'y'>,
+  arcDeg: number,
+): boolean {
+  if (sightExempt(m, c.id)) return false;
+  return attending(m) === c.id || inFrontArc(m, c.x, c.y, arcDeg);
+}
+
+/**
+ * Would he catch a live grab by `actor` at his stall now (`MerchantsApi.seesThief`): in sight, or his
+ * look has landed (not the wind-up), which covers everyone at his counter with no exemption. Pure.
+ */
+export function seesThief(world: World, m: Merchant, actor: EntityId, content: Content): boolean {
+  const c = world.characters.find((x) => x.id === actor);
+  if (!c) return false;
+  return m.glance?.stage === 'look' || inSight(m, c, content.balance.merchants.frontArcDeg);
 }
 
 /**

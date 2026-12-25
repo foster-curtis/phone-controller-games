@@ -22,9 +22,11 @@ import {
   npcAt,
   phone,
   rig,
+  startUnseen,
   tv,
   until,
   untilDialog,
+  waiting,
   withLedger,
   type Rig,
 } from './fixtures';
@@ -56,19 +58,6 @@ function press(r: Rig, i: number, slot: number): SimEvent[] {
   return [...r.step([{ k: 'grab', player: `p${i}`, stall: BAKERY, slot }]), ...r.step()];
 }
 
-/** Keeps the bakery merchant standing behind his counter, waiting (everyone at it already served). */
-function waiting(r: Rig): Merchant {
-  const m = r.merchant(BAKERY);
-  noRestock(r);
-  r.pins.push(() => {
-    const dk = m.desk!;
-    dk.served = [...dk.queue];
-    if (dk.task.k !== 'wait' && m.shouting === null) dk.task = { k: 'wait', until: 1e9 };
-  });
-  r.run(3);
-  return m;
-}
-
 /** Positions the merchant walks through, step by step, until `done`. */
 function track(r: Rig, m: Merchant, done: () => boolean, max = 3000): Vec2[] {
   const out: Vec2[] = [{ x: m.x, y: m.y }];
@@ -87,16 +76,19 @@ const neverThroughCounter = (path: readonly Vec2[]) => {
 const caughtOf = (ev: readonly SimEvent[], p: string) =>
   phone(ev).filter((e) => e.player === p && e.e === 'holdEnd' && e.result === 'caught');
 
+// Since TF8-fix-6 (C5, §11 #49) these grabs start with his back turned: none starts while he sees it.
 describe('D1: a grab he faces is caught at once, no glance (SPEC §6.6, §11 #39)', () => {
-  it('a front-arc grab is caught on the step it starts: no wind-up, shout, alert', () => {
+  it('a live grab is caught on the step he turns to face it: no wind-up, shout, alert', () => {
     const r = rig(1);
     noGlances(r);
     const alert = vi.spyOn(guards, 'raiseAlert');
     r.browse(1, BAKERY, 0.5);
     const m = waiting(r);
     expect(inFrontArc(m, r.player(1).x, r.player(1).y, mb.frontArcDeg)).toBe(true);
-    const ev = press(r, 1, counterSlots(r)[0]!.slot);
-    expect(phone(ev)).toContainEqual(expect.objectContaining({ player: 'p1', e: 'holdStart' }));
+    const start = startUnseen(r, m, 1, counterSlots(r)[0]!.slot);
+    expect(phone(start)).toContainEqual(expect.objectContaining({ player: 'p1', e: 'holdStart' }));
+    expect(caughtOf(start, 'p1')).toEqual([]);
+    const ev = r.step(); // he turns
     expect(caughtOf(ev, 'p1')).toHaveLength(1);
     expect(tv(ev).filter((e) => e.e === 'glanceWindup' || e.e === 'glanceLook')).toEqual([]);
     expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'shout', by: m.id, at: r.player(1).id });
@@ -106,13 +98,17 @@ describe('D1: a grab he faces is caught at once, no glance (SPEC §6.6, §11 #39
   it('the customer he is walking over to serve is caught even before he faces them', () => {
     const r = rig(1);
     noGlances(r);
-    noRestock(r);
-    const m = r.merchant(BAKERY);
     r.browse(1, BAKERY, 0.97);
-    until(r, () => m.desk!.task.k === 'serve' && Math.abs(m.vx) > 0, 60);
-    const t = m.desk!.task;
-    expect(t).toMatchObject({ k: 'serve', customer: r.player(1).id, arrived: false });
-    const ev = press(r, 1, counterSlots(r)[0]!.slot);
+    const m = waiting(r);
+    m.x = r.player(1).x - 0.4; // a step along the counter to go, so walking he looks past them
+    const start = startUnseen(r, m, 1, counterSlots(r)[0]!.slot);
+    expect(phone(start)).toContainEqual(expect.objectContaining({ player: 'p1', e: 'holdStart' }));
+    r.pins.length = 0;
+    const customer = r.player(1).id;
+    m.desk!.task = { k: 'serve', customer, until: 0, arrived: false, dialog: false };
+    const ev = r.step(); // he sets off along the counter
+    expect(Math.abs(m.vx)).toBeGreaterThan(0);
+    expect(inFrontArc(m, r.player(1).x, r.player(1).y, mb.frontArcDeg)).toBe(false);
     expect(caughtOf(ev, 'p1')).toHaveLength(1);
     expect(tv(ev).filter((e) => e.e === 'glanceWindup')).toEqual([]);
   });
@@ -235,7 +231,8 @@ describe('D3: a catch by sight is a full catch (SPEC §6.6, §6.12, §11 #39)', 
     r.browse(1, BAKERY, 0.5);
     const m = waiting(r);
     const thief = r.player(1);
-    const ev = press(r, 1, counterSlots(r)[0]!.slot);
+    startUnseen(r, m, 1, counterSlots(r)[0]!.slot);
+    const ev = r.step(); // he turns
     expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'shout', by: m.id, at: thief.id });
     expect(m.pose).toBe('point');
     const chasing = () =>
@@ -349,7 +346,8 @@ describe('D13: commotion, round the counter end, restock (SPEC §6.6, §6.7, §1
     noGlances(own);
     own.browse(1, BAKERY, 0.5);
     const m = waiting(own);
-    press(own, 1, counterSlots(own)[0]!.slot);
+    startUnseen(own, m, 1, counterSlots(own)[0]!.slot);
+    own.step(); // he turns
     expect(m.shouting).not.toBeNull();
     own.run(3);
     expect(m.desk!.task.k).not.toBe('away');

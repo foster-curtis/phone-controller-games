@@ -166,6 +166,41 @@ export function backTurned(r: Rig, stall = BAKERY): Merchant {
   return m;
 }
 
+/** Merchants `waiting` keeps standing with their back turned (see `startUnseen`). */
+const BACK = new WeakSet<Merchant>();
+
+/** Keeps the bakery merchant standing behind his counter, waiting (everyone at it already served). */
+export function waiting(r: Rig): Merchant {
+  const m = r.merchant(BAKERY);
+  noRestock(r);
+  r.pins.push(() => {
+    const dk = m.desk!;
+    dk.served = [...dk.queue];
+    if (m.shouting !== null) return;
+    if (BACK.has(m)) {
+      const at = { from: 0, to: 0, until: 1e9, arrived: true, moved: true };
+      dk.task = { k: 'shelfCheck', ...at }; // where he stands, facing his shelf
+    } else if (dk.task.k !== 'wait') dk.task = { k: 'wait', until: 1e9 };
+  });
+  r.run(3);
+  return m;
+}
+
+/**
+ * TF8-fix-6 (C5, SPEC §11 #49): no grab starts while he sees the thief, so a grab the `waiting` merchant
+ * `m` is to catch starts with his back turned; the next step he turns to face his counter. Returns the
+ * events up to the turn.
+ */
+export function startUnseen(r: Rig, m: Merchant, i: number, slot: number): SimEvent[] {
+  BACK.add(m);
+  r.step();
+  r.hold(i, true);
+  const ev = r.step([{ k: 'grab', player: `p${i}`, stall: m.stall, slot }]);
+  ev.push(...r.step());
+  BACK.delete(m);
+  return ev;
+}
+
 /** TF8-fix-2: no restock trips at this stall until a test asks for one. */
 export function noRestock(r: Rig, stall = BAKERY): void {
   r.merchant(stall).desk!.restockAt = 1e9;

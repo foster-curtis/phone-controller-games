@@ -1282,7 +1282,7 @@ Rules:
   - [x] TF8-fix-3: restock route never crosses the counter (the e2e crossing was a sampling artifact; headless every-step check added)
   - [x] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
   - [x] TF8-fix-5: Ask about turn-back rolled per ask (0.5–3 s, seeded RNG) (§11 #48)
-  - [ ] TF8-fix-6: `seesThief` shared with the sight catch, `watched` in the stall view (E2, E3)
+  - [x] TF8-fix-6: `seesThief` shared with the sight catch, `watched` in the stall view (E2, E3)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1832,6 +1832,10 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF14-fix-4] decision: a press with nobody's back in reach but someone facing him is armed on the nearest such character so the machine refuses it, because that gives the raced press the same reset; a refused press also drops an earlier arm still waiting for the bit.
 - [TF14-fix-4] decision: `watchedAfterMs` is timed per facing character, not as "anyone faces him", because walking past several faces in a row would otherwise flash the button. Clocks live in the pickpocket step's per-world book (`isWatched`), and the geometry is read again live so it clears at once.
 - [TF14-fix-4] decision: `debugHooks/tf14fix4.ts` `mainContext(player)` reads the host's button state, because the e2e must hold before and after TF5-fix-4 draws the greyed button.
+- [TF8-fix-6] contract+: `MerchantsApi.seesThief` implemented (`sim/merchants/sight.ts`, with `inSight` and `sightExempt`; new merchants exports `seesThief`, `inSight`). The catch by sight uses `inSight`, the look's catch uses `seesThief` (= `inSight` or a landed look), so catch, start refusal and `watched` are one rule.
+- [TF8-fix-6] decision: `seesThief` doesn't test that the actor is at his stall, because every caller (the holds, the stall view, the catch) already asks only about a character at it; callers elsewhere must check that themselves.
+- [TF8-fix-6] decision: the stall view carries `watched` only when true, and what each character was last told is a module WeakMap (`Character` is frozen), so the view is re-sent on the step it flips; the phone router's 10 Hz cap on stall-view resends delays it by at most 100 ms.
+- [TF8-fix-6] decision: tests that grabbed in front of a facing merchant (`c4`, `c4b`, the (D1) e2e) now start the grab with his back turned and turn him (`startUnseen` in the fixtures; debug hook `faceCounter` in `debugHooks/tf8fix6.ts` beside `turnBack`), because no grab starts while he sees it once TF14-fix-4 merges; they pass with and without that refusal (checked with a local stand-in).
 
 ## 9. Final handoff (and early setup)
 

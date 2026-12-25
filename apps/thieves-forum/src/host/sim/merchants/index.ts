@@ -14,6 +14,8 @@
 // `servingGlanceIntervalMs`; while he is out he glances back at his stall every `awayGlanceIntervalMs`
 // (a look landing on a live grab there is a merchant catch); Ask about has no safe grab: no glance while
 // he fetches, and from his turn back toward the counter his sight catches any grab in his front arc.
+// TF8-fix-6 (C5, SPEC §11 #49): the catches use `seesThief` (`sight.ts`), the rule that also refuses a
+// start and sets the stall view's `watched`; the view is re-sent when that changes for a player at it.
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the bodies are the owner's.
 import type { Rng } from '@pcg/game-kit';
 import { MERCHANT_LINES } from '../../../content/merchantLines';
@@ -37,7 +39,6 @@ import {
   STEP_MS,
   type Character,
   type EntityId,
-  type Hold,
   type Merchant,
   type PlayerId,
   type SimCommand,
@@ -49,15 +50,16 @@ import { browseZoneStall, toCustomerLine } from './browse';
 import { newCommotions } from './commotion';
 import { glanceIntervalTicks, pickGlanceTarget, strongestSuspicion } from './glance';
 import {
-  attending,
   behindCounter,
   behindStall,
   endOnLine,
   inFrontArc,
+  inSight,
   outFront,
-  servingOther,
+  seesThief,
   shelfOpenFor,
   sideToward,
+  sightExempt,
 } from './sight';
 import { MERCHANT_TUNING as T } from './tuning';
 import type { AwayReason, MerchantDesk, MerchantsApi, MerchantTask } from './types';
@@ -81,7 +83,9 @@ export {
   crossesCounter,
   endOnLine,
   inFrontArc,
+  inSight,
   outFront,
+  seesThief,
   servingOther,
   shelfOpenFor,
 } from './sight';
@@ -844,18 +848,14 @@ export function glanceToward(world: World, merchant: EntityId): Vec2 | null {
  * Live grabs at his own stall that `seen` says he catches (each one a merchant catch: shout, alert,
  * item stays). No grab is safe (TF8-fix-4: the Ask about safe grab is gone, SPEC §11 #47).
  */
-function catchGrabs(
-  ctx: StepContext,
-  m: Merchant,
-  seen: (h: Hold, thief: Character) => boolean = () => true,
-): void {
+function catchGrabs(ctx: StepContext, m: Merchant, seen: (thief: Character) => boolean): void {
   const w = ctx.world;
   let caught = false;
   for (const h of [...w.holds]) {
     if (h.result !== null || h.kind !== 'grab' || h.target.k !== 'item') continue;
     if (h.target.stall !== m.stall) continue; // only at his own stall
     const c = charOf(w, h.actor);
-    if (!c || !seen(h, c)) continue;
+    if (!c || !seen(c)) continue;
     const thief = h.actor;
     holds.caught(ctx, thief); // the item never left its slot: it stays on the counter, no money lost
     m.shouting = { at: thief, until: w.tick + ctx.ticks(T.shoutMs) };
@@ -875,35 +875,13 @@ function catchGrabs(
 }
 
 /**
- * Ask about (SPEC §6.6, §11 #47; TF8-fix-4): he has turned back from the shelf toward the counter and
- * is walking the item over. From that moment his sight catches as it does at the counter.
- */
-function askTurnedBack(m: Merchant): boolean {
-  const t = desk(m).task;
-  return t.k === 'fetch' && t.phase === 'bring' && t.until !== undefined;
-}
-
-/**
- * His instant catch is off for `actor`: he is serving another customer (SPEC §6.6, §11 #39), except
- * once he turns back from an Ask about fetch, when any grab in his sight is caught (§11 #47).
- */
-function sightExempt(m: Merchant, actor: EntityId): boolean {
-  return servingOther(m, actor) && !askTurnedBack(m);
-}
-
-/**
  * Caught by sight (SPEC §6.6, §11 #39; TF8-fix-2): a live grab at his stall by someone in his front arc,
  * or by the customer he is attending, is caught at once, no glance, unless he is serving another
  * customer (then only the glance can catch them; not after an Ask about turn-back, TF8-fix-4).
  */
 function catchBySight(ctx: StepContext, m: Merchant): void {
   const arc = ctx.content.balance.merchants.frontArcDeg;
-  const who = attending(m);
-  catchGrabs(
-    ctx,
-    m,
-    (_h, c) => !sightExempt(m, c.id) && (c.id === who || inFrontArc(m, c.x, c.y, arc)),
-  );
+  catchGrabs(ctx, m, (c) => inSight(m, c, arc));
 }
 
 // ---- glance modes (TF8-fix-4, SPEC §6.6, §7, §11 #47) -----------------------------------------
@@ -1011,7 +989,8 @@ function stepGlance(ctx: StepContext, m: Merchant): void {
     const toward = towardOf(w, m);
     ctx.emit({ ch: 'tv', e: 'glanceLook', by: m.id, ...(toward ? { toward } : {}) });
   }
-  catchGrabs(ctx, m);
+  // The look: the same predicate that refuses a start and greys GRAB (SPEC §6.6, §11 #49; TF8-fix-6).
+  catchGrabs(ctx, m, (c) => seesThief(w, m, c.id, ctx.content));
   // catchGrabs may have set `shouting` (TS keeps the earlier null narrowing, so re-read it).
   const shout = m.shouting as Merchant['shouting'];
   if (shout !== null || w.tick >= m.glance.until) {
@@ -1177,7 +1156,13 @@ function completeGrabs(ctx: StepContext): void {
   }
 }
 
-/** Re-sends the stall view to every player at a stall whose tiles may have changed this step. */
+/** Whether each player character at a stall was seen by its merchant last step (bookkeeping only). */
+const WATCHED = new WeakMap<Character, boolean>();
+
+/**
+ * Re-sends the stall view to every player at a stall whose tiles may have changed this step, or whom its
+ * merchant started or stopped seeing (`StallView.watched`, SPEC §6.17, §11 #49; TF8-fix-6).
+ */
 function refreshViews(ctx: StepContext, dirty: ReadonlySet<StallId>): void {
   const w = ctx.world;
   for (const e of w.events)
@@ -1187,11 +1172,15 @@ function refreshViews(ctx: StepContext, dirty: ReadonlySet<StallId>): void {
       (dirty as Set<StallId>).add(h.target.stall);
     }
   }
-  if (dirty.size === 0) return;
   for (const c of w.characters) {
     const p = playerOf(c);
-    const at = stallAt(w, c);
-    if (p !== null && at !== null && dirty.has(at)) {
+    const at = p === null ? null : stallAt(w, c);
+    if (p === null || at === null) continue;
+    const m = w.merchants.find((x) => x.stall === at);
+    const watched = m !== undefined && seesThief(w, m, c.id, ctx.content);
+    const turned = watched !== (WATCHED.get(c) ?? false);
+    WATCHED.set(c, watched);
+    if (turned || dirty.has(at)) {
       ctx.emit({ ch: 'phone', player: p, e: 'stallView', stall: at });
     }
   }
@@ -1264,6 +1253,7 @@ export const merchants: MerchantsApi = {
   },
   isAway: (m) => m.spot === 'away',
   shelfOpenFor,
+  seesThief,
   suspect(ctx, merchant, of) {
     const m = merchantOf(ctx.world, merchant);
     if (m) suspectOf(ctx, m, of);

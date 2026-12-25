@@ -12,7 +12,7 @@ import type { Content } from '../../../../content/types';
 import { guards } from '../../guards';
 import { THEFT_HOOKS } from '../../stalls';
 import type { Merchant, SimEvent } from '../../types';
-import { glanceIntervalTicks, glanceToward, inFrontArc, merchants } from '../index';
+import { glanceIntervalTicks, glanceToward, inFrontArc, merchants, seesThief } from '../index';
 import {
   BAKERY,
   noRestock,
@@ -334,14 +334,14 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
     expect(s2!.item).toBe(s2!.stocked);
   });
 
-  it('a grab started after the turn back, in his front arc, is caught at once', () => {
+  it('from the turn back he sees everyone in his front arc: no grab starts (E2, §11 #49)', () => {
     const { r, m, turn } = asked();
-    until(r, () => r.sim.world.tick > turn, 400);
+    const sees = (i: number) => seesThief(r.sim.world, m, r.player(i).id, CONTENT);
+    until(r, () => r.sim.world.tick >= turn, 400);
+    expect([sees(1), sees(2)]).toEqual([false, false]);
+    r.step();
     expect(m.desk!.task).toMatchObject({ k: 'fetch', phase: 'bring' });
-    const p2 = r.player(2);
-    expect(inFrontArc(m, p2.x, p2.y, mb.frontArcDeg)).toBe(true);
-    const ev = press(r, 2, bySpeed(r, 'counter')[0]!.slot);
-    expect(caughtOf(ev, 'p2')).toHaveLength(1);
+    expect([sees(1), sees(2)]).toEqual([true, true]);
   });
 
   it('the item is still shown after the turn back (pinned to 3 s after the ask)', () => {

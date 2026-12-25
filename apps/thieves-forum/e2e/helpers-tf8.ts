@@ -102,3 +102,27 @@ export const merchantNow = (tv: Page, stall: number) =>
       task: m.task,
     } satisfies MerchantNow;
   }, stall);
+
+/**
+ * TF8-fix-6: `StallView.watched` of every stall view the phone receives from now on (SPEC §6.17, §11
+ * #49), read off its WebSocket (a CDP session sees the frames of a socket already open).
+ */
+export async function watchedLog(p: Phone): Promise<boolean[]> {
+  const out: boolean[] = [];
+  const cdp = await p.context.newCDPSession(p.page);
+  cdp.on('Network.webSocketFrameReceived', ({ response }) => {
+    const view = /"t":"stallView","view":\{.*/.exec(response.payloadData);
+    if (view) out.push(view[0].includes('"watched":true'));
+  });
+  await cdp.send('Network.enable');
+  return out;
+}
+
+/** TF8-fix-6: waits until the host is timing `player`'s hold (so what follows happens mid-hold). */
+export const untilHolding = (tv: Page, player: string) =>
+  expect
+    .poll(async () => (await pcg<{ activity: string }>(tv, 'character', player)).activity, {
+      timeout: 5000,
+      intervals: [16],
+    })
+    .toBe('holding');

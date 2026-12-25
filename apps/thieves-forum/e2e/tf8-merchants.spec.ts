@@ -1,14 +1,15 @@
 // Merchant C4 redesign on real phones and the TV (BUILD_PLAN TF8-fix-2; SPEC §6.6, §6.7, §11 #39, #43;
-// user C4 notes): (D1) a grab the merchant sees (the customer he is serving, or in his front arc) is
-// caught at once, no glance: THIEF! and the guard alert; (D2) while he serves another customer, a player
-// beside them grabs from the counter and sees the back shelf open, the served one doesn't; (C4b-3,
-// TF8-fix-4, §11 #47) Ask about has no safe grab: a quick grab while he fetches is kept, one still
-// running when he turns back is caught; (D13) a restock trip walks out round the counter end and behind
-// the stall for at most 4 s, and no trip out (restock, NPC call, commotion) ever goes through the
-// counter. Host debug hooks: debugHooks/slice.ts, debugHooks/merchants.ts and the `world` view's tick
-// (helpers-tf8.ts). The commotion chance and the serving and away glance intervals (C4b-1, C4b-2) are
-// unit tests (c4.test.ts, c4b.test.ts): the hooks can't stage a THIEF! shout, and the e2e round keeps
-// glances quiet.
+// user C4 notes): (D1) a running grab the merchant turns to is caught at once, no glance: THIEF! and the
+// guard alert (TF8-fix-6, §11 #49: it starts behind his back, none starts while he sees it), and (E3) the
+// phone's stall view is told when he starts and stops watching (debugHooks/tf8fix6.ts); (D2) while he
+// serves another customer, a player beside them grabs from the counter and sees the back shelf open, the
+// served one doesn't; (C4b-3, TF8-fix-4, §11 #47) Ask about has no safe grab: a quick grab while he
+// fetches is kept, one still running when he turns back is caught; (D13) a restock trip walks out round
+// the counter end and behind the stall for at most 4 s, and no trip out (restock, NPC call, commotion)
+// ever goes through the counter. Host debug hooks: debugHooks/slice.ts, debugHooks/merchants.ts and the
+// `world` view's tick (helpers-tf8.ts). The commotion chance and the serving and away glance intervals
+// (C4b-1, C4b-2) are unit tests (c4.test.ts, c4b.test.ts): the hooks can't stage a THIEF! shout, and the
+// e2e round keeps glances quiet.
 import { closeContexts, expect, pcg, test } from './helpers';
 import {
   dearestTile,
@@ -19,6 +20,8 @@ import {
   stand,
   tf8Round,
   tvLog,
+  untilHolding,
+  watchedLog,
   type MerchantNow,
   type Zone,
 } from './helpers-tf8';
@@ -46,7 +49,7 @@ function neverThroughCounter(z: Zone, path: readonly MerchantNow[]) {
   }
 }
 
-test('(D1) a grab at his counter, in his front arc, is caught at once: no glance, THIEF!', async ({
+test('(D1, E3) a grab behind his back is caught as he turns to it: no glance, THIEF!; the phone is told he is watching', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -54,42 +57,45 @@ test('(D1) a grab at his counter, in his front arc, is caught at once: no glance
   const s = stalls[0]!;
   const aId = (await pcg<{ id: number }>(tv, 'character', a)).id;
   const mId = (await pcg<{ id: number }>(tv, 'merchant', s.id)).id;
+  const watched = await watchedLog(A);
   await stand(tv, a, s.x, s.y);
-  // He comes over to A: "Just browsing", and his reply is closed; he stays facing A.
+  // He comes over to A first: "Just browsing", and his reply is closed, so no sheet covers the tiles.
   await expect(sheet(A, 'dialog')).toBeVisible({ timeout: 20_000 });
   await sheet(A, 'dialog').locator('[data-pick=browsing]').click();
   await sheet(A, 'reply').locator('[data-pick=close]').click();
   await expect(sheet(A, 'reply')).toHaveCount(0);
   await pcg(tv, 'calmMerchants', 600_000);
-  const mark = await lastSeq(tv);
-  const caught = async () =>
-    (await tvLog(tv)).some((e) => e.seq > mark && e.e === 'shout' && e.at === aId);
+  const sees = () => pcg<boolean>(tv, 'seesThief', s.id, a);
+  // Facing his counter he sees A, and the stall view says so (E3); his back turned, it clears.
+  await pcg(tv, 'faceCounter', s.id);
+  await expect.poll(sees).toBe(true);
+  await expect.poll(() => watched.at(-1), { timeout: 2000 }).toBe(true);
+  await pcg(tv, 'faceCounter', s.id, false);
+  await expect.poll(() => pcg<boolean>(tv, 'turnBack', s.id, true), { timeout: 15_000 }).toBe(true);
+  expect(await sees()).toBe(false);
+  await expect.poll(() => watched.at(-1), { timeout: 2000 }).toBe(false);
+  // A grab starts unseen; he turns round to his counter with it still running: caught by sight.
   const bag = async () => (await pcg<{ items: string[] }>(tv, 'bag', a)).items;
-  // Press while he faces his counter (not on a shelf check or refill, his back turned). A stall-view
-  // refresh mid-press can drop a press under load (tf12-slice), so press again.
-  let before = await bag();
-  // TF12-fix-3: `wait` and `callOut` face the counter too, and an idle-cycle task can start between
-  // the poll and the press, so up to 5 tries (the full-suite run was flaky with 3 and no `wait`).
-  // TF8-fix-4: not while he serves or nods to an NPC: serving another customer is no catch (D2).
-  for (let i = 0; i < 5 && !(await caught()); i++) {
-    await expect
-      .poll(async () => (await merchantNow(tv, s.id)).task, { timeout: 30_000 })
-      .toMatch(/^(idle|wait|callOut)$/);
-    before = await bag();
-    await press(A, await dearestTile(A));
-    await expect
-      .poll(caught, { timeout: 3000, intervals: [20] })
-      .toBe(true)
-      .catch(() => A.page.mouse.up());
-  }
-  await expect.poll(caught).toBe(true);
+  const before = await bag();
+  const mark = await lastSeq(tv);
+  await press(A, await dearestTile(A));
+  await untilHolding(tv, a);
+  await tv.evaluate((stall) => {
+    const api = (window as unknown as { __pcg: Record<string, (...x: unknown[]) => unknown> })
+      .__pcg;
+    api.turnBack!(stall, false);
+    api.faceCounter!(stall);
+  }, s.id);
+  const shouts = async () =>
+    (await tvLog(tv)).filter((e) => e.seq > mark && e.e === 'shout' && e.at === aId);
+  await expect.poll(async () => (await shouts()).length, { timeout: 3000 }).toBe(1);
   await A.page.mouse.up();
-  const log = (await tvLog(tv)).filter((e) => e.seq > mark);
-  const shout = log.find((e) => e.e === 'shout' && e.at === aId)!;
+  const shout = (await shouts())[0]!;
   expect(shout.by).toBe(mId);
   // No wind-up and no look before the shout: caught by sight, not by a glance.
+  const log = (await tvLog(tv)).filter((e) => e.seq > mark);
   expect(log.filter((e) => e.by === mId && /^glance/.test(e.e) && e.seq < shout.seq)).toEqual([]);
-  expect((await pcg<{ items: string[] }>(tv, 'bag', a)).items).toEqual(before);
+  expect(await bag()).toEqual(before);
   await tv.screenshot({ path: 'e2e/__screens__/tf8-fix-2-sight-catch-tv.png' });
   expect(host.errors).toEqual([]);
 });
@@ -110,19 +116,19 @@ test('(C4b-3) Ask about: a quick grab while he fetches is kept; one still live w
   const mark = await lastSeq(tv);
   await ask.first().click();
   await expect(sheet(A, 'dialog')).toHaveCount(0);
-  // He turns back a time rolled per ask in `askAboutMs` (0.5–3 s, §11 #48; 60 ticks a second at time
-  // scale 1). As soon as he is fetching, the debug hook pins the turn-back to 3 s from now (the
-  // range's top), so the quick grab below fits and the late one is still live at the turn.
+  // He turns back a time rolled per ask in `askAboutMs` (0.9–3.4 s, §11 #49; 60 ticks a second at time
+  // scale 1). As soon as he is fetching, the debug hook pushes the turn-back far off, so the quick grab
+  // below fits on a slow machine; it is pinned again once the late grab runs.
   type Pin = { rolled: number; tick: number; until: number } | null;
   let pin: Pin = null;
   await expect
-    .poll(async () => (pin = await pcg<Pin>(tv, 'pinAskTurnBack', s.id, 180)), {
+    .poll(async () => (pin = await pcg<Pin>(tv, 'pinAskTurnBack', s.id, 1200)), {
       timeout: 5000,
       intervals: [16],
     })
     .not.toBeNull();
-  const { rolled, tick, until: turn } = pin!;
-  expect(rolled - tick).toBeLessThanOrEqual(180); // the roll was in range (at most 3 s)
+  const { rolled, tick } = pin!;
+  expect(rolled - tick).toBeLessThanOrEqual(204); // the roll was in range (at most 3.4 s)
   expect(rolled).toBeGreaterThan(tick);
   const bag = async () => (await pcg<{ items: string[] }>(tv, 'bag', a)).items.length;
   const caught = async () =>
@@ -132,12 +138,10 @@ test('(C4b-3) Ask about: a quick grab while he fetches is kept; one still live w
   await expect.poll(bag, { timeout: 5000 }).toBe(1);
   await A.page.mouse.up();
   expect(await caught()).toBe(false);
-  // A second grab started just before he turns back is still running then: caught (no safe grab,
-  // SPEC §6.6, §11 #47).
-  await expect
-    .poll(async () => (await merchantNow(tv, s.id)).tick, { timeout: 5000, intervals: [16] })
-    .toBeGreaterThanOrEqual(turn - 24);
+  // A second grab is still running when he turns back: caught (no safe grab, SPEC §6.6, §11 #47).
   await press(A, await dearestTile(A));
+  await untilHolding(tv, a);
+  expect(await pcg<Pin>(tv, 'pinAskTurnBack', s.id, 6)).not.toBeNull();
   await expect.poll(caught, { timeout: 5000 }).toBe(true);
   await A.page.mouse.up();
   expect(await bag()).toBe(1);

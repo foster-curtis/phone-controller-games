@@ -10,7 +10,7 @@ import type { Content, ItemDef, ItemId, ShopId, StallId } from '../../../content
 import type { StallView, StallViewItem, ViewItemState } from '../../../shared/viewer/types';
 import type { StepContext } from '../systems';
 import type { Character, EntityId, Stall, StallSlot, World } from '../types';
-import { shelfOpenFor } from '../merchants/sight';
+import { seesThief, shelfOpenFor } from '../merchants/sight';
 import { THEFT_HOOKS } from './hooks';
 import type { StallsApi } from './types';
 
@@ -134,10 +134,12 @@ export function restock(_ctx: StepContext): void {}
 
 const itemDef = (content: Content, id: string) => content.items.find((i) => i.id === id) ?? null;
 
+const merchantOf = (world: World, stall: Stall) =>
+  stall.merchant === null ? null : (world.merchants.find((m) => m.id === stall.merchant) ?? null);
+
 /** The stall's merchant is out from behind his counter (SPEC §6.7). */
 export function merchantAway(world: World, stall: Stall): boolean {
-  const m = stall.merchant === null ? null : world.merchants.find((mm) => mm.id === stall.merchant);
-  return m?.spot === 'away';
+  return merchantOf(world, stall)?.spot === 'away';
 }
 
 /**
@@ -145,8 +147,8 @@ export function merchantAway(world: World, stall: Stall): boolean {
  * counter, or serving a customer other than `viewer` (and not at the shelf himself).
  */
 export function shelfOpen(world: World, stall: Stall, viewer: EntityId): boolean {
-  const m = stall.merchant === null ? null : world.merchants.find((mm) => mm.id === stall.merchant);
-  return m != null && shelfOpenFor(world, m, viewer);
+  const m = merchantOf(world, stall);
+  return m !== null && shelfOpenFor(world, m, viewer);
 }
 
 /**
@@ -180,7 +182,8 @@ export function packWeightOf(c: Character | null): number {
 
 /**
  * What `char` may see of `stall` now (SPEC §6.7): counter row (items brought forward included) and
- * back shelf, each tile with its price, grab time and state. Empty spots are left out.
+ * back shelf, each tile with its price, grab time and state. Empty spots are left out. `watched` (only
+ * when true) = the merchant sees `char` now, so no grab can start (§11 #49); tile states ignore it.
  */
 export function stallViewFor(
   world: World,
@@ -206,7 +209,16 @@ export function stallViewFor(
     };
     (sl.row === 'counter' ? counter : shelf).push(tile);
   }
-  return { stall: stall.id, canopy: shop.canopy, title: shop.name, counter, shelf };
+  const m = merchantOf(world, stall);
+  const watched = char !== null && m !== null && seesThief(world, m, char.id, content);
+  return {
+    stall: stall.id,
+    canopy: shop.canopy,
+    title: shop.name,
+    counter,
+    shelf,
+    ...(watched ? { watched } : {}),
+  };
 }
 
 // ---- the API -----------------------------------------------------------------------------------
