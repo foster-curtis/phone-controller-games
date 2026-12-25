@@ -126,12 +126,13 @@ describe('createMusicHost', () => {
   it('play before load and unlock waits, then starts once the engine reports unlocked', async () => {
     const { fake, eng, host, song, log, loadTone } = await setup({ unlocked: false });
     host.play(song, { level: 'lobby' });
-    expect(loadTone).toHaveBeenCalledTimes(1); // play kicks the lazy load
-    expect(await host.load()).toBe(true);
+    expect(loadTone).not.toHaveBeenCalled(); // play asks for Tone, which waits for the unlock
     expect(log.created).toBe(0);
     expect(host.playing).toBe(false);
     host.setIntensity(1); // remembered for the start
     eng.engine.unlock();
+    expect(await host.load()).toBe(true);
+    expect(loadTone).toHaveBeenCalledTimes(1);
     expect(log.created).toBe(1);
     expect(host.playing).toBe(true);
     expect(fake.transport.state).toBe('started');
@@ -142,12 +143,31 @@ describe('createMusicHost', () => {
     expect(out.gain.value).toBeCloseTo(Math.pow(10, -12 / 20), 6);
   });
 
+  it("load() doesn't reach for Tone until the engine is unlocked", async () => {
+    const { eng, host, loadTone } = await setup({ unlocked: false });
+    const loaded = host.load();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loadTone).not.toHaveBeenCalled();
+    eng.engine.unlock();
+    expect(await loaded).toBe(true);
+    expect(loadTone).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispose() while waiting for the unlock resolves load() false and never loads Tone', async () => {
+    const { eng, host, loadTone } = await setup({ unlocked: false });
+    const loaded = host.load();
+    host.dispose();
+    expect(await loaded).toBe(false);
+    eng.engine.unlock();
+    expect(loadTone).not.toHaveBeenCalled();
+  });
+
   it('stop() before the start drops the queued song', async () => {
     const { eng, host, song, log } = await setup({ unlocked: false });
     host.play(song);
-    await host.load();
     host.stop();
     eng.engine.unlock();
+    await host.load();
     expect(log.created).toBe(0);
     expect(host.playing).toBe(false);
   });

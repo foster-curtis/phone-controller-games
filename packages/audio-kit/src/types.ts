@@ -267,7 +267,10 @@ export interface MusicPlayOptions {
 }
 
 export interface MusicHost {
-  /** Dynamic-imports Tone.js (call after the lobby renders). Resolves false if it can't. Idempotent. */
+  /**
+   * Dynamic-imports Tone.js once the engine is unlocked (waits for that, so nothing makes an
+   * AudioContext before a gesture). Resolves false if it can't. Idempotent.
+   */
   load(): Promise<boolean>;
   readonly loaded: boolean;
   /** Starts the song; waits for `load()` and the engine's unlock if needed. Replaces a playing song. */

@@ -275,7 +275,7 @@ One adaptive loop plus a results sting (v1 scope, settled). Code in `src/audio/m
 - **Countdown:** the music drops under the beeps and stove clicks so the "fwhoomp" lands cleanly, then comes back at layer 0 for play.
 - **Round results:** loop fades out over about 1 bar, then a ~2 s rising pentatonic arpeggio sting plus a soft noise swell.
 - **Match winner:** a longer (~4 s) version of the sting with an extra chord at the end.
-- **Loading:** Tone.js is lazy-loaded after the lobby renders and shares the kit's AudioContext; the music starts only after the audio unlock.
+- **Loading:** Tone.js is lazy-loaded after the audio unlock (the first click or key) and shares the kit's AudioContext, so nothing makes an AudioContext before a gesture; the music starts once it has loaded.
 
 #### 6.10.7 Phones
 

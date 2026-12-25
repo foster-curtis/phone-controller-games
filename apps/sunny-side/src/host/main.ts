@@ -167,8 +167,8 @@ runtime.match.onEvent((e) => {
 });
 runtime.onSimStep((events, snapshot) => director?.onSimEvents(events, snapshot));
 
-// Unlock on the first real gesture (a click or key; Start counts), then load the music after the
-// lobby has rendered. Before that the game is silent and never errors.
+// Unlock on the first real gesture (a click or key; Start counts). The music host waits for that
+// unlock before it loads Tone.js. Before that the game is silent and never errors.
 if (engine && music) {
   const unlock = () => {
     engine?.unlock();

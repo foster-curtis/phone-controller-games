@@ -80,7 +80,16 @@ export function createMusicHost(engine: AudioEngine, options: MusicHostOptions =
     }
   };
 
-  const unsubscribe = engine.onChange(bind);
+  // Tone is imported only once the engine is unlocked: the import itself makes an AudioContext, which
+  // must not happen before a gesture (it broke page load in WebKit).
+  let releaseUnlockWait: (() => void) | null = null;
+  const unlocked = (): Promise<void> =>
+    engine.unlocked ? Promise.resolve() : new Promise((resolve) => (releaseUnlockWait = resolve));
+
+  const unsubscribe = engine.onChange(() => {
+    if (engine.unlocked) releaseUnlockWait?.();
+    bind();
+  });
 
   /** Stops the Transport, clears every event on it and disposes the song (no fade). */
   const teardown = (): void => {
@@ -134,6 +143,8 @@ export function createMusicHost(engine: AudioEngine, options: MusicHostOptions =
     load() {
       if (!loadResult) {
         loadResult = (async () => {
+          await unlocked();
+          if (disposed) return false;
           try {
             tone = await load();
           } catch {
@@ -263,6 +274,7 @@ export function createMusicHost(engine: AudioEngine, options: MusicHostOptions =
       queued = null;
       teardown();
       disposed = true;
+      releaseUnlockWait?.();
       safe(unsubscribe);
       for (const gain of stingGains) safe(() => gain.dispose());
       stingGains.clear();
