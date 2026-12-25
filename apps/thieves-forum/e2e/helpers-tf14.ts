@@ -117,3 +117,21 @@ export async function tapSnapshot(p: Phone, px: number, py: number, w: number, h
   const oy = (r.height - h * scale) / 2;
   await p.page.mouse.click(r.x + ox + px * scale, r.y + oy + py * scale);
 }
+
+/**
+ * TF14-fix-5: while `on`, the phone doesn't hear that the merchant is watching (`watched` is dropped from
+ * the stall views it parses), so its GRAB stays live and a press reaches the host as a raced tap does.
+ */
+export const hideWatched = (p: Phone, on: boolean) =>
+  p.page.evaluate((hide) => {
+    const w = window as unknown as { __hideWatched?: boolean };
+    if (w.__hideWatched === undefined) {
+      const parse = JSON.parse;
+      JSON.parse = (text, reviver) =>
+        parse(text, function (this: unknown, k: string, v: unknown) {
+          if (w.__hideWatched && k === 'watched') return undefined;
+          return reviver ? reviver.call(this, k, v) : v;
+        });
+    }
+    w.__hideWatched = hide;
+  }, on);

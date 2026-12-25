@@ -36,6 +36,8 @@ test('a pickpocket walks with a moving victim and the hold still lands', async (
   const bPurse = (await pcg<{ purse: number }>(tv, 'bag', b)).purse;
   const mark = await lastSeq(tv);
 
+  // Quarter speed until the mid-hold checks are done: on a busy machine they take longer than the hold.
+  await pcg(tv, 'setTimeScale', 0.25);
   await pressMain(A, 'pickpocket');
   await holding(tv, a);
   const x0 = (await charOf(tv, a)).x;
@@ -48,6 +50,7 @@ test('a pickpocket walks with a moving victim and the hold still lands', async (
     .toBeGreaterThan(0.5);
   expect((await charOf(tv, a)).activity).toBe('holding');
   await expect(A.page.locator('[data-role=main]')).toHaveAttribute('data-main', 'pickpocket');
+  await pcg(tv, 'setTimeScale', 1);
 
   await expect(toast(A)).toHaveText(/^(Lucky! )?\+\d+$/, { timeout: 10_000 });
   const walked = (await charOf(tv, a)).x - x0;
