@@ -168,6 +168,11 @@ export interface Glance {
   /** The character the glance is aimed at (null = a general look round). */
   at: EntityId | null;
   until: Tick;
+  /**
+   * TF0-fix-6 (SPEC §6.8, §11 #51): the PICKPOCKET hold an NPC's glance answers (the victim about to
+   * turn to the thief, or a bystander who noticed). Its look catches that hold, whoever the victim is.
+   */
+  hold?: number;
 }
 
 /** A shopper on screen: player or NPC, identical to the renderer (SPEC §6.11). */

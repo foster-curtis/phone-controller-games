@@ -181,7 +181,7 @@ const SEVEN: [string, () => unknown, unknown][] = [
   ['Back-shelf reach penalty', () => balance.grab.reachPenaltyMs, 500],
   ['Pickpocket hold', () => balance.pickpocket.holdMs, 2500],
   ['Pickpocket amount', () => [...balance.pickpocket.amount], [4, 10]],
-  ['Tip-off fee', () => balance.tip.fee, 5],
+  ['Tip-off fee', () => balance.tip.fee, 3],
   ['Wrong-grab penalty', () => balance.catch.wrongGrabPenalty, 6],
   ['Pot', () => balance.catch.potShare, 0.25],
   ["Tipper's share", () => balance.tip.share, 0.25],

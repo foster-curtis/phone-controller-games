@@ -264,7 +264,7 @@ export interface Balance {
   merchants: {
     suspicion: { glanceMult: number; decayMs: number };
     glanceIntervalMs: Range;
-    /** Half-turn warning beat, ms. */
+    /** Half-turn warning beat, ms; also the warning before he turns (TF0-fix-6, SPEC §6.6, §11 #51). */
     windupMs: number;
     /** Over-the-shoulder look, ms. */
     lookMs: number;
@@ -316,7 +316,10 @@ export interface Balance {
      * him out round the counter, with probability `chance`, to look for a random time in `ms`.
      */
     commotion: { chance: number; radius: number; ms: Range };
-    /** TF0-fix-1 (§6.6, §11 #43): a restock trip every `intervalMs` (random), at most `maxMs` long. */
+    /**
+     * TF0-fix-1 (§6.6, §11 #43): a restock trip every `intervalMs` (random), at most `maxMs` long. One
+     * that falls due waits while anyone is browsing at his counter (TF0-fix-6, §11 #52).
+     */
     restock: { intervalMs: Range; maxMs: number };
     /**
      * TF0-fix-2 (SPEC §6.6, §11 #47): while he serves another customer, his glance interval toward the

@@ -72,7 +72,9 @@ describe('economy harness', () => {
 
 describe('report math', () => {
   it('applies the §7 rule: fee ≈ 17.5 s of earnings, wrong grab a bit higher, pickpocket scaled', () => {
-    const f = proposeFees(40, 50, 10);
+    // The arithmetic, on the sheet it was written for (tip fee 5 d; the user set 3 d since, §11 #53).
+    const b = { ...CONTENT.balance, tip: { ...CONTENT.balance.tip, fee: 5 } };
+    const f = proposeFees(40, 50, 10, b);
     expect(f.tipFee.proposed).toBe(12); // 40 × 17.5 / 60 = 11.67
     expect(f.feeWindow).toEqual([10, 13.33]);
     expect(f.wrongGrab.proposed).toBe(14); // + round(12 × 0.2)

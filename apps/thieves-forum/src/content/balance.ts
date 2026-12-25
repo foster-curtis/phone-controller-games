@@ -64,7 +64,7 @@ export const balance = {
     watchedAfterMs: 300, // §7 Watched notice delay (§6.17, §11 #49)
   },
   tip: {
-    fee: 5, // §7 Tip-off fee (§6.13; 10 → 5 at C4, §11 #47)
+    fee: 3, // §7 Tip-off fee (§6.13; 10 → 5 at C4, §11 #47; → 3, §11 #53)
     share: 0.25, // §7 Tipper's share ¼ of pot
     snapshotTtlMs: 20_000, // build value: a forgotten sheet can't land a late tip (§11 #28)
     snapshotW: 960, // build value (§12.6)
@@ -121,7 +121,7 @@ export const balance = {
   merchants: {
     suspicion: { glanceMult: 2, decayMs: 20_000 }, // §7 "Just browsing" suspicion (§6.6)
     glanceIntervalMs: [5000, 10_000], // §7 Merchant base glance interval (4–8 → 5–10 s at C5, §11 #49)
-    windupMs: 1200, // §7 Merchant glance wind-up (§6.6; 700 → 1200 at C5, §11 #49)
+    windupMs: 1200, // §7 Merchant glance wind-up, and the warning before he turns (§6.6; 700 → 1200 at C5, §11 #49, #51)
     lookMs: 900, // build value: the over-the-shoulder look
     bringForwardChance: 0.15, // build value (§6.6, §10.3)
     leaveOutChance: 0.5, // build value
@@ -147,7 +147,7 @@ export const balance = {
     chance: 0.2, // §7 NPC pickpocket glance chance (§6.8; 0.25 → 0.2 at C5, §11 #49)
     robbedChance: 0.4, // §7 the same, if recently robbed (0.5 → 0.4 at C5, §11 #49)
     robbedMs: 30_000, // build value: "for a while"
-    windupMs: 1200, // §7 NPC glance wind-up, as the merchant's (§6.8; 700 → 1200 at C5, §11 #49)
+    windupMs: 1200, // §7 NPC glance wind-up, as the merchant's; also before a turn to a thief (§6.8; 700 → 1200 at C5, §11 #49, #51)
     lookMs: 800, // build value
     frontArcDeg: 60, // §7 Citizen front arc ±60°: a victim facing the thief catches (§6.8, §11 #42)
     bystanderChance: 0.15, // §7 Bystander notice, per pickpocket hold (§6.8, §11 #42)

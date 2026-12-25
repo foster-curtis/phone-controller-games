@@ -6,6 +6,7 @@
 // TF8-fix-2 (additive, SPEC §6.6, §11 #43): the Ask about trip's end tick (`fetch.until`) and the asker's
 // safe hold (`MerchantDesk.safeHold`).
 // TF0-fix-5 (additive, C5, SPEC §11 #49): `MerchantsApi.seesThief?`.
+// TF0-fix-6 (additive, C5 follow-up, SPEC §11 #51): `MerchantTurn`, `MerchantDesk.turn?`.
 // TF0-fix-2 (SPEC §11 #47): `fetch.safeFor` and `MerchantDesk.safeHold` retired (no safe grab), names kept.
 import type { Content, ItemId, Vec2 } from '../../../content/types';
 import type { StepContext } from '../systems';
@@ -28,7 +29,7 @@ export interface MerchantsApi {
   /**
    * TF0-fix-5 (SPEC §6.6, §11 #49): does he see `actor` now, so that no GRAB at his stall may start?
    * True when the catch by sight would catch a grab by `actor` this moment (front arc or the customer
-   * he attends, with the same exemptions), or while his glance is in its `look` stage (anyone at his
+   * he attends, with the same exemptions; not a character in `MerchantDesk.turn.unseen`), or while his glance is in its `look` stage (anyone at his
    * counter, no exemption, as the look's catch). A wind-up doesn't count. Pure. Implemented by
    * TF8-fix-6; the hold machine (TF14-fix-4) calls it when present, else nothing blocks a start.
    */
@@ -116,6 +117,17 @@ export type MerchantTask =
    */
   | { k: 'refill'; phase: 'fetch' | 'carry'; slot: number; item: ItemId; until: Tick };
 
+/**
+ * TF0-fix-6 (SPEC §6.6, §11 #51): the warning before he turns to customers he doesn't see yet. It runs
+ * with `Merchant.glance = { stage: 'windup', at: null }`; he keeps his facing, then turns, with no look.
+ */
+export interface MerchantTurn {
+  /** The tick he turns: `merchants.windupMs` after the warning starts. */
+  until: Tick;
+  /** Customers this turn would let him see: until `until` his sight neither catches nor blocks them. */
+  unseen: EntityId[];
+}
+
 export interface MerchantDesk {
   /** Customers at his counter (browsing or mid-grab at his stall), in arrival order. */
   queue: EntityId[];
@@ -124,6 +136,8 @@ export interface MerchantDesk {
   task: MerchantTask;
   /** A shelf slot he left on the counter (SPEC §6.6); he returns it when he comes back. */
   leftOut: number | null;
+  /** TF0-fix-6 (SPEC §6.6, §11 #51): the turn warning running now. Set by TF8-fix-7. */
+  turn?: MerchantTurn | null;
   /** TF0-fix-1: his next restock trip is due at this tick (SPEC §6.6, `merchants.restock`). */
   restockAt?: Tick;
   /**

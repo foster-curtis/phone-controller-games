@@ -218,9 +218,11 @@ describe('TF17-fix-2: the Ask about window and the second-report comparison (SPE
   });
 
   it('says whether the applied §7 values still fit the rule, and advises keeping them (§11 #48)', () => {
-    expect(feeVerdict(proposeFees(17, 20, 10))).toMatch(/still fit/);
-    expect(feeVerdict(proposeFees(13.7, 20, 10))).toMatch(/would now propose tip fee 4 d/);
-    expect(feeVerdict(proposeFees(6.9, 9, 10))).toContain(KEPT_NOTE);
+    // The rule on the 5 d sheet it was checked against (the user set 3 d since, §11 #53).
+    const b = { ...CONTENT.balance, tip: { ...CONTENT.balance.tip, fee: 5 } };
+    expect(feeVerdict(proposeFees(17, 20, 10, b))).toMatch(/still fit/);
+    expect(feeVerdict(proposeFees(13.7, 20, 10, b))).toMatch(/would now propose tip fee 4 d/);
+    expect(feeVerdict(proposeFees(6.9, 9, 10, b))).toContain(KEPT_NOTE);
     expect(KEPT_NOTE).toMatch(/keep.*5 d.*6 d.*4–10 d/);
   });
 
@@ -229,7 +231,7 @@ describe('TF17-fix-2: the Ask about window and the second-report comparison (SPE
       buildReport(runWith({ askWindow: { attempts: 20, success: 12, gained: 120 } })),
       'test',
     );
-    expect(md).toMatch(/Tip-off fee \| 5 d \| 2 d/);
+    expect(md).toMatch(/Tip-off fee \| 3 d \| 2 d/);
     expect(md).toContain('## Pickpocketing and Catch!, looked into');
     expect(md).toMatch(/Pots booked to it \(count, coins\) \| 119, 1084 d \| 152, 1035 d/);
     expect(md).toContain(KEPT_NOTE);

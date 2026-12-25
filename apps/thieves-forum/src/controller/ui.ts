@@ -17,7 +17,7 @@ export function btn(
   return b;
 }
 
-/** "5 d": denarii in mono digits (SPEC §6.0). */
+/** "3 d": denarii in mono digits (SPEC §6.0). */
 export function money(n: number): string {
   return `${n} d`;
 }

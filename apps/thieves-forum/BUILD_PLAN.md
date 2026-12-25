@@ -1146,6 +1146,86 @@ owner's acceptance + one unit test per decision named after the E-number + the e
 | 2 | TF15-fix-5 | sonnet | E2, E3 | How to play cards 3–4: copy (SPEC §6.19 outline) and scenes | `src/content/rules.ts`, `src/host/ui/rules/**`, `src/host/scene/rules/**`, `e2e/tf15-*` |
 | 2 | TF17-fix-4 | opus | E1, E2 | Bots never start while seen and use the longer wind-up; report rerun at the new values; flag any method > 70%, the restock trip in particular (§8 `[TF0-fix-5]` finding) | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
 
+#### C5 follow-up (2026-12-25)
+
+The user answered the three questions left by the C5 report (SPEC §11 #51–#53, verbatim there): merchants
+and shoppers warn before they turn, no restock trip while someone is at the counter, tip-off fee 3 d.
+TF0-fix-6 wrote the rules, the contracts and the fee (§8 `[TF0-fix-6]`). Hold times and glance values don't
+change.
+
+- **F1 merchant turn warning (SPEC §6.6, its table):** before his own move lets him see a customer at his
+  counter he didn't see, he gives the glance's wind-up (`merchants.windupMs`), body still, aimed at the middle
+  of his counter; no catch by that turn meanwhile, a start is allowed; then he turns and the catch by sight
+  applies. Same for shoppers and players at the counter, stealing or not. Known end = the last 1200 ms of what
+  he is doing (Ask about: of the rolled time, at least 1200 ms); unknown end = he waits it out first.
+- **F2 restock (SPEC §6.6):** a due trip waits until nobody, player or shopper, is at his counter.
+- **F3 shopper turn warning (SPEC §6.8):** an NPC victim about to turn its front arc onto the thief holding on
+  it glances first (wind-up, then look); a bystander whose roll passes does the same. Never without a live
+  PICKPOCKET hold, never on a player's character, and no delay to a player's movement.
+- **F4 disguise (SPEC §6.11):** no tell on an ordinary shopper turn; a merchant's never points at a character.
+- **F5 fee:** tip-off 3 d (done here).
+
+Wave 1 runs in parallel (Owns disjoint), wave 2 in parallel after wave 1 is merged. Acceptance = the owner's
+acceptance + one unit test per decision named after the F-number + the e2e named.
+
+| Wave | Fix | Model | Decisions | Scope | Owns |
+| --- | --- | --- | --- | --- | --- |
+| 1 | TF8-fix-7 | opus | F1, F2, F4 | The merchant warning in the sim (`MerchantDesk.turn`, one predicate in `sight.ts`) and on the TV (no settle back after it), and the restock wait | `src/host/sim/merchants/**`, `src/host/sim/stalls/**`, `src/host/sim/holds/__tests__/seen-merchant.test.ts`, `src/host/__tests__/disguise-events.test.ts`, `src/host/scene/market.ts`, `src/host/debugHooks/tf8fix7.ts`, `e2e/tf8-*`, `e2e/tf12-*` |
+| 1 | TF14-fix-7 | opus | F3, F4 | Victim and bystander warnings through the existing `Npc.glance` (`Glance.hold`) | `src/host/sim/pickpocket/**`, `src/host/sim/movement.ts`, `src/host/debugHooks/tf14fix7.ts`, `e2e/tf14-*` |
+| 1 | TF2-fix-3 | sonnet | — | Headless sim tests that hit Vitest's 5 s limit on a loaded machine | `src/host/sim/npc/__tests__/alleys.test.ts`, `src/host/sim/npc/__tests__/npc.test.ts`, `src/host/sim/__tests__/sim.test.ts` |
+| 2 | TF15-fix-6 | sonnet | F1, F3 | How to play: card 4 copy, scenes of cards 4 and 5 | `src/content/rules.ts`, `src/host/ui/rules/**`, `src/host/scene/rules/**`, `e2e/tf15-*` |
+| 2 | TF17-fix-5 | opus | F1–F3, F5 | Bots under the new rules, report rerun | `src/host/sim/bots/**`, `scripts/economy.ts`, `docs/economy-report.md` |
+
+Briefs (what the scope column can't hold):
+
+- **TF8-fix-7.**
+  - The rule is about *his* change: compare who he sees at his counter before and after his own step, at the
+    customers' current places. A customer who walks into his front arc gets no warning (as now), nor does one
+    who arrives the step he turns to them.
+  - When a turn comes due unannounced, keep his old facing and stand him still until `turn.until`. Any task
+    deadline that would run out meanwhile (a player's dialog) moves back by the same time.
+  - The serving exemption ends only when the warning does. Customers he already saw stay seen, so their GRAB
+    stays greyed.
+  - A trip out warns once, before he starts home; that warning covers him until he is back at his counter.
+    A restock trip's comes at the counter end, once he is behind the counter again, so `restock.maxMs` still
+    holds.
+  - A turn due during a glance waits for the look to end, then needs no warning. A shout: nobody else is seen
+    for `windupMs`.
+  - Letting go during it counts as a close call like any wind-up (`lifecycle` reads `Merchant.glance`; check it).
+  - Scene: `windup` → `none` follows his facing at once; the 400 ms settle back plays only after a look.
+  - Unit tests: every row of the SPEC §6.6 table; a shopper and a player at the same spot give the same
+    warning, whether or not a hold runs; `toward` is never a character's position; a due restock waits for a
+    shopper and for a player, then goes. e2e: hold through a warning = caught, let go = not caught.
+- **TF14-fix-7.**
+  - Snap turns come from two places: the `npc` step (`faceStall`) and the `movement` step (facing from
+    velocity, after `pickpocket`). The turned body must not reach the TV before the wind-up, so the movement
+    one needs a hook in `movement.ts` (a registry like `POSE_OVERRIDES` fits), for NPCs with a live hold on
+    them only. Player characters must go through unchanged; test that.
+  - The victim keeps its facing during the wind-up, so the hold stays valid and may complete.
+  - A pending glance plan for that hold is spent; a victim already glancing gives no second one. At most one
+    bystander warns per hold; its look catches `Glance.hold`.
+  - The thief walking round into someone's front arc isn't the shopper's turn: as now.
+  - A release during a bystander's wind-up is a close call too.
+  - Unit tests: each kind of victim turn (stop and look, reverse, retarget, arrive at a stall, leave one)
+    warns first, and catches only a hold still running at the look; the bystander the same; over a seeded
+    round with no pickpocket hold no shopper ever winds up; a player victim and a player bystander never do.
+    e2e: walk with a victim, it warns, let go = no shout.
+- **TF2-fix-3.** They simulate whole rounds (1–3 s each on an idle machine) under a wall-clock limit that has
+  nothing to do with what they check. Set a file-level limit (`vi.setConfig({ testTimeout: 30_000 })`) with a
+  comment saying why, and split tests that loop over seeds into one test per seed where the assertion is per
+  seed. Keep every assertion, seed, player count and simulated length; don't change `vitest.config.ts`. Prove
+  it: run the three files while the machine is loaded (for example two full unit runs side by side).
+- **TF15-fix-6.** Card 4's scene turns the shopper round with no tell ("FACES YOU = CAUGHT") and card 5's
+  merchant turns back from the shelf with none: both show the wind-up first, by the scenes' own glance
+  helper, with LET GO! where the thief lets go. Card 4 copy per the §6.19 outline, max 160 characters.
+- **TF17-fix-5.**
+  - Bots let go on turn warnings and on bystanders' wind-ups. Play a second policy too, which holds on when
+    its bar will fill before he turns, and judge the ~70% line on it: people will learn that quickly.
+  - Add before and after sections for this follow-up; say how many wind-ups a round now shows on the TV.
+  - Replace the old 5 d in `KEPT_NOTE` and `c5.ts` with the user's 3 d (§11 #53). `proposeFees` takes "a bit
+    higher" from the current 6 d ÷ tip fee, which is now +100%; make that margin its own number (+20%).
+  - Watch the methods named in §8 `[TF0-fix-6]`; propose one fix each if over the line, apply none.
+
 ## 4. Subagent brief template
 
 ```text
@@ -1231,6 +1311,7 @@ Rules:
   - [x] TF0-fix-2: C4 second report recorded (SPEC §6.6, §6.7, §6.19, §7, §11 #47, §12), tip fee 5, wrong grab 6, pickpocket 4–10, serving/away glance keys, follow-ups planned
   - [x] TF0-fix-3: C4 third pass recorded (SPEC §6.5, §6.6, §6.7, §7, §11 #48, §12): grab base +500 ms, Ask about turn-back 0.5–3 s (`askAboutMs` a range), fees kept
   - [x] TF0-fix-5: C5 notes recorded (SPEC §6.5–§6.8, §6.17, §6.19, §7, §10.7, §11 #49, §12): easier stealing values, watched-state contracts, C5 fix wave planned
+  - [x] TF0-fix-6: C5 follow-up recorded (SPEC §6.6–§6.8, §6.11, §6.17, §6.19, §7, §11 #51–#53, §12): turn warnings designed, contracts, tip fee 3 d, follow-up wave planned
   - [x] Content data: balance (every §7 value), items, shops, layout + tests
   - [x] Contracts: messages, hold, viewer, blob-transfer types, sim types/snapshot/systems/events, match + TvView, sfx + AudioMap
   - [x] Subsystem stubs, LICENSES.json + test, devDeps + lockfile
@@ -1249,6 +1330,7 @@ Rules:
   - [x] Player movement + shared outfits + tests
   - [x] `crowd` and `bench` scripts (bench numbers logged in §8)
   - [x] Merged to `thieves-forum` and pushed
+  - [ ] TF2-fix-3: `alleys`, `npc` and `sim` tests no longer time out under load, same assertions
 - **TF3**
   - [x] Latency simulator + host hold machine + tests
   - [x] Phone estimator + catch grace + hot hands + tests
@@ -1283,6 +1365,7 @@ Rules:
   - [x] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
   - [x] TF8-fix-5: Ask about turn-back rolled per ask (0.5–3 s, seeded RNG) (§11 #48)
   - [x] TF8-fix-6: `seesThief` shared with the sight catch, `watched` in the stall view (E2, E3)
+  - [ ] TF8-fix-7: merchant warns before he turns; no restock trip while anyone is at the counter (F1, F2, F4)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1323,6 +1406,7 @@ Rules:
   - [x] TF14-fix-4: no GRAB or PICKPOCKET start while seen, greyed PICKPOCKET context, same for NPC and player victims (E2–E4)
   - [x] TF14-fix-5: start refusal tested with the real merchant (unit + e2e), refusal wording aligned with what's built
   - [x] TF14-fix-6: a refused start clears the phone's hold bar at once, thumb still down, no toast (C5 fix wave)
+  - [ ] TF14-fix-7: a pickpocket victim or bystander warns before it turns to the thief (F3, F4)
   - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1334,6 +1418,7 @@ Rules:
   - [x] User re-approved C3 (redesign copy)
   - [x] TF15-fix-4: Distract card copy + scene for the Ask about rule (no safe grab, caught on turn-back; §11 #47)
   - [x] TF15-fix-5: How to play cards 3–4 for the no-start rule (E2, E3)
+  - [ ] TF15-fix-6: How to play cards 4–5 show the turn warning (F1, F3)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
   - [x] Round transition + 3 rounds + podium + Play again
@@ -1351,6 +1436,7 @@ Rules:
   - [x] User approved C4 (applied values + rerun report) (2026-12-25, with changes: tip fee 5 → 3 d, a warning before merchants and shoppers turn, no restock while anyone is at his counter; C5 follow-up)
   - [x] TF17-fix-3: rerun the report on the §11 #48 rules (grab +500 ms, random turn-back), bots can't know the turn-back, harness grab times from its content, pickpocket and Catch! drops explained; fees kept until C5
   - [x] TF17-fix-4: bots under the C5 rules, report rerun (E1, E2)
+  - [ ] TF17-fix-5: bots under the C5 follow-up rules, report rerun (F1–F3, F5)
 - **TF18**
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (TF16 outfit wiring merged)
   - [x] Merged to `thieves-forum` and pushed
@@ -1852,6 +1938,15 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17-fix-4] finding (for the user, nothing applied): by the bots, stealing did not get easier at C5 (three skills: counter 51 → 44%, back shelf 24 → 20%, Ask about 55 → 50%, pickpocket 46 → 44%). Glance catches fell a lot, but about 9 in 10 catches come from him or the victim turning round, with no warning, and longer holds give that more time. Grab base 1200 ms with a 2200 ms pickpocket is back at about the pre-C5 level (53 / 20 / 58 / 47%).
 - [TF17-fix-4] finding: the `[TF0-fix-5]` restock point holds: no look lands on any of 3580 trips, so a counter grab begun as he leaves is safe (it was before C5 too), but a player was at the counter for only 125 of them, and grabs begun while he was out succeed 8% of 13. Its back shelf now opens for less time than the shortest shelf grab takes. Proposed fix (tested, not applied): he doesn't set off while anyone browses his counter.
 - [TF17-fix-4] decision: no changeset: bots, report and script only, as TF17.
+- [TF0-fix-6] contract+: `src/host/sim/merchants/types.ts` `MerchantTurn` and `MerchantDesk.turn?`, `src/host/sim/types.ts` `Glance.hold?`; both optional and unused until TF8-fix-7 and TF14-fix-7. `src/content/types.ts` comments only.
+- [TF0-fix-6] decision: no balance key for the turn warning: it is `merchants.windupMs` / `npcGlance.windupMs`, because the point is one tell and two numbers could drift apart.
+- [TF0-fix-6] decision: a shopper warns only in answer to a live PICKPOCKET hold, because players' characters have no tell, so a tell on ordinary turns would mark everyone who turns without one as a player. What stays as today: a shopper that glances or shouts is shown to be an NPC, and a victim that turns on a visible pickpocket without either is shown to be a player.
+- [TF0-fix-6] decision: a merchant's warning runs for whoever is at the counter, stealing or not, because one shown only for a thief would tell the room a theft is on. Customers who arrive as he turns to them are left out (they can't have a grab running), which cut the warnings by about a quarter in the trial.
+- [TF0-fix-6] decision: the warning sits inside a pause whose end is known instead of after it, because adding 1200 ms would lengthen every window and make holding on through a warning pay more (trial, bots that hold on: counter grabs 67% with it added, 63% inside).
+- [TF0-fix-6] prediction (a throwaway trial of F1 and F3 in the sim, not committed; 20 seeds, 4 bots, skill 0.5 unless said; without F2 and the once-per-trip rule): caught on the spot: counter grabs 39 → 3%, back shelf 36 → 6%, pickpockets 16 → 5%. Success with today's bots, which let go at every warning: counter 43 → 47%, back shelf 22 → 20%, Ask about 55 → 36%, pickpocket 43 → 44%; so most catches become safe let-gos. Bots that hold on when the bar will fill first: counter 61%, back shelf 25%, Ask about 51%, pickpocket 47%. Thief net 6.3 → 9–10 d/min.
+- [TF0-fix-6] finding (for TF17-fix-5 and the user): with bots that hold on, two counter windows came out at or over the ~70% line: he serves another customer (74% of 57 at skill 0.5, 70% of 30 at 0.8) and he is at the counter not facing you (74% of 47, 70% of 46). Commotion counter grabs were already over it (82% of 11 in the C5 report). If the rerun confirms it, the shorter serving glance interval is the first lever.
+- [TF0-fix-6] finding: the TV shows more head turns: about 45 wind-ups a round at 4 players before, with nobody stealing; the trial added about 78 merchant warnings (at 8 players about 120, on 80), roughly 40% of them on trips out, which the once-per-trip rule then cuts. The swoosh sound plays for each; judge both at the next playtest.
+- [TF0-fix-6] decision: tests of the report's fee arithmetic pass a 5 d sheet, because the rule reads its margins off the current fees and they test the rule, not the fee. `KEPT_NOTE`, `c5.ts` and the report still say 5 d until TF17-fix-5 reruns it.
 - [TF0-fix-4] decision: SPEC §12.8 follows the kit on loading Tone.js: the kit's music host imports it only after the unlock gesture (`music/host.ts`), not "after the lobby renders" as the TF19 entry says, because the merged kit wins and TF19 needs no loader of its own.
 - [TF0-fix-4] decision: SPEC §12.8 names `PlayOptions.pan`, which the kit as merged does not have yet, because TF19a adds it before TF19 uses it.
 - [TF0-fix-4] decision: SPEC §6.20 limits one-shots to the round, with the faint crowd and no one-shots in the lobby and How to play, because the §11 song table already says so.
