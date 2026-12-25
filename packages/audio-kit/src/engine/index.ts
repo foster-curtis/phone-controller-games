@@ -1,8 +1,8 @@
 // Audio engine (SPEC §6.10, PLATFORM decision #14): one AudioContext, unlock, busses, caps,
 // scaled / delayed play, layered + sequence scheduling on the audio clock, ducking, pause.
 //
-// Graph: voice gain → sfx (or music) gain; music gain → duck gain → master; master → limiter →
-// destination. Every source is started with `start(when)` on the audio clock (no timers), and
+// Graph: voice gain → (panner, if the play has a pan) → sfx (or music) gain; music gain → duck
+// gain → master; master → limiter → destination. Every source is started with `start(when)` on the audio clock (no timers), and
 // kept in a live set until 'ended', so stopAll() also cancels steps that haven't started yet.
 // Nothing here throws: a missing or broken Web Audio means silence.
 import { entryKind } from '../bank';
@@ -36,6 +36,7 @@ interface Voice {
   readonly priority: number;
   readonly order: number;
   readonly gain: GainNode;
+  readonly panner: StereoPannerNode | null;
   readonly sources: Set<AudioBufferSourceNode>;
 }
 
@@ -252,10 +253,24 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
     v.sources.clear();
     try {
       v.gain.disconnect();
+      v.panner?.disconnect();
     } catch {
       // ignore
     }
     voices.delete(v);
+  }
+
+  /** A panner feeding `bus`, or null to play centered (no pan asked, or no StereoPannerNode). */
+  function pannerFor(c: AudioContext, pan: number, bus: AudioNode): StereoPannerNode | null {
+    if (pan === 0) return null;
+    try {
+      const panner = c.createStereoPanner();
+      panner.pan.value = pan;
+      panner.connect(bus);
+      return panner;
+    } catch {
+      return null;
+    }
   }
 
   /** Makes room for one voice at `priority`; false if every voice outranks it. */
@@ -319,8 +334,10 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
     const gain = ctx.createGain();
     gain.gain.value = volume;
     const bus = gainOf(tuning?.bus === 'music' ? 'music' : 'sfx');
-    if (bus) gain.connect(bus);
-    const voice: Voice = { cue: id, priority, order: order++, gain, sources: new Set() };
+    const pan = Math.min(1, Math.max(-1, finiteOr(opts.pan, 0)));
+    const panner = bus ? pannerFor(ctx, pan, bus) : null;
+    if (bus) gain.connect(panner ?? bus);
+    const voice: Voice = { cue: id, priority, order: order++, gain, panner, sources: new Set() };
     voices.add(voice);
 
     for (const { part, buffer } of parts) {

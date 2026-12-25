@@ -256,6 +256,74 @@ describe('scheduling on the audio clock', () => {
   });
 });
 
+describe('stereo pan', () => {
+  const voiceGain = (src: FakeSource) => src.connections[0]!;
+
+  it('puts one panner between the voice gain and its bus, shared by every layer', async () => {
+    const { fake, engine } = await unlocked();
+    const n = fake.sources.length;
+    expect(engine.play('click', { pan: -0.4 })).toBe(true);
+    const [a, b] = newSources(fake, n);
+    expect(fake.panners).toHaveLength(1);
+    const panner = fake.panners[0]!;
+    expect(panner.pan.value).toBe(-0.4);
+    expect(voiceGain(b!)).toBe(voiceGain(a!));
+    expect(voiceGain(a!).connections).toEqual([panner]);
+    expect(panner.connections).toEqual([engine.bus('sfx')]);
+
+    engine.play('hiss', { pan: 0.4 }); // a music-bus cue pans into the music bus
+    expect(fake.panners[1]!.connections).toEqual([engine.bus('music')]);
+  });
+
+  it('clamps out-of-range pan', async () => {
+    const { fake, engine } = await unlocked();
+    engine.play('thump', { pan: 3 });
+    engine.play('thump', { pan: -3 });
+    expect(fake.panners.map((p) => p.pan.value)).toEqual([1, -1]);
+  });
+
+  it('makes no node for pan 0, no pan or a non-finite pan', async () => {
+    const { fake, engine } = await unlocked();
+    for (const pan of [0, undefined, NaN, Infinity, -Infinity]) {
+      const n = fake.sources.length;
+      expect(engine.play('thump', { pan })).toBe(true);
+      expect(voiceGain(newSources(fake, n)[0]!).connections).toEqual([engine.bus('sfx')]);
+    }
+    expect(fake.panners).toHaveLength(0);
+  });
+
+  it('plays centered where createStereoPanner is missing or throws', async () => {
+    for (const createStereoPanner of [
+      undefined,
+      () => {
+        throw new Error('NotSupportedError');
+      },
+    ]) {
+      const { fake, engine } = await unlocked();
+      Object.assign(fake, { createStereoPanner });
+      const n = fake.sources.length;
+      expect(engine.play('beep', { pan: 0.5 })).toBe(true);
+      const src = newSources(fake, n)[0]!;
+      expect(src.startAt).not.toBeNull();
+      expect(voiceGain(src).connections).toEqual([engine.bus('sfx')]);
+    }
+  });
+
+  it("keeps a panned sequence's step times, and drops the panner with the voice", async () => {
+    const { fake, engine } = await unlocked();
+    fake.currentTime = 1;
+    const n = fake.sources.length;
+    engine.play('count', { pan: 0.8 });
+    const starts = newSources(fake, n).map((s) => s.startAt!);
+    [1, 2, 2.02, 3.95].forEach((at, i) => expect(starts[i]).toBeCloseTo(at, 9));
+    expect(starts).toHaveLength(4);
+    expect(fake.panners).toHaveLength(1);
+    expect(fake.panners[0]!.disconnected).toBe(false);
+    fake.advance(3.5);
+    expect(fake.panners[0]!.disconnected).toBe(true);
+  });
+});
+
 describe('amount scaling', () => {
   it('maps amount 0..1 through the scale ranges', async () => {
     const { fake, engine } = await unlocked();
