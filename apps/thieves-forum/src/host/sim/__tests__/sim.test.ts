@@ -1,12 +1,16 @@
 // The sim core and crowd (SPEC §6.2, §6.10, §6.11, §12.3, §12.9): determinism, churn tolerance, entries
 // only, separation, the disguise shape of the view.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTENT } from '../../../content';
 import { bandFor, plannedNpcs } from '../npc';
 import { CHARACTER_VIEW_KEYS } from '../snapshot';
 import { SIM_HZ } from '../types';
 import { createSim } from '../world';
 import { quietSim, roundStart, stickDriver } from './helpers';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-3).
+vi.setConfig({ testTimeout: 30_000 });
 
 const b = CONTENT.balance;
 const OPENING = Math.round((b.match.openingMs / 1000) * SIM_HZ);

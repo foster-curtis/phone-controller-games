@@ -1330,7 +1330,7 @@ Rules:
   - [x] Player movement + shared outfits + tests
   - [x] `crowd` and `bench` scripts (bench numbers logged in §8)
   - [x] Merged to `thieves-forum` and pushed
-  - [ ] TF2-fix-3: `alleys`, `npc` and `sim` tests no longer time out under load, same assertions
+  - [x] TF2-fix-3: `alleys`, `npc` and `sim` tests no longer time out under load, same assertions
 - **TF3**
   - [x] Latency simulator + host hold machine + tests
   - [x] Phone estimator + catch grace + hot hands + tests

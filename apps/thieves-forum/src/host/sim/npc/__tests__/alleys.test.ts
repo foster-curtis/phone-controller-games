@@ -2,7 +2,7 @@
 // meeting oncoming traffic never enters head-on (it goes round or waits beside the mouth), a waiter
 // stays out of the mouth and goes in once the alley clears, oncoming players count like NPCs, and
 // most NPCs go round rather than wait.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Vec2 } from '../../../../content/types';
 import { CONTENT } from '../../../../content';
 import { quietSim, roundStart, stickDriver } from '../../__tests__/helpers';
@@ -11,6 +11,10 @@ import { TUNING } from '../../tuning';
 import type { Character, PlayerInput } from '../../types';
 import { SIM_HZ } from '../../types';
 import { createSim } from '../../world';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-3).
+vi.setConfig({ testTimeout: 30_000 });
 
 const R = CONTENT.layout.alleys[0]!.rect;
 const CX = R.x + R.w / 2;

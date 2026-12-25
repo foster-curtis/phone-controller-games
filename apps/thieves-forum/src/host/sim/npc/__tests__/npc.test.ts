@@ -1,6 +1,6 @@
 // The NPC shopper (SPEC §6.10): state machine edges (technique 1), steering (technique 2), detours and
 // forgetting (3), personality (4), human moments (5) and the mind's rolls.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rngStream } from '@pcg/game-kit';
 import { CONTENT } from '../../../../content';
 import { quietSim, stepUntil } from '../../__tests__/helpers';
@@ -9,6 +9,10 @@ import { SIM_HZ } from '../../types';
 import { chaseCoin, npc, NPC_HOOKS } from '..';
 import { TUNING } from '../../tuning';
 import { customerSpot } from '../../nav';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-3).
+vi.setConfig({ testTimeout: 30_000 });
 
 const b = CONTENT.balance;
 const noBuy = NPC_HOOKS.buy;
