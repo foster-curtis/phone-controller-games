@@ -5,16 +5,22 @@
 // lobby → results → lobby.
 import { rngStream } from '@pcg/game-kit';
 import type { HostRoom, PeerChange } from '@pcg/net-client';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BTN_DIVE, CTM_PROTOCOL, type HostMsg, type PhoneMsg } from '../../shared/messages';
-import type { CueName } from '../../shared/sfx';
+import type { CueName, Sfx } from '../../shared/sfx';
 import { CHASE_TURN, wrapAngle } from '../../shared/input/steering';
 import { decodeSnapshot } from '../../shared/viewer/codec';
 import { createGame, type GameView, type LiveRound } from '../game';
 import { createHostNet, type HostClientLike } from '../net';
 import type { TimerEnv } from '../timers';
 
-function harness(opts: { timeScale?: number; yaw?: number } = {}) {
+interface HarnessOptions {
+  timeScale?: number;
+  yaw?: number;
+  sfx?: Partial<Sfx>;
+}
+
+function harness(opts: HarnessOptions = {}) {
   let t = 0;
   const msgCbs: ((from: string, d: unknown) => void)[] = [];
   const peerCbs: ((c: PeerChange) => void)[] = [];
@@ -51,7 +57,7 @@ function harness(opts: { timeScale?: number; yaw?: number } = {}) {
   const game = createGame({
     net: createHostNet(client),
     view,
-    sfx: { unlock() {}, cue: (c) => cues.push(c), music() {}, unlocked: false },
+    sfx: { unlock() {}, cue: (c) => cues.push(c), music() {}, unlocked: false, ...opts.sfx },
     rng: rngStream(1, 'room'),
     now: () => t,
     timeScale: opts.timeScale ?? 1,
@@ -85,7 +91,7 @@ function harness(opts: { timeScale?: number; yaw?: number } = {}) {
 }
 
 /** Three phones in, ready, started (the first Start shows How to play, skipped). */
-function started(opts?: { timeScale?: number; yaw?: number }) {
+function started(opts?: HarnessOptions) {
   const h = harness(opts);
   for (const [id, name] of [
     ['p1', 'Sam'],
@@ -100,6 +106,8 @@ function started(opts?: { timeScale?: number; yaw?: number }) {
   const round = h.game.round()!;
   return { ...h, round };
 }
+
+afterEach(() => void vi.restoreAllMocks());
 
 describe('host wiring', () => {
   it('answers a join with joined and the lobby screen; an old phone gets outdated', () => {
@@ -249,5 +257,26 @@ describe('host wiring', () => {
     h.advance(600);
     expect(h.game.room.state.phase).toBe('caught');
     expect(h.cues).toContain('netWhoosh');
+  });
+
+  it.each(['music', 'cue'] as const)('a throwing sfx.%s() never stops the round', (method) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const boom = new Error('audio broke');
+    const h = started({
+      timeScale: 4,
+      sfx: {
+        [method]: () => {
+          throw boom;
+        },
+      },
+    });
+    h.advance(4000); // intro, head start, GO
+    expect(h.game.room.state.phase).toBe('chase');
+    for (const id of h.round.keeperIds) expect(h.lastScreen(id)?.kind).toBe('keeper');
+    expect(log).toHaveBeenCalledWith(expect.any(String), boom);
+    // Through the speed-ups and time up, back to the lobby.
+    h.advance(30_000);
+    expect(h.game.room.state.lastRecord?.outcome).toBe('timeUp');
+    expect(h.game.room.state.phase).toBe('lobby');
   });
 });

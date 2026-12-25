@@ -193,8 +193,22 @@ export function createGame(opts: GameOptions): Game {
     for (const e of effects) effect(e);
   }
 
+  /** Sound is decoration: a throwing audio call is logged and never aborts the effects after it. */
+  function audio(play: () => void): void {
+    try {
+      play();
+    } catch (e) {
+      console.error('Catch That Monkey!: audio failed', e);
+    }
+  }
+
   function cue(name: CueName): void {
-    sfx.cue(name);
+    audio(() => sfx.cue(name));
+  }
+
+  function playMusic(state: MusicState): void {
+    music = state;
+    audio(() => sfx.music(state));
   }
 
   function effect(e: Effect): void {
@@ -238,8 +252,7 @@ export function createGame(opts: GameOptions): Game {
         cue(e.cue);
         return;
       case 'music':
-        music = e.state;
-        sfx.music(e.state);
+        playMusic(e.state);
         return;
       case 'kick':
         net.kick(e.to);
@@ -408,10 +421,7 @@ export function createGame(opts: GameOptions): Game {
     const [fast, faster] = BALANCE.musicSpeedUpsS.map((sec) => ticks(sec) * scale);
     const want: MusicState =
       left <= (faster ?? 0) ? 'chaseFaster' : left <= (fast ?? 0) ? 'chaseFast' : 'chase';
-    if (want !== music) {
-      music = want;
-      sfx.music(want);
-    }
+    if (want !== music) playMusic(want);
   }
 
   /** The stall rule (§6.14, BUILD_PLAN §8): real ms of monkey silence, never time-scaled. */

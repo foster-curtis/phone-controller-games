@@ -92,9 +92,11 @@ export function createToneMusic(
   let mode: 'chase' | 'lobby' | 'off' = 'off';
 
   function stopAll(): void {
-    chaseSeq?.stop();
-    lobbySeq?.stop();
+    // Transport first, then clear each sequence's whole timeline: `stop()` alone leaves a "stopped"
+    // mark at the current tick, and the next `start(0)`, behind that mark, throws.
     Tone.getTransport().stop();
+    chaseSeq?.stop().cancel(0);
+    lobbySeq?.stop().cancel(0);
   }
 
   function build(): void {

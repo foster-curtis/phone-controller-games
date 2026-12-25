@@ -1576,6 +1576,9 @@ Rules:
 - **CTM14-fix-1**
   - [x] Audio e2e green
   - [x] Merged to `catch-that-monkey` and pushed
+- **CTM14-fix-2**
+  - [x] Music restarts every round; audio errors never stop the round; three-round audio e2e green
+  - [ ] Merged to `catch-that-monkey` and pushed
 - **CTM15**
   - [x] Report on all maps and keeper counts + sensitivity
   - [x] Proposed §7 table
@@ -2213,3 +2216,4 @@ phone-controller-games monorepo. You run in an ephemeral cloud sandbox: anything
 - [CTM14] decision: `zzfx` is imported lazily after unlock and only its `buildSamples` is used, because the package opens its own AudioContext at import; the engine closes that one and plays through its single context, to which Tone.js is attached.
 - [CTM14] decision: the monkey phone's cues are slide whoosh, THWOMP (catch screen) and time-up sting (`MONKEY_CUES`), at `MIX.monkey` of master; `monkeyCueFor`/`bindMonkeySfx` map the `caught`/`timeUp` screens, and mount.ts (CTM10's, not owned) still has to call `bindMonkeySfx`; the slide cue needs the scene's predicted slide state, also outside CTM14's Owns.
 - [CTM14] decision: debug hook group `sfx` (`sfxUnlocked`, `sfxPlayed`) added in `src/host/debugHooks/sfx.ts` (append-only registry).
+- [CTM14-fix-2] decision: `game.ts` catches and `console.error`s every `sfx.cue` / `sfx.music` throw, because sound must never abort the round's effects (Tone's `start(0)` after a stop threw at "GO!" from round 2 and keepers never got their screen); the audio e2e fails on any console error, so a caught one still shows.
