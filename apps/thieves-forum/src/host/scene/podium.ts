@@ -24,6 +24,9 @@ import { outfitTints } from '../render/tones';
 import { RenderWorld } from '../render/world';
 import type { SceneModule } from './modules';
 
+/** The host's sound for each firework burst, at a stereo position −1..1 (main.ts sets it, SPEC §6.20). */
+export const FIREWORK_SOUND: { burst: ((pan: number) => void) | null } = { burst: null };
+
 const podium: SceneModule = {};
 
 export default podium;
@@ -206,6 +209,7 @@ class PodiumScene extends Phaser.Scene {
         const at = FIREWORK_SPOTS[this.spot++ % FIREWORK_SPOTS.length]!;
         // Amber and white, alternating (SPEC §6.15).
         this.world.fx.spawn(this.spot % 2 ? 'fireworkGold' : 'fireworkWhite', at, { scale: 2.4 });
+        FIREWORK_SOUND.burst?.((at.x / CANVAS_W) * 2 - 1);
       }
     }
   }

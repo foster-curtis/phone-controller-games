@@ -2,10 +2,10 @@
 // `thieves-forum`, boots the market scene (Phaser renders only) and the TV DOM UI (`createTvUi`, TF6)
 // over it, and runs the match (game.ts, TF12): lobby → Start (leader phone or the TV's keys) → rounds →
 // hands up → reveal. The sim steps on a 60 Hz timer, not on render frames, and not while the tab is
-// hidden. Sound (TF11 engine) plays only from `tv` sim events and the match's own moments
-// (audio/cues.ts), unlocked by the first gesture on the TV. Wake Lock, the full-screen button and, in
-// dev or with `?debug=1`, `window.__pcg` (debug.ts, hook groups in debugHooks/), `?timeScale=<n>` and
-// the dev overlay (`D` / `?overlay=1`).
+// hidden. Sound (audio/) plays only from `tv` sim events and the match's own moments (audio/cues.ts), and
+// its music follows the TV phase alone; the first gesture on the TV unlocks it. Wake Lock, the
+// full-screen button and, in dev or with `?debug=1`, `window.__pcg` (debug.ts, hook groups in
+// debugHooks/; `audio` is registered here), `?timeScale=<n>` and the dev overlay (`D` / `?overlay=1`).
 // Mode routing (SPEC §12.7, TF0): `?gallery=1` → gallery/ (TF1), `?spike=tipoff` → spike/ (TF4),
 // `?ui=<screen>` → ui/preview.ts (TF6), `?stress=1` → stress.ts (TF7), else the game.
 import {
@@ -20,11 +20,12 @@ import '../styles/tv.css';
 import type * as Phaser from 'phaser';
 import { CONTENT } from '../content';
 import { createSfx, installUnlock } from './audio';
-import { cuesBetween, cuesFor, panOf } from './audio/cues';
+import { cuesBetween, cuesFor, FIREWORK_GAP_MS, panOf } from './audio/cues';
 import { createRuntime } from './game';
 import { createRelayClient } from './net';
 import { TIP_SNAPSHOT } from './net/snapshot';
 import { createMarketGame, type MarketScene } from './scene/market';
+import { FIREWORK_SOUND } from './scene/podium';
 import type { SceneOverlay } from './scene/types';
 import { createTvUi } from './ui/tvUi';
 import type { TvView } from './ui/types';
@@ -74,13 +75,15 @@ async function bootGame(): Promise<void> {
     },
   });
 
-  // Sound: TV only, from `tv` events and the match's moments (SPEC §6.20).
+  // Sound: TV only, from `tv` events, the match's moments and the TV phase (SPEC §6.20).
   const sfx = createSfx();
   installUnlock(document, sfx);
+  dbg?.registerDebug('audio', () => sfx.state());
   const mapW = CONTENT.layout.size.w;
   rt.onTvEvents((events, view) => {
     for (const e of events)
-      for (const c of cuesFor(e)) sfx.play(c.cue, { pan: panOf(view, c.at, mapW) });
+      for (const { cue, at, ...opts } of cuesFor(e))
+        sfx.play(cue, { ...opts, pan: panOf(view, at, mapW) });
   });
 
   const ui = createTvUi(tv);
@@ -88,17 +91,20 @@ async function bootGame(): Promise<void> {
   let lastPhase = '';
   let lastAt = 0;
   let lastView: TvView | null = null;
+  // The podium stage outlives its screen, so its bursts count only while the podium shows.
+  let lastBurst = -Infinity;
+  FIREWORK_SOUND.burst = (pan) => {
+    const t = performance.now();
+    if (lastPhase !== 'podium' || t - lastBurst < FIREWORK_GAP_MS) return;
+    lastBurst = t;
+    sfx.play('firework', { pan });
+  };
   /** The DOM UI re-renders at 10 Hz, and at once when the phase changes. */
   const render = (force = false) => {
     const t = performance.now();
     const view = rt.tvView();
     if (!force && view.phase === lastPhase && t - lastAt < 100) return;
-    if (view.phase !== lastPhase) {
-      if (view.phase === 'play') sfx.scene('play');
-      else if (view.phase === 'reveal') sfx.scene('reveal');
-      else if (view.phase === 'podium') sfx.scene('podium');
-      else if (view.phase === 'lobby') sfx.engine.setScene('lobby');
-    }
+    sfx.show(view);
     for (const cue of cuesBetween(lastView, view)) sfx.play(cue);
     // Reveal cards stand above each player's head (TvAnchors, SPEC §6.14).
     if (view.phase === 'reveal' && scene)
@@ -117,7 +123,10 @@ async function bootGame(): Promise<void> {
     last = t;
     render();
   }, 1000 / 60);
-  watchVisibility((v) => rt.setVisible(v));
+  watchVisibility((v) => {
+    rt.setVisible(v);
+    sfx.setPaused(!v);
+  });
 
   createHostFullscreenButton({ parent: tv });
   void createHostWakeLock().request();

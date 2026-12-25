@@ -1358,9 +1358,9 @@ Rules:
 - **TF19**
   - [x] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
   - [x] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
-  - [ ] Bank `src/audio/sounds.ts` + bank lint; crowd bed; lobby, round and podium songs; all show in the sound lab
-  - [ ] `createSfx()` on the kit; one-shot scheduler; music director, ducking, pause; old engine deleted
-  - [ ] Fanfare and firework triggers; debug hook + e2e
+  - [x] Bank `src/audio/sounds.ts` + bank lint; crowd bed; lobby, round and podium songs; all show in the sound lab
+  - [x] `createSfx()` on the kit; one-shot scheduler; music director, ducking, pause; old engine deleted
+  - [x] Fanfare and firework triggers; debug hook + e2e
   - [ ] Merged to `thieves-forum` and pushed
   - [ ] User tuned the bank in the sound lab and pushed it (C6 part 1)
   - [ ] User approved C6 (audio mix on TV speakers, part 2)
@@ -1854,6 +1854,15 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF0-fix-4] decision: SPEC §12.8 follows the kit on loading Tone.js: the kit's music host imports it only after the unlock gesture (`music/host.ts`), not "after the lobby renders" as the TF19 entry says, because the merged kit wins and TF19 needs no loader of its own.
 - [TF0-fix-4] decision: SPEC §12.8 names `PlayOptions.pan`, which the kit as merged does not have yet, because TF19a adds it before TF19 uses it.
 - [TF0-fix-4] decision: SPEC §6.20 limits one-shots to the round, with the faint crowd and no one-shots in the lobby and How to play, because the §11 song table already says so.
+- [TF19] decision: the lyre, soft key, finger cymbals and room echo are rendered in `src/audio/music/dsp.ts` (a Karplus-Strong string and decaying partials) and played by Tone samplers, not `PluckSynth` and `Reverb`, because those need an AudioWorklet and an async render; these are ready at once and testable headless.
+- [TF19] decision: the crowd's voices are a buzz plus breath through two vowel band-passes, not noise alone, because noise alone is what makes a synthesized crowd sound like static; pitch drifts and never settles on a note, so there is no melody. Its rumble has a steep low-pass for the same reason.
+- [TF19] decision: the crowd uses `BiquadFilter` and looped buffers instead of `Filter` and `Oscillator`, because Tone's versions recompute on every sample: a 20 s native render of the round song fell from about 2.8 s to 1.2 s here.
+- [TF19] decision: song levels were set from offline renders (BS.1770 weighting, 200 ms windows) to follow §11's loudness order; median about -30 for the crowd in a round, -36 for it in the lobby, round music peaks near -34, lobby and podium tunes near -20. Nobody has judged them by ear; C6 does.
+- [TF19] decision: the light swing is written into the lobby song's own step timing, not `Song.swing`, because its notes are scheduled a bar at a time.
+- [TF19] decision: `__pcg.audio()` is registered in `main.ts`, as `glanceProbe` is, because hook groups only get the runtime; `debugHooks/tf19.ts` holds `collect(thief, tipper)`, which lands a tip so e2e can hear a real catch.
+- [TF19] decision: the reveal is silent apart from its pops, but the round transition's guard rush still plays its existing whistle and gate creak (`tv` events, SPEC §6.14).
+- [TF19] finding (not fixed, `ui/podium.ts` and the stage are TF18's): `PodiumScene.setCelebrate(true)` runs on every TV render (10 Hz) and resets the burst timer, so fireworks burst about every 120 ms instead of 650 ms and confetti restarts each time; the stage also keeps bursting after Play again, unseen. Fix: return early from `setCelebrate` when nothing changed, and stop it when the podium leaves. Until then the sound is held to one per 600 ms (`FIREWORK_GAP_MS`) and only while the podium shows.
+- [TF19] finding (audio-kit, not edited): `MusicHost.stop(fadeMs)` ramps from Tone's look-ahead (0.1 s on) but stops the song `fadeMs` after the call, so an 800 ms fade is cut at about 12% level. Quiet, but listen for it at C6.
 
 ## 9. Final handoff (and early setup)
 

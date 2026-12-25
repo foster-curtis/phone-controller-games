@@ -1,6 +1,6 @@
-// Asset licensing (SPEC §6.20, §12.10): every file under art/ and audio/, and every font brand/head.html
-// loads, has an entry in assets/LICENSES.json that allows commercial use. Modeled on Fort Frenzy's
-// `src/shared/__tests__/licenses.test.ts`. audio/ may not exist yet (the user's delivery, TF19).
+// Asset licensing (SPEC §12.10): every file under art/, and every font brand/head.html loads, has an
+// entry in assets/LICENSES.json that allows commercial use. Modeled on Fort Frenzy's
+// `src/shared/__tests__/licenses.test.ts`. Audio is code, not files; `@pcg/audio-kit` carries its licenses.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -43,7 +43,7 @@ function globToRegExp(glob: string): RegExp {
 
 const pathEntries = entries.filter((e) => e.path !== undefined);
 const matchers = pathEntries.map((e) => ({ entry: e, re: globToRegExp(e.path!) }));
-const files = [...walk('art'), ...walk('audio')];
+const files = walk('art');
 
 describe('assets/LICENSES.json', () => {
   it('every entry is complete and allows commercial use', () => {
@@ -58,7 +58,7 @@ describe('assets/LICENSES.json', () => {
     expect(files.some((f) => f.startsWith('art/forum/'))).toBe(true);
   });
 
-  it('covers every file under art/ and audio/', () => {
+  it('covers every file under art/', () => {
     const uncovered = files.filter((f) => !matchers.some((m) => m.re.test(f)));
     expect(uncovered).toEqual([]);
   });
