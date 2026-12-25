@@ -81,6 +81,33 @@ test("the room's first Start opens How to play; Skip goes on to the round", asyn
   for (const p of [A, B]) await expect(p.page.locator('[data-screen=roundStart]')).toBeVisible();
 });
 
+// The C5 beats on cards 3 and 4 (SPEC §6.19): greyed with its banner, then live.
+test('cards 3 and 4 show the watched phone; screenshots for review', async ({ browser }) => {
+  mkdirSync(SHOTS, { recursive: true });
+  const host = await openHdHost(browser);
+  const errors = collectErrors(host.page);
+  const leader = await joinPhone(browser, host.code, 'Ada');
+  await leader.page.locator('[data-action=howToPlay]').click();
+  const tv = host.page.locator('.tv-rules');
+  const beats: Record<number, number[]> = { 2: [2000, 3900, 5200], 3: [2500, 4500] };
+  for (let i = 0; i < 4; i++) {
+    await expect(tv).toHaveAttribute('data-card', String(i));
+    await expect(sceneSlot(host.page).locator('canvas')).toBeVisible();
+    await seekStill(host.page);
+    for (const ms of beats[i] ?? []) {
+      await host.page.evaluate(
+        (t) => (window as unknown as { __pcgRules: { seek(ms: number): void } }).__pcgRules.seek(t),
+        ms,
+      );
+      await expect(sceneSlot(host.page).locator('canvas')).toHaveAttribute('data-t', String(ms));
+      await host.page.waitForTimeout(200);
+      await host.page.screenshot({ path: `${SHOTS}/card-${i + 1}-t${ms}.png` });
+    }
+    await leader.page.locator('[data-action=next]').click();
+  }
+  expect(errors).toEqual([]);
+});
+
 // TF15-fix-2 root cause: Phaser's RESIZE mode measured the slot after the TV frame's CSS scale, so
 // the canvas was drawn smaller than the slot in any window but 1920 x 1080. It must fill the slot.
 const SIZES = [

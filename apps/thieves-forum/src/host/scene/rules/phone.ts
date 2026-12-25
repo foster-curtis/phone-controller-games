@@ -15,7 +15,7 @@ import {
   type ArtPiece,
 } from '../../render/atlas';
 import { itemFrame } from '../../render/stall';
-import type { ControlsState, PhoneDef } from './types';
+import { WATCH_BANNER, type ControlsState, type PhoneDef } from './types';
 
 /** Local phone size, px (before `scale`). */
 export const PHONE_W = 400;
@@ -39,6 +39,9 @@ const BUTTONS = [
   { key: 'buy', label: 'Buy…', y: 98 },
   { key: 'ask' as const, label: 'Ask about…', y: 142 },
 ];
+
+/** The controller's unavailable style: `.btn:disabled` opacity. */
+const GREYED = 0.45;
 
 const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -93,7 +96,9 @@ export class PhonePanel {
 
     for (const [k, txt] of this.texts) txt.setVisible(this.used.has(k));
     // Tiles' items show only in the stall view.
-    for (const p of this.tiles) for (const l of p.layers) l.img.setVisible(s.mode === 'stall');
+    const alpha = s.watched ? GREYED : 1;
+    for (const p of this.tiles)
+      for (const l of p.layers) l.img.setVisible(s.mode === 'stall').setAlpha(alpha);
   }
 
   destroy(): void {
@@ -139,10 +144,11 @@ export class PhonePanel {
       );
     // The context main button: gold with a stamped edge; blank and dimmed when nothing applies.
     const on = s.main !== '';
+    const dim = s.watched ? GREYED : 1;
     const pressed = s.press === 'main';
     const r = COIN.r - (pressed ? 2 : 0);
-    g.fillStyle(theme.color.gold.num, on ? 1 : 0.28).fillCircle(COIN.x, COIN.y, r);
-    g.lineStyle(2, theme.color.bronze.num, on ? 1 : 0.4).strokeCircle(COIN.x, COIN.y, r - 5);
+    g.fillStyle(theme.color.gold.num, on ? dim : 0.28).fillCircle(COIN.x, COIN.y, r);
+    g.lineStyle(2, theme.color.bronze.num, on ? dim : 0.4).strokeCircle(COIN.x, COIN.y, r - 5);
     if (pressed) g.lineStyle(3, theme.color.select.num, 1).strokeCircle(COIN.x, COIN.y, r + 2);
     if (on)
       this.text(
@@ -186,27 +192,33 @@ export class PhonePanel {
         this.glow(p.x + p.w / 2, PILL_Y + PILL_H / 2, 0, pulse, p.w + 10, PILL_H + 10, 15);
       if (down) this.finger(p.x + p.w / 2, PILL_Y + PILL_H - 6);
     }
+    // Above the main button, over the (empty) hold bar, as on the phone.
+    if (s.watched) this.banner(WATCH_BANNER.play, COIN.x, COIN.y - COIN.r - 12);
   }
 
   private stall(s: ControlsState, pulse: number): void {
     const g = this.g;
-    this.text(
-      'cap',
-      'Counter · hold to grab',
-      303,
-      28,
-      11,
-      theme.color.travertine.num,
-      'sans',
-    ).setOrigin(0.5);
+    const dim = s.watched ? GREYED : 1;
+    // The banner takes the header's line, as on the phone's stall header.
+    if (s.watched) this.banner(WATCH_BANNER.stall, 303, 27);
+    else
+      this.text(
+        'cap',
+        'Counter · hold to grab',
+        303,
+        28,
+        11,
+        theme.color.travertine.num,
+        'sans',
+      ).setOrigin(0.5);
     TILES.forEach((x, i) => {
       const grab = i === 0;
       const down = grab && s.press === 'grab';
-      g.fillStyle(theme.color.surface.num, 1).fillRoundedRect(x, TILE.y, TILE.w, TILE.h, 8);
+      g.fillStyle(theme.color.surface.num, dim).fillRoundedRect(x, TILE.y, TILE.w, TILE.h, 8);
       g.lineStyle(
         2,
         i === 2 ? theme.color.bronze.num : theme.color.borderControl.num,
-        1,
+        dim,
       ).strokeRoundedRect(x, TILE.y, TILE.w, TILE.h, 8);
       if (down)
         g.lineStyle(2, theme.color.select.num, 1).strokeRoundedRect(
@@ -218,7 +230,7 @@ export class PhonePanel {
         );
       if (grab) {
         // The tile's hold bar.
-        g.fillStyle(theme.color.surfaceStrong.num, 1).fillRoundedRect(
+        g.fillStyle(theme.color.surfaceStrong.num, dim).fillRoundedRect(
           x + 4,
           TILE.y + TILE.h - 12,
           TILE.w - 8,
@@ -246,7 +258,9 @@ export class PhonePanel {
       13,
       theme.color.gold.num,
       'display',
-    ).setOrigin(0.5);
+    )
+      .setOrigin(0.5)
+      .setAlpha(dim);
     // Back shelf, dimmed: out of reach.
     this.text(
       'shelf',
@@ -334,6 +348,18 @@ export class PhonePanel {
   }
 
   // ---- drawing helpers --------------------------------------------------------------------------
+
+  /** The "watching" pill, centered on (`cx`, `cy`). */
+  private banner(copy: string, cx: number, cy: number): void {
+    const t = this.text('watch', copy, cx, cy, 11, theme.color.foreground.num, 'sans');
+    t.setOrigin(0.5);
+    const w = t.width + 16;
+    const h = 20;
+    this.g.fillStyle(theme.color.surfaceStrong.num, 1);
+    this.g.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, h / 2);
+    this.g.lineStyle(1, theme.color.borderControl.num, 1);
+    this.g.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, h / 2);
+  }
 
   /** The pulsing accent outline around the widget the card is about. */
   private glow(cx: number, cy: number, r: number, pulse: number, w = 0, h = 0, radius = 0): void {

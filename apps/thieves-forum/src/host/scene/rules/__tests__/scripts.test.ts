@@ -1,5 +1,6 @@
 // How to play scene scripts (SPEC §6.19): one per card, deterministic functions of loop time that
 // loop without a pop, and a phone panel that highlights exactly the controls the card declares.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RULES_COPY } from '../../../../content/rules';
 import { EFFECT_FRAMES } from '../../../render/effectFrames';
@@ -8,6 +9,7 @@ import {
   BOX_W,
   highlightsOf,
   stepAt,
+  WATCH_BANNER,
   type ActorDef,
   type Anchor,
   type RulesScript,
@@ -148,11 +150,29 @@ describe('scene scripts', () => {
     expect(catchCard.phone!.state(catchCard.stillMs).press).toBe('catch');
   });
 
-  it('the grab card waits while he faces you, then grabs once he turns to serve someone', () => {
-    const s = RULES_SCRIPTS[2]!;
-    const holdAt = (t: number) => s.phone!.state(t);
-    expect(holdAt(2000).press).toBeNull();
-    expect(holdAt(4000).press).toBe('grab');
-    expect(holdAt(5500).hold).toBeCloseTo(1, 1);
+  it('E2: the grab card greys GRAB while he sees you, lets go on the wind-up, then takes it', () => {
+    const state = (t: number) => RULES_SCRIPTS[2]!.phone!.state(t);
+    expect(state(2000)).toMatchObject({ press: null, watched: true });
+    expect(state(3800)).toMatchObject({ press: 'grab', watched: false }); // the wind-up
+    expect(state(4500)).toMatchObject({ press: null, watched: false });
+    expect(state(5000).watched).toBe(true); // the look
+    expect(state(7700).press).toBe('grab');
+    expect(state(7790).hold).toBeCloseTo(1, 1);
+    for (let t = 0; t < 10800; t += 50)
+      if (state(t).watched) expect(state(t).press, `at ${t}`).toBeNull();
+  });
+
+  it('E2: the pickpocket card waits, greyed, until the shopper turns away', () => {
+    const state = (t: number) => RULES_SCRIPTS[3]!.phone!.state(t);
+    expect(state(1600).watched).toBe(false); // the notice delay
+    expect(state(2500)).toMatchObject({ main: 'PICKPOCKET', press: null, watched: true });
+    expect(state(4000)).toMatchObject({ press: 'main', watched: false });
+  });
+
+  it('E3: the drawn phone says what the real phone says', () => {
+    const screen = (name: string) => readFileSync(`src/controller/screens/${name}.ts`, 'utf8');
+    const literal = (copy: string) => `'${copy.replace('\u2019', '\\u2019')}'`;
+    expect(screen('stall')).toContain(literal(WATCH_BANNER.stall));
+    expect(screen('play')).toContain(literal(WATCH_BANNER.play));
   });
 });

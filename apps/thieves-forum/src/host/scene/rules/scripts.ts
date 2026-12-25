@@ -5,6 +5,7 @@
 // live game's scale: stalls and merchants from real layout slots (`stage.ts`), citizens and guards at
 // the rig's own scale, customers at the layout's counter position (BUILD_PLAN [TF15-fix-2]). The
 // phone panel owns the lower right (x ≥ 670, y ≥ 380), so action there stays above or left of it.
+import { balance } from '../../../content/balance';
 import type { Outfit } from '../../../content/types';
 import { GROUND_FACTOR } from '../../render/camera';
 import { facingView, glanceSteps as planSteps, planGlance } from '../../render/glance';
@@ -313,7 +314,8 @@ const denarii: RulesScript = {
       scale: potsStage.merchantScale,
       pos: still(denariiMerchant.x, denariiMerchant.y),
       stall: { id: 'pots', depth: () => 0 },
-      steps: [step(0, 'front', 'idle')],
+      // His back is turned while the lamp goes: no grab starts while he sees you (§6.6, C5).
+      steps: [step(0, 'front', 'idle'), step(6400, 'back', 'idle'), step(8500, 'front', 'idle')],
     },
     citizen('you', OUTFITS.you, {
       pos: denariiYou,
@@ -418,30 +420,53 @@ function lerpPt(a: Pt, b: Pt, p: number): Pt {
 
 // ---- card 3: Swipe from the counter ------------------------------------------------------------
 
-const SWIPE_LOOP = 9400;
+const SWIPE_LOOP = 10800;
 /** Layout slot 7 (middle-row spices). */
 const spiceStage = stallStage(7, STALL_X, 56);
 const swipeStall = stallDef('spices', spiceStage, {
   counter: ['saffron-pouch', 'pepper-pouch', null, 'cinnamon-bundle'],
   shelf: ['sack-of-salt', 'pepper-pouch', null, null],
   counterAt: (t) =>
-    t >= 5600 && t < 9000
+    t >= SWIPE_DONE && t < 10400
       ? [null, 'pepper-pouch', null, 'cinnamon-bundle']
       : ['saffron-pouch', 'pepper-pouch', null, 'cinnamon-bundle'],
 });
 const swipeThief = spiceStage.at(0.2);
 const swipeCustomer = spiceStage.at(0.62);
-/** He faces the thief until 2900 (grabbing now = caught), then turns to serve the customer (C4 D1, D2). */
-const SWIPE_TURN = 2900;
-const SWIPE_PRESS = 3400;
-const SWIPE_DONE = 5600;
-const SWIPE_BACK = 6600;
+/** The thief reaches the counter. */
+const SWIPE_AT = 1100;
+/** He faces the thief until here (GRAB greyed, C5), then turns to serve the customer. */
+const SWIPE_TURN = 2700;
+/** First grab: he starts to glance back mid-hold, and the thief lets go on the wind-up. */
+const SWIPE_PRESS = 3000;
+const SWIPE_RELEASE = 4200;
+const swipeGlance = glance(
+  'merchant',
+  'merchant',
+  'right',
+  merchantFoot(swipeStall),
+  swipeThief,
+  'clear',
+  3500,
+);
+/** The saffron pouch's grab time: the base plus its weight and value. */
+const SWIPE_GRAB_MS = balance.grab.baseMs + 300;
+const SWIPE_AGAIN = 6100;
+const SWIPE_DONE = SWIPE_AGAIN + SWIPE_GRAB_MS;
+const SWIPE_BACK = 9200;
+/** Where he sees the thief: facing the counter, or a look landed (not the wind-up). */
+const swipeWatched = (t: number): boolean =>
+  (t >= SWIPE_AT && t < SWIPE_TURN) ||
+  (t >= swipeGlance.windupEnd && t < swipeGlance.lookEnd) ||
+  t >= SWIPE_BACK;
+const swipeGrabbing = (t: number): boolean =>
+  (t >= SWIPE_PRESS && t < SWIPE_RELEASE) || (t >= SWIPE_AGAIN && t < SWIPE_DONE);
 
 const swipe: RulesScript = {
   ...EMPTY,
   id: 'swipe',
   loopMs: SWIPE_LOOP,
-  stillMs: 4300,
+  stillMs: 7200,
   stalls: [swipeStall],
   actors: [
     {
@@ -454,6 +479,8 @@ const swipe: RulesScript = {
       steps: [
         step(0, 'front', 'idle'),
         step(SWIPE_TURN, 'right', 'idle'),
+        ...swipeGlance.steps,
+        step(swipeGlance.end, 'right', 'idle'),
         step(SWIPE_BACK, 'front', 'idle'),
       ],
     },
@@ -465,12 +492,14 @@ const swipe: RulesScript = {
         ],
         true,
       ),
-      alpha: (t) => Math.min(edgeFade(SWIPE_LOOP)(t), clamp01((8900 - t) / 400)),
+      alpha: (t) => Math.min(edgeFade(SWIPE_LOOP)(t), clamp01((10300 - t) / 400)),
       steps: [
         step(0, 'left', 'walk'),
         // At the counter, facing it.
-        step(1100, 'back', 'idle'),
+        step(SWIPE_AT, 'back', 'idle'),
         step(SWIPE_PRESS, 'back', 'browse'),
+        step(SWIPE_RELEASE, 'back', 'idle'),
+        step(SWIPE_AGAIN, 'back', 'browse'),
         step(SWIPE_DONE, 'back', 'idle'),
       ],
     }),
@@ -478,11 +507,11 @@ const swipe: RulesScript = {
       pos: path([
         [0, BOX_W + 70, swipeCustomer.y],
         [1500, swipeCustomer.x, swipeCustomer.y],
-        [7400, swipeCustomer.x, swipeCustomer.y],
-        [8900, BOX_W + 70, swipeCustomer.y],
+        [8800, swipeCustomer.x, swipeCustomer.y],
+        [10300, BOX_W + 70, swipeCustomer.y],
       ]),
       alpha: edgeFade(SWIPE_LOOP),
-      steps: [step(0, 'left', 'walk'), step(1500, 'back', 'idle'), step(7400, 'right', 'walk')],
+      steps: [step(0, 'left', 'walk'), step(1500, 'back', 'idle'), step(8800, 'right', 'walk')],
     }),
   ],
   props: [
@@ -491,7 +520,7 @@ const swipe: RulesScript = {
       frame: 'saffron-pouch',
       size: ITEM_PX,
       pos: (t) =>
-        t < SWIPE_DONE || t >= 8800
+        t < SWIPE_DONE || t >= 10200
           ? null
           : lerpPt(
               spot(spiceStage, 0),
@@ -500,62 +529,78 @@ const swipe: RulesScript = {
             ),
     },
   ],
+  fx: [swipeGlance.swoosh],
   labels: [
     label({
-      text: 'FACING YOU: WAIT',
+      text: 'WATCHING: NO GRAB',
       at: pt(780, 140),
-      from: 1500,
-      to: 2800,
+      from: 1300,
+      to: 2600,
       size: 26,
       tone: 'danger',
     }),
     label({
       text: 'SERVING SOMEONE: GRAB',
       at: pt(780, 140),
-      from: 3000,
-      to: 5500,
+      from: 2750,
+      to: 3600,
       size: 26,
       tone: 'travertine',
     }),
     label({
+      text: 'LET GO!',
+      at: pt(780, 140),
+      from: 3700,
+      to: 5600,
+      size: 28,
+      tone: 'danger',
+    }),
+    label({
       text: 'GOT IT',
       at: pt(780, 140),
-      from: 5650,
-      to: 8800,
+      from: SWIPE_DONE + 50,
+      to: 10200,
       size: 28,
       tone: 'gold',
     }),
   ],
   phone: {
     items: ['saffron-pouch', 'pepper-pouch', 'cinnamon-bundle'],
-    state: (t) =>
-      ctl({
+    state: (t) => {
+      // The released first grab drains; the second fills the bar.
+      const first = hold(SWIPE_PRESS, SWIPE_RELEASE, (SWIPE_RELEASE - SWIPE_PRESS) / SWIPE_GRAB_MS);
+      return ctl({
         mode: 'stall',
         highlight: 'grab',
-        press: t >= SWIPE_PRESS && t < SWIPE_DONE ? 'grab' : null,
-        hold: hold(SWIPE_PRESS, SWIPE_DONE, 1)(t),
-      }),
+        press: swipeGrabbing(t) ? 'grab' : null,
+        hold: t < SWIPE_AGAIN ? first(t) : hold(SWIPE_AGAIN, SWIPE_DONE, 1)(t),
+        watched: swipeWatched(t),
+      });
+    },
   },
 };
 
 // ---- card 4: Pickpocket ------------------------------------------------------------------------
 
-const PICK_LOOP = 9600;
+const PICK_LOOP = 10600;
 const PICK_Y = 300;
+/** The thief arrives to find the shopper facing them: PICKPOCKET greyed until they turn (C5). */
+const PICK_AT = 1500;
+const PICK_AWAY = 3100;
 /** The thief holds PICKPOCKET and walks with the shopper (C4 D6), then the shopper turns: caught (D4). */
-const PICK_WALK_FROM = 1900;
-const PICK_WALK_TO = 4600;
-const PICK_DONE = 5400;
-const PICK_TURN = 6500;
+const PICK_WALK_FROM = 3400;
+const PICK_WALK_TO = 5600;
+const PICK_DONE = PICK_WALK_FROM + balance.pickpocket.holdMs;
+const PICK_TURN = 7200;
 const pickShopper = path([
   [0, 196, PICK_Y],
-  [1500, 302, PICK_Y],
+  [PICK_AT, 302, PICK_Y],
   [PICK_WALK_FROM, 302, PICK_Y],
   [PICK_WALK_TO, 540, PICK_Y],
 ]);
 const pickThief = path([
   [0, -45, PICK_Y],
-  [1500, 178, PICK_Y],
+  [PICK_AT, 178, PICK_Y],
   [PICK_WALK_FROM, 178, PICK_Y],
   [PICK_WALK_TO, 416, PICK_Y],
 ]);
@@ -564,14 +609,16 @@ const pickpocket: RulesScript = {
   ...EMPTY,
   id: 'pickpocket',
   loopMs: PICK_LOOP,
-  stillMs: 3300,
+  stillMs: 4500,
   actors: [
     citizen('shopper', OUTFITS.a, {
       pos: pickShopper,
       alpha: edgeFade(PICK_LOOP),
       steps: [
         step(0, 'right', 'walk'),
-        step(1500, 'right', 'idle'),
+        // Turned to the thief: a start is refused (C5).
+        step(PICK_AT, 'left', 'idle'),
+        step(PICK_AWAY, 'right', 'idle'),
         step(PICK_WALK_FROM, 'right', 'walk'),
         step(PICK_WALK_TO, 'right', 'idle'),
         // He turns to face the thief: that is a catch (D4).
@@ -583,7 +630,7 @@ const pickpocket: RulesScript = {
       alpha: edgeFade(PICK_LOOP),
       steps: [
         step(0, 'right', 'walk'),
-        step(1500, 'right', 'idle'),
+        step(PICK_AT, 'right', 'idle'),
         step(PICK_WALK_FROM, 'right', 'walk'),
         step(PICK_WALK_TO, 'right', 'pickpocket'),
         step(PICK_DONE, 'right', 'idle'),
@@ -594,6 +641,14 @@ const pickpocket: RulesScript = {
   coins: [{ t: PICK_DONE, from: { actor: 'shopper' }, to: { actor: 'thief' }, ms: 600 }],
   labels: [
     label({
+      text: 'WATCHING YOU: WAIT',
+      at: pt(300, 110),
+      from: PICK_AT + 200,
+      to: PICK_AWAY,
+      size: 26,
+      tone: 'danger',
+    }),
+    label({
       text: 'WALK WITH THEM',
       at: pt(300, 110),
       from: PICK_WALK_FROM,
@@ -601,26 +656,28 @@ const pickpocket: RulesScript = {
       size: 26,
       tone: 'travertine',
     }),
-    label({ text: '+6', at: pt(500, 130), from: 5900, to: 6400, size: 28, tone: 'gold' }),
+    label({ text: '+6', at: pt(500, 130), from: 6300, to: 6900, size: 28, tone: 'gold' }),
     label({
       text: 'FACES YOU = CAUGHT',
       at: pt(300, 110),
       from: PICK_TURN,
-      to: 9100,
+      to: 10100,
       size: 26,
       tone: 'danger',
     }),
   ],
   phone: {
     state: (t) => {
-      const walking = t < 1500;
-      const holding = t >= 1500 && t < PICK_DONE;
+      const walking = t < PICK_AT;
+      const watched = t >= PICK_AT + balance.pickpocket.watchedAfterMs && t < PICK_AWAY;
+      const shown = watched || (t >= PICK_AWAY && t < PICK_DONE + 500);
       return ctl({
         highlight: walking ? 'stick' : 'main',
         stick: walking || (t >= PICK_WALK_FROM && t < PICK_WALK_TO) ? pt(0.8, 0) : NO_STICK,
         press: walking ? 'stick' : t >= PICK_WALK_FROM && t < PICK_DONE ? 'main' : null,
-        main: holding || (t >= PICK_DONE && t < 5900) ? 'PICKPOCKET' : '',
+        main: shown ? 'PICKPOCKET' : '',
         hold: hold(PICK_WALK_FROM, PICK_DONE, 1)(t),
+        watched,
       });
     },
   },
@@ -649,7 +706,7 @@ const D_PICK = 1500;
 const D_SHELF = 6600;
 const D_GRAB = 7300;
 // A quick grab: done before he turns back at 9000 (SPEC §6.19, #47).
-const D_GRABBED = 8300;
+const D_GRABBED = D_GRAB + balance.grab.baseMs;
 const dPack = pt(D_YOU.x - 6, D_YOU.y - 66);
 
 const distract: RulesScript = {
@@ -855,14 +912,16 @@ const sweepIdle = track([
   [9400, 3.5],
 ]);
 const alertW = (t: number) => (t >= 2700 && t < 4500 ? 1 : 0);
+/** He shouts here, before the thief bolts; the glance starts its wind-up and look earlier. */
+const GUARD_SHOUT = 2600;
 const guardGlance = glance(
   'merchantB',
   'merchant',
-  'front',
+  'back',
   merchantFoot(stallB),
   THIEF_AT,
   'caught',
-  1000,
+  GUARD_SHOUT - balance.merchants.windupMs - balance.merchants.lookMs,
 );
 
 const guards: RulesScript = {
@@ -880,10 +939,12 @@ const guards: RulesScript = {
       pos: still(merchantFoot(stallB).x, merchantFoot(stallB).y),
       stall: { id: 'b', depth: () => 0 },
       steps: [
-        step(0, 'front', 'idle'),
+        // Back turned as the grab starts (no grab starts while he sees you, C5).
+        step(0, 'back', 'idle'),
         ...guardGlance.steps,
         step(4200, 'front', 'glanceBack'),
         step(4800, 'front', 'idle'),
+        step(8600, 'back', 'idle'),
       ],
     },
     {
@@ -1007,7 +1068,8 @@ const catchCard: RulesScript = {
       scale: jewelStage.merchantScale,
       pos: still(merchantFoot(catchStall).x, merchantFoot(catchStall).y),
       stall: { id: 'jewels', depth: () => 0 },
-      steps: [step(0, 'front', 'idle')],
+      // Back turned, so the other thief could start a grab (C5).
+      steps: [step(0, 'back', 'idle')],
     },
     // Part one: a thief caught mid-steal by the player, both at the counter.
     citizen('victim', OUTFITS.d, {

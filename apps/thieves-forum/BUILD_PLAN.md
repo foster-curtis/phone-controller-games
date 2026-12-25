@@ -1333,7 +1333,7 @@ Rules:
   - [x] TF15-fix-3: How to play cards 3–5 redrafted for the C4 redesign (D17)
   - [x] User re-approved C3 (redesign copy)
   - [x] TF15-fix-4: Distract card copy + scene for the Ask about rule (no safe grab, caught on turn-back; §11 #47)
-  - [ ] TF15-fix-5: How to play cards 3–4 for the no-start rule (E2, E3)
+  - [x] TF15-fix-5: How to play cards 3–4 for the no-start rule (E2, E3)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
   - [x] Round transition + 3 rounds + podium + Play again
@@ -1842,6 +1842,9 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF14-fix-5] decision: `tf14-walk` runs at quarter speed up to its mid-hold checks, because on a busy machine reaching them took 2.6–3.7 s, past the 2.5 s hold, so it read a pickpocket that had already landed as broken (the take was paid every time); no assertion or timeout changed.
 - [TF14-fix-5] finding: on a refusal's `holdEnd` the phone shows no toast and its bar drops to 0, but the empty bar track stays visible until the thumb lifts or the watched state arrives, because `controller/state.ts` ends a press only for a hold it saw start. Cosmetic; not fixed (outside this fix's Owns).
 - [TF14-fix-6] decision: in `controller/state.ts` a `holdEnd` `cancelled` for a hold the phone never saw start marks the current press ended (fixes the finding above), because only a refused start sends one; no contract change. A late refusal can't hide a newer press's hold: its `holdStart` shows the bar again.
+- [TF15-fix-5] decision: card 3 and 4 copy is shorter than the §6.19 outline's draft, because the draft passes the 160-character limit (card 3) and four TV lines shrink the scene; the meaning is the same.
+- [TF15-fix-5] decision: card 3's scene is greyed while he faces the thief, then a first grab let go on a glance's wind-up (greyed again during the look), then a second that completes; card 4's starts with the shopper facing the thief (greyed after the notice delay) before they turn and walk. Banner strings are repeated in `scene/rules/types.ts` (the host can't import the controller); a test pins them to the controller's.
+- [TF15-fix-5] decision: other scenes the C5 rules or timings made wrong are fixed too: the merchant's back is turned while the item goes on cards 2 and 7 and as card 6 opens (no grab starts while he sees you), card 6's glance starts earlier so he still shouts before the thief bolts, and card 5's grab lasts `grab.baseMs`.
 
 ## 9. Final handoff (and early setup)
 

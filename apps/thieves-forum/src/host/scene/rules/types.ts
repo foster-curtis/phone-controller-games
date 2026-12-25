@@ -142,6 +142,12 @@ export interface DecorDef {
   r: number;
 }
 
+/** The real phone's banner copy (`controller/screens/stall.ts`, `play.ts`; a unit test pins it). */
+export const WATCH_BANNER = {
+  stall: 'The merchant is watching',
+  play: 'They\u2019re watching you',
+} as const;
+
 /** The phone panel's state at one moment (SPEC §6.17 layout). */
 export interface ControlsState {
   /** `play`: the controller; `stall`: the stall view (GRAB on a tile); `dialog`: the merchant's sheet. */
@@ -156,6 +162,8 @@ export interface ControlsState {
   main: string;
   /** Hold bar, 0..1. */
   hold: number;
+  /** The watcher sees the thief: the button is greyed under its banner (SPEC §6.17, §11 #49). */
+  watched?: boolean;
 }
 
 export interface PhoneDef {
