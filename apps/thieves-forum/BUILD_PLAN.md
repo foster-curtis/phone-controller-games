@@ -21,17 +21,20 @@ orchestrator never cuts on its own.
   effects, UI) with `art/forum/README.md` (inventory, gap list) and `art/forum/ART_NOTES.md` (rig
   notes, draw order). These SVGs are inputs: never redrawn, re-exported or edited. New production
   files (`art/forum/rigs/*.json`, `art/forum/sprites.json`) are added beside them (TF1).
-- Audio: none yet. The user commits licensed files later (§9 step 7); they gate TF19 only.
+- Audio: no files. SFX and ambience one-shots are ZzFX arrays; the crowd bed and the lobby, round and
+  podium music are Tone.js code (user, 2026-12-23 and 2026-12-24, §8), all on `@pcg/audio-kit`. Starter bank: §11. The user tunes it in the sound lab (C6).
 
 **Out of scope:** everything in SPEC §9 (pairs mode, noisy distraction, outfit-change stall, full item
-set, music, more maps). Its "v1 prep" hooks are built: side-keyed ledger (TF0/TF10), distraction
+set, more maps); music moved into v1 (user, 2026-12-24, §8). Its "v1 prep" hooks are built: side-keyed ledger (TF0/TF10), distraction
 handler list (TF0/TF13), one mid-round-callable `assignOutfit` (TF0/TF2), items as data and layout as
 config (TF0), audio map in config (TF0/TF11), a round-start screen for one or two outfit cards (TF5).
 
 **Shared code:** `@pcg/net-client`, `@pcg/controller-kit`, `@pcg/game-kit` are used as they are
 (frozen, additive only, and no milestone edits them). Fort Frenzy's rig renderer, atlas script and
 sim helpers and Say Cheese's blob transfer are **copied** into this app's extraction-ready folders
-(user decision, §8). No milestone touches `packages/**`, `apps/relay/src/**` or another app.
+(user decision, §8). No milestone touches `packages/**`, `apps/relay/src/**` or another app, with one
+exception: **TF19a** adds stereo pan to `packages/audio-kit` (additive). TF19 uses `@pcg/audio-kit`
+instead of this app's own audio engine.
 
 ## 0. Sessions
 
@@ -45,11 +48,12 @@ Each session is a fresh cloud session started with the §10 kickoff prompt.
 | S4 | C1 fixes → **TF12** (main checkout) | **C2**: vertical slice, 3 players in a room (iOS + Android) |
 | S5 | C2 fixes → **TF13 ∥ TF14 ∥ TF15** (worktrees) | **C3**: How to play copy |
 | S6 | C3 fixes → **TF16 ∥ TF17 ∥ TF18** (worktrees) | **C4**: economy harness report + proposed §7 fees; **C5**: full 3-round match, 4+ players |
-| S7 | C4/C5 fixes (incl. approved §7 values) → **TF19 ∥ TF20 ∥ TF21** (worktrees; TF19 only if the audio delivery exists) | **C6**: audio mix on the TV speakers; **C7**: art gallery on a TV |
+| S7 | **TF0-fix-4 → TF19a → TF19** (one at a time, main checkout; needs the audio platform, §1; does not wait for C4/C5). Once C4 and C5 are approved: their fixes (incl. approved §7 values) → **TF20 ∥ TF21** (worktrees; may run beside TF19a/TF19, then those use worktrees too) | **C6**: sound lab tuning, then the mix on the TV speakers; **C7**: art gallery on a TV |
 | S8 | C6/C7 fixes → Full gate → print §9 Final handoff | Final handoff printed |
 
-If the audio delivery is missing at S7, TF20 ∥ TF21 run, TF19 is logged as a Blocker, and C6 waits
-for a later session.
+S7 may take more than one session. If C4/C5 aren't approved yet, run the audio chain and stop at C6 (and
+C5, still open). If the audio platform is missing, log a Blocker naming §9 step 7 and run whatever else
+is unblocked.
 
 ## 1. Pre-flight checklist
 
@@ -70,7 +74,7 @@ for a later session.
 | Ports free (4173 5173 8787 8794 5178) | `(ss -ltn 2>/dev/null \|\| netstat -ltn) \| grep -E ':(4173\|5173\|8787\|8794\|5178) '` prints nothing | e2e, check:routes |
 | Unattended permissions | the session runs in auto mode, or `.claude/settings.json` allows `Bash(git:*)`, `Bash(pnpm:*)`, `Bash(node:*)`, `Bash(npx:*)`, `Edit`, `Write` | all |
 | Preview deploy exists (from C1 on) | §9 steps 1–5 done: the `thieves-forum` branch preview loads `/` and `/play` on a phone without a Vercel login wall | C1–C7 |
-| Audio delivery (TF19 only) | `ls apps/thieves-forum/audio/forum/bed/*.mp3 apps/thieves-forum/audio/forum/sfx/*.mp3 >/dev/null && grep -q 'audio/forum' apps/thieves-forum/assets/LICENSES.json` | TF19 |
+| Audio platform (TF19a, TF19) | after the `main` merge row: `git cat-file -e HEAD:packages/audio-kit/package.json && git cat-file -e HEAD:apps/sound-lab/package.json` (missing: §9 step 7) | TF19a, TF19 |
 | Economy harness (C4 fixes only) | `test -f apps/thieves-forum/scripts/economy.ts` | C4 balance fixes |
 
 ## 2. Branches, merging, verification
@@ -107,10 +111,15 @@ for a later session.
   - **TF e2e:** `pnpm e2e:thieves-forum` (own relay on 8794, Vite on 5178, from the app's
     `package.json` `pcg.e2e`). Fix loops rerun only the affected spec:
     `pnpm --filter @pcg/thieves-forum exec playwright test e2e/<spec>`.
-  - **Full gate:** `pnpm check:affected && pnpm e2e:affected`. Required for TF0 (lockfile and devDeps)
-    and once at the end (S8). No other milestone touches root files.
-- **Never touched by any milestone:** `packages/**`, `apps/relay/**`, every other app, the brand kit
-  files, `art/forum/**` SVGs, `audio/**` (user deliveries). Root files only in TF0.
+  - **Full gate:** `pnpm check:affected && pnpm e2e:affected`. Required for TF0 (lockfile and devDeps),
+    TF19a (shared package), TF19 (lockfile) and once at the end (S8). No other milestone touches root
+    files.
+- **Never touched by any milestone:** `packages/**` (except `packages/audio-kit/**` in TF19a),
+  `apps/relay/**`, every other app (the sound lab included), the brand kit files, `art/forum/**` SVGs.
+  Root files only in TF0, plus `pnpm-lock.yaml` in TF19.
+- **The sound bank is the user's after C6 starts.** The sound lab's Save writes
+  `apps/thieves-forum/src/audio/sounds.ts` between its markers. From then on agents change only the
+  sounds or tuning values a user note names, and never regenerate or reformat the region.
 - **Versioning:** every milestone that changes shipped code commits a note:
   `pnpm changeset --minor @pcg/thieves-forum -m "<one line>"` for new features, `--patch` for fixes and
   tuning. Tests, e2e, Markdown and scripts-only changes need none. `game.meta.ts` `status` stays
@@ -132,15 +141,16 @@ TF0 [C0] ─┬─ TF1 art pipeline ─────────────┐
           └─ TF11 audio module (S3) ───────────────────────────────────┘
 TF12 ─┬─ TF13 economy + coin toss ───────┐
       ├─ TF14 pickpocket + tip-offs (TF4)┼─ [C3] ─┬─ TF16 lifecycle ──────────┐
-      └─ TF15 How to play [C3] ──────────┘        ├─ TF17 economy harness [C4]┼─ [C5] ─┬─ TF19 audio integration [C6]
-                                                  └─ TF18 TV presentation ────┘        ├─ TF20 art polish [C7]
-                                                                                       └─ TF21 hardening
+      └─ TF15 How to play [C3] ──────────┘        ├─ TF17 economy harness [C4]┼─ [C5] ─┬─ TF20 art polish [C7]
+                                                  └─ TF18 TV presentation ────┘        └─ TF21 hardening
+
+{TF16, TF17, TF18 merged} ─ TF0-fix-4 ─ TF19a audio-kit pan ─ TF19 audio [C6]   (no wait for C4/C5)
 ```
 
 Edges (every one points backwards): TF0 → {TF1, TF2, TF3, TF4, TF5, TF6}; TF7 ← TF1, TF2, TF5, TF6;
 TF8 ← TF2, TF3; TF9 ← TF2, TF3; TF10 ← TF2; TF11 ← TF0; TF12 ← TF7–TF11, C1; {TF13, TF15} ← TF12, C2;
-TF14 ← TF12, TF4, C2; {TF16, TF17, TF18} ← TF13, TF14, TF15, C3; {TF19, TF20, TF21} ← TF16, TF17,
-TF18, C4, C5.
+TF14 ← TF12, TF4, C2; {TF16, TF17, TF18} ← TF13, TF14, TF15, C3; {TF20, TF21} ← TF16, TF17, TF18, C4,
+C5; TF0-fix-4 ← TF16, TF17, TF18; TF19a ← TF0-fix-4, the audio platform (§1); TF19 ← TF19a.
 
 | # | Milestone | Model | Parallel with | User checkpoint | Cut priority |
 | --- | --- | --- | --- | --- | --- |
@@ -163,9 +173,10 @@ TF18, C4, C5.
 | TF16 | Lifecycle: walk-on joins, disconnect takeover, leave, round transition, 3 rounds + podium flow | opus | TF17, TF18 | C5 | core |
 | TF17 | Economy harness (seeded bots) + balance report | opus | TF16, TF18 | **C4**: report + proposed §7 fees | cut-if-late |
 | TF18 | TV presentation: HUD, reveal sequence, podium sequence, title | sonnet | TF16, TF17 | **C5**: full match, 4+ players | core (animations: cut-if-late) |
-| TF19 | Audio integration with the delivered files + mix | sonnet | TF20, TF21 | **C6**: mix on TV speakers | core (one-shot variety: cut-if-late) |
-| TF20 | Art polish: effects, closed stalls, crowns, confetti, fireworks | sonnet | TF19, TF21 | **C7**: `?gallery=1` on a TV | cut-if-late |
-| TF21 | Hardening: soak, perf, disguise audit, full-match e2e | opus | TF19, TF20 | no | core |
+| TF19a | Stereo pan in `@pcg/audio-kit` | sonnet | TF20, TF21 | no | core |
+| TF19 | Audio on `@pcg/audio-kit`: ZzFX bank, Tone.js crowd bed and music, wiring | opus | TF20, TF21 | **C6**: sound lab tuning, then mix on TV speakers | core (one-shot variety: cut-if-late) |
+| TF20 | Art polish: effects, closed stalls, crowns, confetti, fireworks | sonnet | TF19a, TF19, TF21 | **C7**: `?gallery=1` on a TV | cut-if-late |
+| TF21 | Hardening: soak, perf, disguise audit, full-match e2e | opus | TF19a, TF19, TF20 | no | core |
 
 **Cut order** (first dropped first; the orchestrator proposes only when the user asks, rule 8). Every
 SPEC §8 item stays; only polish and tooling are cut:
@@ -175,7 +186,7 @@ SPEC §8 item stays; only polish and tooling are cut:
 2. **TF18 animations:** reveal cards and podium shown all at once (still lowest → highest order, no
    staged pops); round transition fades to black without the guard rush choreography (players simply
    walk off).
-3. **TF19 one-shot variety:** ship the bed loop + SFX, with 3 one-shot sounds instead of the full set.
+3. **TF19 one-shot variety:** ship the crowd bed + SFX, with 3 one-shot sounds instead of the full set.
 4. **TF17 economy harness:** fees are then set from C5 playtest notes instead of numbers.
 
 Never cut: TF0–TF16, TF21, the disguise invariant tests, and the SPEC §8 list.
@@ -193,7 +204,8 @@ Later milestones may only add to these, and log `- [TF#] contract+: …` under �
 | `src/shared/viewer/types.ts` (StallView state, TipSnapshot header + hit areas) and `src/shared/blob-transfer/types.ts` (chunk, ack, limits) | TF0 |
 | `src/shared/hold.ts` (hold kinds, host hold events, `HoldEstimator` interface) | TF0 |
 | `src/host/match/types.ts` (MatchPhase, `Side`, `MatchState`, `RoundResult`) and `src/host/ui/types.ts` (`TvView`) | TF0 |
-| `src/shared/sfx.ts` (`SfxCue` names, `Sfx` interface, `noopSfx`) and `src/shared/audio/types.ts` (`AudioMap` config shape) | TF0 |
+| `src/shared/sfx.ts` (`SfxCue` names, `Sfx` interface, `noopSfx`) | TF0 |
+| ~~`src/shared/audio/types.ts` (`AudioMap`)~~ retired by TF19 (user, 2026-12-23): `@pcg/audio-kit`'s bank file and `Song` types replace it | TF0 |
 | Distraction handler list (`src/host/sim/distractions/types.ts`) and ledger API (`src/host/sim/ledger/types.ts`, keyed by `Side`) | TF0 |
 | Renderer API `src/host/render/types.ts` and the asset manifest format (`generated/manifest.ts` shape) | TF1 |
 | Hold machine API (`src/host/sim/holds/index.ts`), blob-transfer API (`createBlobSender`/`createBlobReceiver`) | TF3, TF4 |
@@ -680,6 +692,8 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
 
 ### TF11: Web Audio module with synthesized placeholders
 
+_Built. TF19 replaces this engine and its placeholders with `@pcg/audio-kit` (user, 2026-12-23)._
+
 - **Goal:** SPEC §6.20's player as a reusable module: bed loop with crossfade, one-shot scheduler (2–6 s,
   random pan, pitch and volume, no immediate repeats), ducking (−8 dB ~1 s; out under reveal/podium),
   cue playback, all driven by an `AudioMap`; placeholder sounds synthesized in code until TF19.
@@ -897,21 +911,101 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
   pickpocket a shopper and a player, a tip-off, a Catch!. Report: confusing moments, any reveal of a
   player during a round, pacing of the 4:30 round, the reveal and podium, scores that look wrong.
 
-### TF19: Audio integration
+### TF19a: Stereo pan in `@pcg/audio-kit`
 
-- **Goal:** the delivered files in the TF11 engine and a mix that works on TV speakers.
-- **Read:** SPEC §6.20, §7; `src/host/audio/` (TF11); `audio/forum/**` (user delivery);
-  `assets/LICENSES.json`.
-- **Depends on:** TF16–TF18; the audio delivery (§9 step 7; pre-flight row).
-- **Owns:** `src/host/audio/**`, `src/__tests__/licenses.test.ts` (additive).
-- **Deliverables:** `AudioMap` points at the delivered files (bundled by Vite from `audio/forum/**`);
-  per-cue gain table; bed crossfade at the loop point; synth fallbacks kept for missing files.
-- **Acceptance:** TF checks (licenses test covers every delivered file); unit test: every `AudioMap` path
-  exists on disk; TF e2e `e2e/tf19-audio.spec.ts`: Sound on → `__pcg.audio()` reports the bed playing and
-  a catch triggers a duck, no console errors.
-- **User checkpoint (C6):** on the **TV with its own speakers**, `<preview>/`, Sound on, play one round
-  with 3+ people. Report: bed level (too loud/quiet, loop audible?), one-shots (too frequent, any
-  intelligible words), whether THIEF!, whistle and catches cut through, anything annoying.
+- **Goal:** the one thing the shared kit lacks for this game: `play(id, { pan })`. Extending the kit, not
+  the game, keeps it reusable.
+- **Read:** `packages/audio-kit/src/types.ts` (`PlayOptions`), `src/engine/index.ts`, `test/engine.test.ts`
+  and `test/fakes/audioContext.ts`; PLATFORM decision #14.
+- **Depends on:** TF0-fix-4; the audio platform (§1).
+- **Owns:** `packages/audio-kit/src/types.ts` and `src/engine/**` (additive), `packages/audio-kit/test/**`.
+- **Deliverables:** `PlayOptions.pan?: number` (−1..1, default 0, clamped; non-finite → 0). One
+  `StereoPannerNode` per voice between its gain and its bus, so every layer and step of a cue shares it;
+  created only when pan ≠ 0; where `createStereoPanner` is missing or throws, the cue plays centered. No
+  other behavior changes. `pnpm changeset --minor @pcg/audio-kit -m "Stereo pan per play"`.
+- **Acceptance:** `pnpm --filter @pcg/audio-kit typecheck && pnpm --filter @pcg/audio-kit test`; new tests:
+  pan reaches the node, out-of-range clamps, pan 0 makes no node, a missing panner still plays, a panned
+  sequence keeps its step times; `pnpm check:sound-lab`; the Full gate (shared package).
+- **User checkpoint:** none.
+
+### TF19: Audio on `@pcg/audio-kit`: ZzFX bank, Tone.js crowd bed and music, wiring
+
+- **Goal:** replace TF11's engine and placeholders with the shared kit: every effect and ambience one-shot
+  a ZzFX entry the user can tune in the sound lab; the crowd bed and three pieces of music (lobby, round,
+  podium) in Tone.js; no audio files.
+- **Read:** SPEC §6.11, §6.20, §7 (ambience rows), §12.8 (as revised by TF0-fix-4); this file §11 (starter
+  bank and cue table); `packages/audio-kit/src/types.ts`, `src/bankFile.ts` (the exact file layout);
+  `apps/sound-lab/README.md`; the pilot: `apps/sunny-side/src/audio/**` and
+  `apps/sunny-side/src/host/audio/**`; here `src/host/audio/**`, `src/shared/sfx.ts`,
+  `src/host/main.ts` (sound wiring), `src/host/scene/podium.ts` (where fireworks spawn).
+- **Depends on:** TF19a. Not on C4 or C5.
+- **Owns:** `src/audio/**` (new), `src/host/audio/**`, `src/shared/audio/**` (delete),
+  `src/host/main.ts` (sound wiring only), `src/host/scene/podium.ts` (a firework callback only),
+  `src/host/debugHooks/tf19.ts`, `src/__tests__/licenses.test.ts`, `e2e/tf19-audio.spec.ts`,
+  `package.json` (the `@pcg/audio-kit` dependency), `pnpm-lock.yaml`.
+- **Deliverables:**
+  1. **Bank** `src/audio/sounds.ts`, exporting `bank` in the kit's bank file layout, markers included, from
+     §11 (all sounds, tuning and a one-line note per cue). The sound lab finds the game by this path.
+  2. **Songs** in `src/audio/music/`, with `index.ts` exporting `songs` (all three, so the lab lists them).
+     Type imports only, never `tone` itself. The music host plays **one song at a time**, so the crowd bed is
+     a shared helper, `crowd.ts`, that a song builds as extra layers, not a song of its own.
+     - **`crowd.ts`:** wordless crowd "walla": filtered noise for the low rumble, plus several soft voices
+       through vowel-like band-pass filters, each with its own slow random swell at speech rhythm, so it
+       murmurs without words, melody or a beat. Layers `rumble`, `murmur`, `chatter`. Volume doesn't follow
+       the NPC count. No audible seam over 2 minutes.
+     - **`forumLobby.ts`, `forumRound.ts`, `forumPodium.ts`:** the music brief in §11, each instrument group a
+       named layer. The lobby and round songs include the crowd; the podium song doesn't.
+     - All music is original. "Like Minecraft" (user) means its mood (sparse, slow, calm), never its
+       melodies, chord sequences or arrangements.
+  3. **Engine:** `createSfx()` keeps the `Sfx` interface and wraps `createAudioEngine({ bank, storageKey:
+     'pcg:audio:thieves-forum' })` and `createMusicHost`. `SfxCue` names stay; one table maps each to its
+     bank id (§11). `play` passes `pan` through. `installUnlock` stays. Load Tone.js lazily after the
+     lobby renders; without it the effects still play.
+  4. **One-shot scheduler** `src/host/audio/ambience.ts`: the `amb_*` cues at random 2–6 s gaps (SPEC §7),
+     random pan ±0.8, small pitch and volume jitter, never the same one twice running, injectable
+     `rng`. They use `bus: 'music'`, so ducking covers them and the bed together.
+  5. **Ducking and scenes** (SPEC §6.20): `engine.duck(8, 1000)` under THIEF!, whistle and catches, and
+     `duck(8, 1500)` under the fanfare. `src/host/audio/director.ts` picks the song per TV phase (§11 table).
+     `MusicHost.play` cuts the old song dead, so every change is `stop(fadeMs)`, then `play` once the fade is
+     over, dropped if the phase has moved on; always pass `intensity` and `level`, because the host keeps the
+     last ones. A hidden tab calls `setPaused`.
+     **Round music never reacts to the game:** no intensity change, sting or note tied to a theft, a chase, a
+     score or how many players are where (SPEC §6.11). Only the ducking above touches it.
+  6. **Missing triggers:** `fanfare` and `firework` exist but nothing plays them today. Fanfare when the
+     podium reveals first place; firework on each spawned firework burst (none under
+     `prefers-reduced-motion`).
+  7. **Cleanup:** delete `src/shared/audio/**`, `src/host/audio/map.ts` and `synth.ts` and their tests; drop
+     the `audio/` rule from the licenses test (the kit carries ZzFX's and Tone.js's licenses).
+  8. **Debug hook** `__pcg.audio()`: unlocked, current song, intensity, last cues played.
+- **Order:** 1 and 2 first, so the lab works early; then 3–8.
+- **Leave out:** phone audio, a settings menu, any grab, pickpocket or tip-payout sound,
+  final sound values (the user's, C6).
+- **Acceptance:**
+  - TF checks; the Full gate (lockfile).
+  - Unit tests: `assertBankClean(bank.sounds, { tuning: bank.tuning })`; every `SfxCue` maps to a bank cue
+    with tuning, and no bank id or cue suggests a grab, pickpocket or tip payout; one-shot gaps stay
+    within 2–6 s with no immediate repeat over 500 draws; the director
+    picks the §11 song for every TV phase, fades before each change, and drops a stale change; crowd and
+    one-shots are off in reveal and podium; the round song's only input is the TV phase;
+    `play` before unlock is a silent no-op; first place plays one fanfare; `disguise-events.test.ts`
+    still passes with its invariants unchanged.
+  - Nothing under `src/controller/**` imports `@pcg/audio-kit` or `tone` (lint covers it), and Tone.js is
+    its own lazy chunk, not in the host entry.
+  - `pnpm check:sound-lab`; the sound lab lists `thieves-forum` with its bank and all three
+    songs (check headlessly against the dev server).
+  - TF e2e `e2e/tf19-audio.spec.ts`: click the TV page → `__pcg.audio()` reports unlocked and the lobby
+    song playing; the round switches to the round song; a catch plays its cue and ducks; reveal is silent
+    apart from its pops; the podium plays the podium song; no console errors.
+- **User checkpoint (C6), two parts:**
+  1. **Sound lab, on the user's computer:** `git checkout thieves-forum && git pull && pnpm install && pnpm
+     dev:sound-lab`, pick `thieves-forum`. Sounds tab: play each cue ×5, tune, Save. Music tab: play each song, solo
+     its layers and the crowd's. (The Previews tab is built for Sunny Side; ignore it.) Commit and push
+     `apps/thieves-forum/src/audio/sounds.ts`. Songs are code, so their changes come back as notes. The one to
+     judge first: does the synthesized crowd sound like a market, or like static?
+  2. **TV with its own speakers**, after that push deploys: `<preview>/`, click once for sound, play one
+     round with 3+ people. Report: crowd level, whether the round music stays
+     in the background, whether the lobby tune wears thin, one-shots too frequent or silly, whether THIEF!, the whistle
+     and catches cut through, anything annoying after five minutes.
 
 ### TF20: Art polish
 
@@ -943,6 +1037,30 @@ stocks are data, never constants in sim or render code (SPEC §9 "more maps is c
 - **Acceptance:** TF checks; `pnpm --filter @pcg/thieves-forum exec tsx scripts/soak.ts` exits 0; TF e2e
   `e2e/tf21-full.spec.ts` (8 phones, 3 rounds at `timeScale`) passes; `pnpm --filter @pcg/thieves-forum exec tsx scripts/bench.ts` mean step ≤ 2 ms.
 - **User checkpoint:** none.
+
+### Audio spec update (TF0-fix-4)
+
+Runs before TF19a, because subagents follow SPEC over this plan. Model: sonnet. **Owns:** `SPEC.md`,
+`BUILD_PLAN.md`. Docs only, no changeset. Record the user's 2026-12-23 and 2026-12-24 audio decisions (§8 here):
+
+- **§6.20:** replace "Sources" with the code-only approach: ZzFX effects and one-shots, a Tone.js crowd bed
+  and music, `@pcg/audio-kit`, tuned in the sound lab, no audio files. The player paragraph now names the kit. Keep
+  everything else: TV only, the two ambience layers, ducking, the effect list, no sound for
+  grabs or pickpockets. Add the sound identity and key from §11.
+  Add a **Music** part (lobby, round, podium, from §11) and drop "no music" from the opening line. The period
+  rule keeps "no intelligible modern speech"; its "no music" now covers only the crowd and one-shots. Add the
+  rule that round music never reacts to the game.
+- **§8:** the audio bullet says music is in.
+- **§9:** remove the Music row (now v1).
+- **§12:** the folder tree (`audio/forum/`, `shared/audio/` out; `src/audio/` in), §12.8 rewritten to match
+  TF19, the audio and licensing bullets in the assets section, the `src/shared/audio/types.ts` contract row
+  (retired), a new §12.11 row.
+- **§11:** a new decision (code audio, 2026-12-23; music in v1, 2026-12-24) that supersedes the sourcing half of
+  #23 and its "no music". Update the revision line at the top.
+
+**Acceptance:** `pnpm exec prettier --check apps/thieves-forum/SPEC.md apps/thieves-forum/BUILD_PLAN.md`;
+no mention of Sonniss, Kenney, Freesound or licensed `.mp3` delivery is left in the SPEC outside §11's
+history. No user checkpoint.
 
 ### Fix milestones (`TF<N>-fix-<k>`)
 
@@ -1008,11 +1126,12 @@ Leave out: {Leave out}
 Rules:
 - Contracts: change frozen files (BUILD_PLAN §3 Freeze points) only additively; when you do, update the
   contract file, SPEC §12, and add `- [{TF#}] contract+: …` under BUILD_PLAN §8.
-- Shared code only as your entry says. Never touch packages/**, apps/relay/**, other apps, the brand kit
-  (src/styles/brand.css, public/**, brand/**), art/forum/**/*.svg or audio/**. Root files only if your
-  entry lists them. Code copied from another app keeps a header naming its source and is logged as an
+- Shared code only as your entry says. Never touch packages/** (unless your entry owns it),
+  apps/relay/**, other apps, the brand kit (src/styles/brand.css, public/**, brand/**) or
+  art/forum/**/*.svg. Root files only if your entry lists them. In src/audio/sounds.ts, once C6 has
+  started, change only what a user note names. Code copied from another app keeps a header naming its source and is logged as an
   extraction candidate.
-- Art and audio files are inputs: never redraw, regenerate, re-export or edit them. A missing piece gets a
+- Art files are inputs: never redraw, regenerate, re-export or edit them. A missing piece gets a
   dev-only fallback and a §8 line naming it.
 - If SPEC.md and the code you need disagree, follow SPEC.md. If the SPEC itself looks wrong, log a
   Blocker (§7) instead of redesigning.
@@ -1059,8 +1178,9 @@ Rules:
    items from the §3 cut order and wait for their yes; log approved cuts under §8 and mark the items
    `~~cut~~` in §6.
 9. No extra reviews, audits or re-exploration unless an acceptance check fails.
-10. Gated milestones: start TF19 only when its pre-flight row passes; otherwise log a Blocker naming §9
-    step 7 and run the rest of the wave.
+10. Gated milestones: start TF19a and TF19 only when the audio platform row passes; otherwise log a
+    Blocker naming §9 step 7 and run whatever else is unblocked. TF0-fix-4, TF19a and TF19 don't wait for
+    C4 or C5; TF20 and TF21 do.
 11. When every non-cut item is checked, run the Full gate (`pnpm check:affected && pnpm e2e:affected`)
     via a test-runner, tick it, and print §9 Final handoff.
 
@@ -1190,9 +1310,14 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [ ] User approved C5 (full 3-round match, 4+ players)
 - **TF19**
-  - [ ] Delivered files mapped, gains, crossfade, licenses covered + e2e
+  - [ ] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
+  - [ ] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
+  - [ ] Bank `src/audio/sounds.ts` + bank lint; crowd bed; lobby, round and podium songs; all show in the sound lab
+  - [ ] `createSfx()` on the kit; one-shot scheduler; music director, ducking, pause; old engine deleted
+  - [ ] Fanfare and firework triggers; debug hook + e2e
   - [ ] Merged to `thieves-forum` and pushed
-  - [ ] User approved C6 (audio mix on TV speakers)
+  - [ ] User tuned the bank in the sound lab and pushed it (C6 part 1)
+  - [ ] User approved C6 (audio mix on TV speakers, part 2)
 - **TF20**
   - [ ] Effects polish + gallery e2e + bench
   - [ ] Merged to `thieves-forum` and pushed
@@ -1215,7 +1340,11 @@ Format: `- [TF#] decision: one line, with the reason.`
 
 - [plan] No target date; cuts only on the user's request, from the §3 cut order. User's answer (2026-11-25).
 - [plan] Shared code is copied, not extracted (user decision): Fort Frenzy's atlas script, rig renderer, clip kit and sim helpers (spatial hash, kinematic bodies, separation) into `scripts/` and `src/host/{render,sim}/`; Say Cheese's blob transfer into `src/shared/blob-transfer/`, generalized to a `blobId` and host → phone. Extraction candidates (no game imports, source named in each header): `src/shared/blob-transfer/` + `src/shared/viewer/` (→ `net-client`, SPEC §4), the rig renderer + atlas script (→ a render kit with Fort Frenzy migrated), `src/shared/audio/` (→ `game-kit`, SPEC §6.20). Each becomes a post-v1 PR that migrates both games, so no milestone needs the Full gate except TF0 and S8.
-- [plan] Audio: TF11 builds the engine against synthesized placeholders; TF19 is gated on the user committing licensed, game-ready `.mp3` files under `apps/thieves-forum/audio/forum/` with entries in `apps/thieves-forum/assets/LICENSES.json` (§9 step 7). The sandbox can't reach Sonniss, Kenney or Freesound. User approved.
+- [plan] (superseded 2026-12-23, next line) Audio: TF11 builds the engine against synthesized placeholders; TF19 is gated on the user committing licensed, game-ready `.mp3` files under `apps/thieves-forum/audio/forum/` with entries in `apps/thieves-forum/assets/LICENSES.json` (§9 step 7). The sandbox can't reach Sonniss, Kenney or Freesound. User approved.
+- [plan] 2026-12-23 (user): **audio is code, not files.** ZzFX for every effect and ambience one-shot, Tone.js for the crowd bed, both on `@pcg/audio-kit`, tuned by the user in the sound lab. No licensed `.mp3` delivery. TF19 rewritten, TF19a and TF0-fix-4 added, TF11's engine and the `AudioMap` contract retired by TF19.
+- [plan] 2026-12-23: the audio chain no longer waits for C4/C5, because it touches no rules or balance; if it lands first, the C5 playtest has real sound.
+- [plan] 2026-12-24 (user): **music is in v1:** a lobby song, a podium song, and mild ambient music during the round ("similar to Minecraft music"). Replaces SPEC §6.20's "no music". Brief in §11.
+- [plan] 2026-12-24: round music never reacts to the game, because a change tied to a theft or chase could give a thief away (SPEC §6.11).
 - [plan] Art: rigs are built from the delivered cut-out SVGs and every missing pose (walk, browse/reach, pickpocket, throw, stocks, merchant glance/fetch/carry, guard patrol/jog/catch/march) is a code clip on those rigs, Fort Frenzy style; dev shapes cover anything unseparable. No new drawings are required; any art the user adds later slots into TF20. User approved.
 - [plan] Open-stall rule (SPEC §10.4): once per match from the seed: pawnbroker + jewelry + one of bakery/pottery, then the rest drawn at random from the remaining shops until players + 2 (clamped 5–10); fixed for the whole match, so mid-match joins never reopen stalls. User approved.
 - [plan] GRAB targets an item, so the phone sends a discrete `grab {stall, slot}` that arms the hold and the input-state `hold` bit times it (release = bit cleared). PICKPOCKET uses the same bit with the host picking the target. Keeps SPEC §3 "measured on the host from the button bit".
@@ -1674,17 +1803,10 @@ Ordered steps only the user can do.
 6. Art: nothing required. Optional at any time before TF20: drawn frames you want instead of code
    clips, as SVGs in `apps/thieves-forum/art/forum/characters/<rig>/<pose>-<view>.svg` (same viewBox and
    tint variables as the delivery), plus a line in `art/forum/README.md`.
-7. **Audio, before S7 (gates TF19):** licensed, game-ready `.mp3` files (44.1 kHz, ~128–192 kbps, trimmed,
-   normalized; ambience low-passed so no word is intelligible), committed to `thieves-forum`:
-   - `audio/forum/bed/crowd-loop.mp3` (crowd walla, 60–120 s, loopable; a 2 s overlap tail is fine);
-   - `audio/forum/ambience/` one-shots: `vendor-call-1..3`, `pottery-clink-1..2`, `coins-counted-1..2`,
-     `cart-wheel`, `donkey`, `dog-distant`, `fountain` (`.mp3`, 0.5–4 s);
-   - `audio/forum/sfx/`: `coin-clink`, `glance-swoosh`, `thief-shout`, `guard-whistle`, `gate-creak`,
-     `stocks-clank`, `round-bell`, `reveal-pop`, `fanfare`, `firework` (`.mp3`);
-   - one entry per file or pack in `apps/thieves-forum/assets/LICENSES.json` (path or glob, source URL,
-     author, license, commercial use true), as Fort Frenzy's.
-   Commit edited, game-ready exports rather than raw library files: Sonniss forbids redistributing raw
-   files, and the repo is public if it is (check), while the shipped game serves these files anyway.
+7. **Audio platform, before S7 (gates TF19a and TF19):** `packages/audio-kit` and `apps/sound-lab` are on
+   `feat/audio`, not on `main` (as of 2026-12-23). Open a PR `feat/audio` → `main` and merge it; the next
+   session's pre-flight brings it in. That also ships Sunny Side's new audio, so check that game first.
+   No audio files to deliver.
 
 **At the end (after S8 prints this list):**
 
@@ -1720,8 +1842,9 @@ monorepo. You run in an ephemeral cloud sandbox: anything not pushed is lost.
 5. Run the next unchecked milestone(s) per §0/§3 with the §4 brief and the model from the §3 table:
    parallel milestones in one turn with isolation "worktree" (S2: TF1 ∥ TF2 ∥ TF3 ∥ TF4 ∥ TF5 ∥ TF6;
    S3: TF7 ∥ TF8 ∥ TF9 ∥ TF10 ∥ TF11; S5: TF13 ∥ TF14 ∥ TF15; S6: TF16 ∥ TF17 ∥ TF18;
-   S7: TF19 ∥ TF20 ∥ TF21), serial ones (TF0, TF12, fixes that share files) in the main checkout.
-   TF19 only if its pre-flight row passes. Hand everything else to `haiku` / `sonnet` helpers per rule 4.
+   S7: TF20 ∥ TF21, only once C4 and C5 are approved), serial ones (TF0, TF12, S7's TF0-fix-4 → TF19a →
+   TF19, fixes that share files) in the main checkout. TF19a and TF19 only if the audio platform
+   pre-flight row passes; they don't wait for C4 or C5. Hand everything else to `haiku` / `sonnet` helpers per rule 4.
 6. Merge each milestone per §2 with `git merge --ff-only`, push `thieves-forum`, then verify with a
    `test-runner` agent (model haiku) running that milestone's acceptance commands.
 7. Stop at user checkpoints (C0–C7) and unresolved blockers, and tell me exactly what's needed: preview
@@ -1729,5 +1852,113 @@ monorepo. You run in an ephemeral cloud sandbox: anything not pushed is lost.
 8. Never cut scope unless I ask (rule 8).
 9. If every item is checked, run the Full gate and print §9 Final handoff.
 
-{Optional: "Checkpoint approved: C1. Preview URL: https://…" / "C2 notes: …" / "Audio delivered" / "Cut approved: …"}
+{Optional: "Checkpoint approved: C1. Preview URL: https://…" / "C2 notes: …" / "feat/audio is merged to main" / "Sound bank tuned and pushed" / "Cut approved: …"}
+```
+
+## 11. Starter sound bank (TF19)
+
+Starting points, not final sounds: the user tunes them by ear at C6. Every entry passes `@pcg/audio-kit`'s
+bank lint (checked 2026-12-23 against `feat/audio`).
+
+**Identity:** a sun-baked market with bronze and wood in it: warm, busy, sly. **Do** keep sounds short,
+rounded and hand-made. **Don't** use electronic beeps, orchestral drama or anything shrill. Pitched sounds sit in **D
+minor pentatonic** (D F G A C), so the bell, coins and horns agree. Loudness order: THIEF! > whistle >
+stocks and bell > swoosh and coins > lobby and podium music > one-shots > crowd bed > round music.
+
+| `SfxCue` | Bank id | Trigger | Feel | Priority | Volume | Cap | Ducks |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `thiefShout` | `thief_shout` | shout | a hissed "th", then a wordless yelp | 9 | 0.9 | 2 / 600 ms | yes |
+| `guardWhistle` | `guard_whistle` | shout, guard spots | two trilled blasts | 8 | 0.7 | 1 / 800 ms | yes |
+| `stocksClank` | `stocks_clank` | thief in the stocks | wood thunk, iron latch | 7 | 0.8 | 2 / 500 ms | yes |
+| `coinClink` | `coin_clink` | coin toss | bright two-note clink | 4 | 0.6 | 3 / 300 ms | no |
+| `coinClink` (catch) | `coin_clink` | caught | the same clink, over a duck | 7 | 0.6 | shared | yes |
+| `glanceSwoosh` | `glance_swoosh` | merchant wind-up | rising breath, a fair warning | 6 | 0.45 | 4 / 400 ms | no |
+| `gateCreak` | `gate_creak` | reinforcement | slow, juddering hinge | 5 | 0.6 | 1 / 1 s | no |
+| `roundBell` | `round_bell` | play starts, hands up | struck bronze | 8 | 0.8 | 1 / 1 s | no |
+| `revealPop` | `reveal_pop` | each reveal card | small pluck | 5 | 0.6 | 3 / 300 ms | no |
+| `fanfare` | `fanfare` | first place revealed (new trigger) | short horn call, D–D–A–D | 8 | 0.8 | 1 / 3 s | no |
+| `firework` | `firework` | each burst (new trigger) | whistle, then a soft boom | 3 | 0.5 | 3 / 600 ms | no |
+| (scheduler) | `amb_*` | every 2–6 s | market one-shots | 1 | 0.25 | 1 / 1 s | (ducked) |
+
+The priority column is the kit's `priority` (higher survives the voice limit); one bank cue has one priority, so
+`coin_clink` uses 7. Because the whistle fires with every shout, start it 150 ms after `thief_shout`
+(`delayMs`), so the shout reads first. `amb_*` cues use `bus: 'music'`. **No cue** for a grab, a pickpocket or a
+tip payout.
+
+**Music** (Tone.js, starting points; all original). Shared palette: plucked lyre (`PluckSynth`), soft wooden
+flute (`FMSynth` or `Synth` sine, slow attack), frame drum (`MembraneSynth`, light), finger cymbals (very
+quiet). Nothing shrill, nothing modern.
+
+| Song | TV phases | Feel | Tempo and key | Shape |
+| --- | --- | --- | --- | --- |
+| `forumLobby` | lobby at `full`; How to play at `lobby` level (−12 dB, for reading) | sly and inviting, thieves sizing up a market | ~92 BPM, light swing, D minor pentatonic | 16-bar lyre tune over frame drum, flute answers every other pass so it doesn't wear thin; faint crowd, no one-shots |
+| `forumRound` | round start, play, hands up | mild, calm, half-noticed; long silences | ~60 BPM, no drums, D minor pentatonic with an occasional soft E | short lyre or soft-key phrases of 3–7 notes with long tails, some over a quiet pad, then 10–25 s of nothing but market; phrases drawn at random, never the same one twice running; full crowd |
+| `forumPodium` | podium | warm, proud, a little cheeky | ~108 BPM, D major pentatonic | intensity 0 while 4th to 2nd are revealed: drum and low drone, building; intensity 1 once first place is shown: the full tune, looping until the lobby; no crowd, no one-shots |
+
+- **Reveal and transition:** no music, so the pops and the money get the room. Fade the round song over ~800 ms.
+- **First place:** the fanfare plays over a duck and the tune comes in on the next bar.
+- **Round music sits lowest in the mix.** If a player can hum it after a round, it's too loud or too busy. It
+  must never mask the merchant's swoosh, the warning players listen for.
+
+```ts
+coin_clink: [1, 0.05, 1174, 0, 0.02, 0.12, 1, 1, 0, 0, 587, 0.04, 0, 0, 0, 0, 0, 0.7],
+glance_swoosh: [1.1, 0.05, 260, 0.35, 0.08, 0.12, 4, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0.6, 0, 0, 900],
+shout_th: [1, 0.05, 1800, 0.01, 0.03, 0.05, 4, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0.6, 0, 0, 2500],
+shout_ie: [1.8, 0.05, 392, 0.02, 0.16, 0.16, 2, 1.4, 3, -0.4, 0, 0, 0, 0.2, 0, 0, 0, 0.8, 0.04, 0, -2400],
+thief_shout: { layers: [{ at: 0, sound: 'shout_th' }, { at: 50, sound: 'shout_ie' }] },
+whistle_blast: [1, 0.02, 2349, 0.01, 0.12, 0.05, 0, 1, 0, 0, 0, 0, 0.03, 0.3, 0, 0, 0, 0.8],
+guard_whistle: { sequence: [
+  { at: 0, sound: 'whistle_blast' },
+  { at: 210, sound: 'whistle_blast' },
+] },
+gate_creak: [1.2, 0.05, 92, 0.12, 0.35, 0.25, 2, 1.6, 0.6, 0, 0, 0, 0.09, 0.4, 0, 0, 0, 0.7, 0.1, 0.3, -1500],
+stocks_wood: [1.8, 0.05, 110, 0, 0.02, 0.14, 0, 2, -6, 0, 0, 0, 0, 0.6, 0, 0, 0, 0.5, 0.03, 0, -900],
+stocks_iron: [0.9, 0.05, 880, 0, 0.02, 0.22, 1, 2.5, 0, 0, 311, 0.02, 0, 0, 0, 0, 0, 0.5, 0.04, 0, 600],
+stocks_clank: { layers: [{ at: 0, sound: 'stocks_wood' }, { at: 45, sound: 'stocks_iron' }] },
+bell_low: [1.4, 0, 293.7, 0, 0.08, 0.85, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.6, 0.06],
+bell_high: [0.6, 0, 880, 0, 0.03, 0.5, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.05],
+round_bell: { layers: [{ at: 0, sound: 'bell_low' }, { at: 0, sound: 'bell_high' }] },
+reveal_pop: [1, 0.05, 440, 0, 0.02, 0.09, 1, 1, 10, 0, 147, 0.03, 0, 0, 0, 0, 0, 0.7],
+horn_d: [1, 0, 293.7, 0.02, 0.1, 0.08, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.8, 0.02, 0, -2200],
+horn_a: [1, 0, 440, 0.02, 0.1, 0.08, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.8, 0.02, 0, -2400],
+horn_d_hold: [1.1, 0, 587.3, 0.02, 0.45, 0.35, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.8, 0.03, 0.05, -2600],
+fanfare: { sequence: [
+  { at: 0, sound: 'horn_d' },
+  { at: 160, sound: 'horn_d' },
+  { at: 320, sound: 'horn_a' },
+  { at: 520, sound: 'horn_d_hold' },
+] },
+fw_rise: [0.6, 0.05, 500, 0.05, 0.25, 0.08, 0, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0.7],
+fw_burst: [2.2, 0.1, 70, 0.005, 0.08, 0.5, 4, 1, -0.6, 0, 0, 0, 0, 1.2, 0, 0.1, 0, 0.5, 0.1, 0.2, -1200],
+firework: { sequence: [
+  { at: 0, sound: 'fw_rise' },
+  { at: 380, sound: 'fw_burst' },
+] },
+amb_vendor_1: [0.8, 0.1, 220, 0.05, 0.25, 0.2, 2, 1.3, 1.2, -0.15, 0, 0, 0, 0.1, 0, 0, 0, 0.8, 0.05, 0.1, -900],
+amb_vendor_2: [0.8, 0.1, 165, 0.06, 0.3, 0.25, 2, 1.3, -0.5, 0, 37, 0.16, 0, 0.1, 0, 0, 0, 0.8, 0.05, 0.1, -800],
+amb_vendor_3: [0.8, 0.1, 294, 0.04, 0.2, 0.25, 2, 1.2, -1.2, 0, 0, 0, 0, 0.1, 0, 0, 0, 0.8, 0.05, 0.1, -1100],
+amb_pottery_1: [0.7, 0.1, 1320, 0, 0.01, 0.14, 1, 1.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.02],
+amb_pottery_2: [0.7, 0.1, 990, 0, 0.01, 0.1, 1, 1.8, 0, 0, 260, 0.05, 0, 0, 0, 0, 0, 0.5, 0.02],
+coin_tick: [0.6, 0.1, 1760, 0, 0.01, 0.06, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.6],
+amb_coins: { sequence: [
+  { at: 0, sound: 'coin_tick' },
+  { at: 230, sound: 'coin_tick' },
+  { at: 430, sound: 'coin_tick' },
+  { at: 690, sound: 'coin_tick' },
+] },
+amb_cart: [1.3, 0.1, 80, 0.15, 0.5, 0.3, 4, 1, 0, 0, 0, 0, 0.14, 0.8, 0, 0, 0, 0.6, 0.05, 0.3, -500],
+hee: [0.8, 0.05, 520, 0.03, 0.18, 0.06, 2, 1.5, 2, 0, 0, 0, 0, 0.4, 0, 0, 0, 0.8, 0, 0.2, -1800],
+haw: [1, 0.05, 210, 0.02, 0.25, 0.14, 2, 1.5, -1, 0, 0, 0, 0, 0.5, 0, 0, 0, 0.8, 0, 0.2, -1200],
+amb_donkey: { sequence: [
+  { at: 0, sound: 'hee' },
+  { at: 290, sound: 'haw' },
+  { at: 800, sound: 'hee' },
+  { at: 1090, sound: 'haw' },
+] },
+bark: [1, 0.1, 300, 0.005, 0.04, 0.08, 2, 1.8, -8, 0, 0, 0, 0, 0.8, 0, 0, 0, 0.7, 0.02, 0, -900],
+amb_dog: { sequence: [
+  { at: 0, sound: 'bark' },
+  { at: 260, sound: 'bark' },
+] },
+amb_fountain: [0.7, 0.1, 900, 0.2, 0.5, 0.25, 4, 1, 0, 0, 0, 0, 0, 1.5, 0, 0, 0, 0.6, 0.05, 0.5, 1400],
 ```
