@@ -74,12 +74,15 @@ test('a grab can’t start while the merchant faces you; it can once he turns aw
   await pcg(tv, 'calmMerchants', 600_000);
   const sees = () => pcg<boolean>(tv, 'seesThief', s.id, a);
   const turnAway = async () => {
+    // Before he is let go: a shelf check he picks himself would end with him turning to A (TF14-fix-8).
+    await pcg(tv, 'stayAtShelf', s.id);
     await pcg(tv, 'faceCounter', s.id, false);
     const back = () => pcg<boolean>(tv, 'turnBack', s.id, true);
     await expect.poll(back, { timeout: 15_000 }).toBe(true);
     expect(await sees()).toBe(false);
   };
   const face = async () => {
+    await pcg(tv, 'stayAtShelf', s.id, false);
     await pcg(tv, 'turnBack', s.id, false);
     await pcg(tv, 'faceCounter', s.id);
     await expect.poll(sees, { timeout: 15_000 }).toBe(true);
