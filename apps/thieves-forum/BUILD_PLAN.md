@@ -1348,7 +1348,7 @@ Rules:
   - [x] TF17-fix-1: bots use the C4 redesign (walk with victim, new mechanics), report rerun at 210 s, §7 proposals, >70% methods flagged (D15–D16)
   - [ ] User re-approved C4 (rerun report)
   - [x] TF17-fix-2: rerun the report on the §11 #47 rules and values, confirm no method > 70% (four still flagged, fixes proposed)
-  - [ ] User approved C4 (applied values + rerun report)
+  - [x] User approved C4 (applied values + rerun report) (2026-12-25, with changes: tip fee 5 → 3 d, a warning before merchants and shoppers turn, no restock while anyone is at his counter; C5 follow-up)
   - [x] TF17-fix-3: rerun the report on the §11 #48 rules (grab +500 ms, random turn-back), bots can't know the turn-back, harness grab times from its content, pickpocket and Catch! drops explained; fees kept until C5
   - [x] TF17-fix-4: bots under the C5 rules, report rerun (E1, E2)
 - **TF18**
@@ -1361,7 +1361,7 @@ Rules:
   - [x] Bank `src/audio/sounds.ts` + bank lint; crowd bed; lobby, round and podium songs; all show in the sound lab
   - [x] `createSfx()` on the kit; one-shot scheduler; music director, ducking, pause; old engine deleted
   - [x] Fanfare and firework triggers; debug hook + e2e
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Merged to `thieves-forum` and pushed
   - [ ] User tuned the bank in the sound lab and pushed it (C6 part 1)
   - [ ] User approved C6 (audio mix on TV speakers, part 2)
 - **TF20**
