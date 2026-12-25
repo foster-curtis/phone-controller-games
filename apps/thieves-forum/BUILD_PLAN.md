@@ -1357,7 +1357,7 @@ Rules:
   - [x] User approved C5 (full 3-round match, 4+ players) (with notes, 2026-12-25; fixed by the C5 fix wave)
 - **TF19**
   - [x] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
-  - [ ] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
+  - [x] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
   - [ ] Bank `src/audio/sounds.ts` + bank lint; crowd bed; lobby, round and podium songs; all show in the sound lab
   - [ ] `createSfx()` on the kit; one-shot scheduler; music director, ducking, pause; old engine deleted
   - [ ] Fanfare and firework triggers; debug hook + e2e
