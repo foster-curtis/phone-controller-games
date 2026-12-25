@@ -1,15 +1,19 @@
 // Pickpocketing (SPEC §6.8, §6.12, §6.13; §12.3 step 6). A player standing behind someone within reach
-// arms PICKPOCKET when the `hold` bit rises; the hold machine (TF3) times the 2000 ms and cancels it on
-// move, turn or out of reach. On completion the take is a low-weighted 8–20 d roll, or all the victim
+// arms PICKPOCKET when the `hold` bit rises; the hold machine (TF3) times the 2500 ms and cancels it out
+// of the behind arc or reach. On completion the take is a low-weighted 4–10 d roll, or all the victim
 // has: a player victim gets no warning, then "Your purse feels lighter… −N" on their phone only; an NPC
 // victim's purse shrinks and it stays alert for a while. An NPC victim may glance (~25 %, more if robbed
 // recently): a wind-up aimed at the pickpocket (C2: over-the-shoulder, `citizen.glanceShoulder`, the
 // wind-up from `balance.npcGlance`), then the look; a live hold at the look is caught: nothing taken,
 // the NPC points and shouts "THIEF!" and the guards are alerted. Nothing on the TV marks a successful
 // pickpocket (SPEC §6.11): only the glance, the shout and the guards are TV events.
-// C4 (SPEC §6.8, §11 #42): the stick walks the thief during the hold (input, holds); an NPC victim that
-// faces the thief (front arc) catches at once, no wind-up; each bystander NPC within `bystanderRange`
-// facing the thief rolls `bystanderChance` once per hold to shout; an NPC picking up a coin never glances.
+// C4 (SPEC §6.8, §11 #42): the stick walks the thief during the hold (input, holds); a thief who walks
+// into his NPC victim's front arc is caught at once; each bystander NPC within `bystanderRange` facing the
+// thief rolls `bystanderChance` once per hold to notice; an NPC picking up a coin never glances.
+// C5 follow-up (SPEC §6.8, §6.11, §11 #51): an NPC victim about to turn onto the thief, and a bystander who
+// noticed, give the glance first (`Glance.hold`); its look catches. Turns come from the NPC step (read
+// here) and from movement (`TURN_HOOKS`), and the turned body is never drawn before the wind-up. Only ever
+// in answer to a live hold: an ordinary turn has no tell, or every turn without one would mark a player.
 // C5 (SPEC §6.8, §6.17, §11 #49): no pickpocket starts on a victim who faces the thief (the hold machine
 // refuses it), and `isWatched` says when the phone greys PICKPOCKET, the same for NPCs and players.
 // This step also applies tip-off commands and expiry (tipoff/, BUILD_PLAN §8 [TF14]).
@@ -21,7 +25,7 @@ import { inputEdges } from '../derived';
 import { dist, rectDist } from '../geometry';
 import { guards, laneOf } from '../guards';
 import { holds } from '../holds';
-import { POSE_OVERRIDES } from '../movement';
+import { POSE_OVERRIDES, TURN_HOOKS } from '../movement';
 import type { StepContext } from '../systems';
 import { applyTipCommands, expireTips } from '../tipoff';
 import {
@@ -61,8 +65,8 @@ interface Book {
   before: Map<EntityId, Activity>;
   /** A winding-up NPC's body facing: only the head turns until the look (SPEC §6.8, [C2]). */
   facing: Map<EntityId, number>;
-  /** Per live pocket hold, the bystanders that already rolled to notice it (once per hold, C4). */
-  rolled: Map<number, Set<EntityId>>;
+  /** Per live pocket hold: who already rolled to notice it (C4), and whether someone did (one a hold). */
+  bystanders: Map<number, { rolled: Set<EntityId>; noticed: boolean }>;
   /** Per player's character, who faces it within reach, and since which tick (C5, SPEC §6.17). */
   facedSince: Map<EntityId, Map<EntityId, Tick>>;
 }
@@ -74,7 +78,7 @@ function book(world: World): Book {
       plans: new Map(),
       before: new Map(),
       facing: new Map(),
-      rolled: new Map(),
+      bystanders: new Map(),
       facedSince: new Map(),
     };
     books.set(world, b);
@@ -84,6 +88,10 @@ function book(world: World): Book {
 
 /** Characters with a live PICKPOCKET hold this step: they play the pickpocket reach (SPEC §6.21). */
 const reaching = new WeakSet<Character>();
+
+/** Each NPC's facing as last drawn (set by the turn hook): what it turns from (SPEC §6.8, §11 #51). */
+const drawn = new WeakMap<Character, number>();
+const drawnFacing = (c: Character): number => drawn.get(c) ?? c.facing;
 
 // The sim's poses for these (movement.ts would otherwise set idle/walk from speed).
 POSE_OVERRIDES.push((c) => {
@@ -222,6 +230,29 @@ function standStill(c: Character, until: Tick): void {
   if (nav) nav.pauseUntil = Math.max(nav.pauseUntil, until);
 }
 
+/**
+ * Starts `c`'s wind-up toward `thief` (SPEC §6.8): it stops with its body as last drawn, so a turn it was
+ * making isn't seen, and goes on with it after the look. `hold`: the hold it answers (§11 #51).
+ */
+function windUp(ctx: StepContext, c: Character, thief: Character, hold?: Hold): void {
+  const w = ctx.world;
+  const b = ctx.content.balance.npcGlance;
+  const until = w.tick + ctx.ticks(b.windupMs);
+  c.npc.glance = { stage: 'windup', at: thief.id, until, ...(hold ? { hold: hold.id } : {}) };
+  c.facing = drawnFacing(c);
+  book(w).facing.set(c.id, c.facing);
+  standStill(c, until + ctx.ticks(b.lookMs));
+  // Aimed at the pickpocket's spot: the scene turns the head and swoosh arc there (C2).
+  ctx.emit({ ch: 'tv', e: 'glanceWindup', by: c.id, toward: { x: thief.x, y: thief.y } });
+}
+
+/** An NPC victim warns before it turns onto the thief of live hold `h` (§11 #51). */
+function warnVictim(ctx: StepContext, victim: Character, thief: Character, h: Hold): void {
+  // The warning is this hold's glance: a planned one is spent.
+  book(ctx.world).plans.set(h.id, { victim: victim.id, at: null });
+  windUp(ctx, victim, thief, h);
+}
+
 const face = (c: Character, at: { x: number; y: number }) => {
   if (dist(c.x, c.y, at.x, at.y) > 1e-6) c.facing = Math.atan2(at.y - c.y, at.x - c.x);
 };
@@ -259,24 +290,22 @@ function npcCatch(ctx: StepContext, npc: Character, thief: Character): void {
   guards.raiseAlert(ctx, thief.id, alertLane(ctx.content.layout, thief), 'npcAlert');
 }
 
-function stepGlances(ctx: StepContext): void {
+/** Returns the NPCs whose look is on this step: whoever they face now has had the wind-up. */
+function stepGlances(ctx: StepContext): Set<EntityId> {
   const w = ctx.world;
   const b = ctx.content.balance.npcGlance;
   const bk = book(w);
+  const looking = new Set<EntityId>();
   // Wind-ups due this step.
   for (const [id, plan] of bk.plans) {
     if (plan.at === null || w.tick < plan.at) continue;
-    bk.plans.delete(id);
+    bk.plans.set(id, { ...plan, at: null }); // spent, and never rolled again for this hold
     const h = w.holds.find((x) => x.id === id && x.result === null);
     const v = charOf(w, plan.victim);
     const thief = h ? charOf(w, h.actor) : null;
     if (!h || !v || !thief || v.npc.glance || v.activity.k === 'pointing') continue;
     if (pickingUp(v)) continue; // no glance while picking up a coin; the plan is spent (C4)
-    v.npc.glance = { stage: 'windup', at: thief.id, until: w.tick + ctx.ticks(b.windupMs) };
-    bk.facing.set(v.id, v.facing);
-    standStill(v, v.npc.glance.until + ctx.ticks(b.lookMs));
-    // Aimed at the pickpocket's spot: the scene turns the head and swoosh arc there (C2).
-    ctx.emit({ ch: 'tv', e: 'glanceWindup', by: v.id, toward: { x: thief.x, y: thief.y } });
+    windUp(ctx, v, thief);
   }
   // Running glances (NPCs only; a merchant's glance is his own, `Merchant.glance`).
   for (const c of w.characters) {
@@ -299,15 +328,20 @@ function stepGlances(ctx: StepContext): void {
         ...(target ? { toward: { x: target.x, y: target.y } } : {}),
       });
     } else if (target) face(c, target);
-    // The look (never the wind-up) catches a live pickpocket hold on this NPC by the one it looks at.
+    looking.add(c.id);
+    // The look (never the wind-up) catches a live pickpocket hold by the one it looks at: one on this
+    // NPC, or the hold it noticed as a bystander (`Glance.hold`).
     const caught =
       target !== null &&
       w.holds.some(
         (h) =>
-          h.result === null && h.actor === target.id && isPocket(h) && h.target.victim === c.id,
+          h.result === null &&
+          h.actor === target.id &&
+          isPocket(h) &&
+          (h.target.victim === c.id || h.id === g.hold),
       );
-    if (g.stage === 'look' && caught) npcCatch(ctx, c, target);
-    else if (g.stage === 'look' && w.tick >= g.until) c.npc.glance = null;
+    if (caught) npcCatch(ctx, c, target);
+    else if (w.tick >= g.until) c.npc.glance = null;
   }
   // Pointing and shouting NPCs stand facing the thief, then carry on.
   for (const c of w.characters) {
@@ -321,6 +355,7 @@ function stepGlances(ctx: StepContext): void {
     c.activity = bk.before.get(c.id) ?? { k: 'free' };
     bk.before.delete(c.id);
   }
+  return looking;
 }
 
 // ---- being faced (C4, SPEC §6.8, §11 #42) -------------------------------------------------------
@@ -332,12 +367,18 @@ const livePockets = (w: World) =>
       h.result === null && isPocket(h),
   );
 
+/** With `facing`, `c` would have `thief` in its front arc, and as last drawn it doesn't. */
+const turnsOnto = (c: Character, facing: number, thief: Character, b: Balance): boolean =>
+  inFrontArc({ x: c.x, y: c.y, facing }, thief, b) &&
+  !inFrontArc({ x: c.x, y: c.y, facing: drawnFacing(c) }, thief, b);
+
 /**
- * An NPC victim facing the thief mid-hold catches at once (no wind-up); otherwise each NPC bystander
- * within `bystanderRange` that faces the thief rolls `bystanderChance` once per hold (seeded
- * `bystander:<id>`), the first step it qualifies, and a pass is a catch by that bystander.
+ * An NPC victim facing the thief mid-hold: he walked into its front arc, or its look is on, and it
+ * catches at once; its own turn (made this step, or the one it stands turning to) warns first (§11 #51).
+ * Then the bystanders: each NPC within `bystanderRange` that faces the thief rolls `bystanderChance` once
+ * per hold (seeded `bystander:<id>`), the first step it qualifies; the first to pass warns the same way.
  */
-function stepWatchers(ctx: StepContext): void {
+function stepWatchers(ctx: StepContext, looking: ReadonlySet<EntityId>): void {
   const w = ctx.world;
   const b = ctx.content.balance;
   const bk = book(w);
@@ -345,27 +386,62 @@ function stepWatchers(ctx: StepContext): void {
     const thief = charOf(w, h.actor);
     const victim = charOf(w, h.target.victim);
     if (!thief || !victim) continue;
-    if (victim.control.k === 'npc' && inFrontArc(victim, thief, b)) {
-      npcCatch(ctx, victim, thief);
-      continue;
-    }
-    let rolled = bk.rolled.get(h.id);
-    if (!rolled) bk.rolled.set(h.id, (rolled = new Set()));
-    for (const c of w.characters) {
-      if (c.control.k !== 'npc' || c.id === victim.id || c.id === thief.id) continue;
-      if (rolled.has(c.id) || BUSY.has(c.activity.k) || c.activity.k === 'pointing') continue;
-      if (dist(c.x, c.y, thief.x, thief.y) > b.npcGlance.bystanderRange) continue;
-      if (!inFrontArc(c, thief, b)) continue;
-      rolled.add(c.id);
-      if (ctx.rng(`bystander:${c.id}`).next() < b.npcGlance.bystanderChance) {
-        npcCatch(ctx, c, thief);
-        break;
+    if (victim.control.k === 'npc') {
+      const pointing = victim.activity.k === 'pointing';
+      if (inFrontArc(victim, thief, b)) {
+        // Picking up a coin it never glances, so turning to the coin has no warning (SPEC §6.8).
+        const turned = turnsOnto(victim, victim.facing, thief, b);
+        if (!turned || looking.has(victim.id) || pickingUp(victim)) {
+          npcCatch(ctx, victim, thief);
+          continue;
+        }
+        // Busy shouting at someone else: it doesn't follow him round onto a second thief.
+        if (pointing) victim.facing = drawnFacing(victim);
+        else warnVictim(ctx, victim, thief, h);
+      } else {
+        // Standing and turning by degrees (a look round, a turn back): warn before it starts.
+        const to = victim.npc.nav?.faceTo ?? null;
+        if (to !== null && !victim.npc.glance && !pointing && !pickingUp(victim))
+          if (turnsOnto(victim, to, thief, b)) warnVictim(ctx, victim, thief, h);
       }
     }
+    let by = bk.bystanders.get(h.id);
+    if (!by) bk.bystanders.set(h.id, (by = { rolled: new Set(), noticed: false }));
+    for (const c of w.characters) {
+      if (by.noticed) break;
+      if (c.control.k !== 'npc' || c.id === victim.id || c.id === thief.id) continue;
+      if (by.rolled.has(c.id) || BUSY.has(c.activity.k) || c.activity.k === 'pointing') continue;
+      // It couldn't warn now: mid-glance already, or picking up a coin (no glances then).
+      if (c.npc.glance || pickingUp(c)) continue;
+      if (dist(c.x, c.y, thief.x, thief.y) > b.npcGlance.bystanderRange) continue;
+      if (!inFrontArc(c, thief, b)) continue;
+      by.rolled.add(c.id);
+      if (ctx.rng(`bystander:${c.id}`).next() >= b.npcGlance.bystanderChance) continue;
+      by.noticed = true;
+      windUp(ctx, c, thief, h);
+    }
   }
-  for (const id of [...bk.rolled.keys()])
-    if (!w.holds.some((h) => h.id === id && h.result === null)) bk.rolled.delete(id);
+  for (const id of [...bk.bystanders.keys()])
+    if (!w.holds.some((h) => h.id === id && h.result === null)) bk.bystanders.delete(id);
 }
+
+/** Turns made after this step ran: setting off, turning back while walking (movement.ts, §11 #51). */
+TURN_HOOKS.push((ctx, c) => {
+  const w = ctx.world;
+  const was = drawnFacing(c);
+  // A wind-up turns only the head, whatever a later step made of the body (a coin it just reached).
+  if (c.npc.glance?.stage === 'windup') c.facing = book(w).facing.get(c.id) ?? c.facing;
+  if (w.phase === 'play' && c.facing !== was && !c.npc.glance && !pickingUp(c))
+    for (const h of livePockets(w)) {
+      if (h.target.victim !== c.id) continue;
+      const thief = charOf(w, h.actor);
+      if (!thief || !turnsOnto(c, c.facing, thief, ctx.content.balance)) continue;
+      if (c.activity.k === 'pointing') c.facing = was;
+      else warnVictim(ctx, c, thief, h);
+      break;
+    }
+  drawn.set(c, c.facing);
+});
 
 // ---- the take ------------------------------------------------------------------------------------
 
@@ -418,10 +494,13 @@ export function step(ctx: StepContext): void {
     bk.plans.delete(h.id);
     if (h.result === 'complete') complete(ctx, h);
     else if (h.result === 'cancelled') {
-      const v = charOf(w, h.target.victim);
-      const g = v?.npc.glance;
+      const { victim } = h.target;
       const actor = charOf(w, h.actor);
-      if (g?.stage === 'windup' && g.at === h.actor && actor && actor.control.k !== 'npc')
+      const warned = w.characters.some(({ id, npc: { glance: g } }) => {
+        if (g?.stage !== 'windup' || g.at !== h.actor) return false;
+        return id === victim || g.hold === h.id;
+      });
+      if (warned && actor && actor.control.k !== 'npc')
         ctx.emit({
           ch: 'phone',
           player: actor.control.playerId,
@@ -453,8 +532,7 @@ export function step(ctx: StepContext): void {
   for (const id of [...bk.plans.keys()])
     if (!w.holds.some((h) => h.id === id && h.result === null)) bk.plans.delete(id);
 
-  stepGlances(ctx);
-  stepWatchers(ctx);
+  stepWatchers(ctx, stepGlances(ctx));
   stepFaced(ctx);
 
   for (const c of w.characters) {

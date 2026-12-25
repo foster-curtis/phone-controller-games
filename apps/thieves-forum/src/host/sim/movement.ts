@@ -104,6 +104,14 @@ export function offMapAllowed(c: Character): boolean {
  */
 export const POSE_OVERRIDES: ((c: Character) => PoseId | null)[] = [];
 
+/**
+ * What an NPC shopper's turn has to pass before it is drawn (TF14-fix-7 contract+, SPEC §6.8, §11 #51):
+ * called with its new `facing` once this step's turns are in; a hook may put the old facing back and
+ * stop it (a pickpocket victim warns before it turns onto the thief). NPCs only: a player's character,
+ * walk-ons and takeovers included, is never passed in, so nothing here can delay or turn one.
+ */
+export const TURN_HOOKS: ((ctx: StepContext, c: Character) => void)[] = [];
+
 function poseFor(c: Character, speed: number): PoseId {
   for (const o of POSE_OVERRIDES) {
     const p = o(c);
@@ -136,8 +144,12 @@ export function stepMovement(ctx: StepContext): void {
     c.y += c.vy * DT;
     // The stocks slots sit inside the stocks blocker; catches pins their occupants (TF9 hook).
     if (c.activity.k !== 'stocks') collide(layout, c, !offMapAllowed(c));
-    const speed = Math.sqrt(c.vx * c.vx + c.vy * c.vy);
+    let speed = Math.sqrt(c.vx * c.vx + c.vy * c.vy);
     if (speed > TUNING.idleSpeed * 2) c.facing = Math.atan2(c.vy, c.vx);
+    if (c.control.k === 'npc') {
+      for (const hook of TURN_HOOKS) hook(ctx, c);
+      speed = Math.sqrt(c.vx * c.vx + c.vy * c.vy); // a hook may have stopped it
+    }
     c.gait = gaitFor(speed, b);
     c.pose = poseFor(c, speed);
   }

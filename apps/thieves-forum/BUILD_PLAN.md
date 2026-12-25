@@ -1406,7 +1406,7 @@ Rules:
   - [x] TF14-fix-4: no GRAB or PICKPOCKET start while seen, greyed PICKPOCKET context, same for NPC and player victims (E2–E4)
   - [x] TF14-fix-5: start refusal tested with the real merchant (unit + e2e), refusal wording aligned with what's built
   - [x] TF14-fix-6: a refused start clears the phone's hold bar at once, thumb still down, no toast (C5 fix wave)
-  - [ ] TF14-fix-7: a pickpocket victim or bystander warns before it turns to the thief (F3, F4)
+  - [x] TF14-fix-7: a pickpocket victim or bystander warns before it turns to the thief (F3, F4)
   - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1956,6 +1956,13 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF8-fix-7] decision: the close call for letting go during a warning is emitted by the merchants step, because `lifecycle` (not in this fix's Owns) counts only a glance aimed at the thief, and a warning is aimed at nobody.
 - [TF8-fix-7] decision: `disguise-events.test.ts` keeps its scripted pickpocket victim standing with its back turned (setup only, the invariants are unchanged), because with TF14-fix-7 a victim that turns warns and then catches the thief.
 - [TF8-fix-7] finding: with anyone else at the counter his nod is never drawn (the wind-up covers all of it).
+- [TF14-fix-7] contract+: `src/host/sim/movement.ts` exports `TURN_HOOKS` (a list of `(ctx, c) => void` run on each NPC's new facing before gait and pose), because turns made by walking happen after the pickpocket step. Only `control.k === 'npc'` characters are passed in: players, takeovers and walk-ons never are.
+- [TF14-fix-7] decision: "its own turn" = the thief is in the front arc of the new facing but not of the facing last drawn, both from where he is now; in both means he walked in, caught at once as before. A turn made by degrees while standing (a look round, a reversal) warns as soon as the way it is turning to would face him, because waiting for the arc would break the hold part way and give no warning.
+- [TF14-fix-7] decision: a look catches everyone holding on that NPC in its front arc, a second thief included, because they all saw its wind-up. An NPC pointing at one thief doesn't follow him round onto a second one holding on it; its next turn after the shout warns.
+- [TF14-fix-7] decision: an NPC picking up a coin or already glancing doesn't roll to notice as a bystander until it is done (was: coin pickers counted, [TF14-fix-3]), because it can't warn then and §11 #51 allows no catch by it without a warning.
+- [TF14-fix-7] finding: one of a victim's own turns still catches with no warning: turning side on to a coin it has just reached, because §6.8 says an NPC picking up a coin never glances and its front arc still catches. It never came up in 60 seeded 90 s rounds with a thief always at shoppers' backs (208 shouts, every one after a wind-up).
+- [TF14-fix-7] finding, resolved by TF8-fix-7 (b16db6c): `src/host/__tests__/disguise-events.test.ts` "runs a scripted round" failed with this fix, because its B held on through a stall look by an unpinned victim, which used to break the hold quietly (so no pickpocket ever completed there) and now warns, then catches. The victim now stands with its back turned, and the hold completes.
+- [TF14-fix-7] decision: a spent glance plan stays on record for its hold; it used to be deleted and rolled again every step after a wind-up (without effect, unless a glance was dropped for a coin). Seeded `glance:<id>` rolls shift a little.
 - [TF0-fix-4] decision: SPEC §12.8 follows the kit on loading Tone.js: the kit's music host imports it only after the unlock gesture (`music/host.ts`), not "after the lobby renders" as the TF19 entry says, because the merged kit wins and TF19 needs no loader of its own.
 - [TF0-fix-4] decision: SPEC §12.8 names `PlayOptions.pan`, which the kit as merged does not have yet, because TF19a adds it before TF19 uses it.
 - [TF0-fix-4] decision: SPEC §6.20 limits one-shots to the round, with the faint crowd and no one-shots in the lobby and How to play, because the §11 song table already says so.

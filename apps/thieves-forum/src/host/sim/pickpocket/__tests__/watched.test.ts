@@ -60,16 +60,16 @@ describe('E2: no pickpocket start while the victim faces the thief', () => {
     expect(phoneOf(ev, A).map((e) => e.e)).toEqual(['holdStart']);
   });
 
-  it('E2: turning mid-hold is as before: an NPC catches, a player only breaks it', () => {
+  it('E2: turning mid-hold: an NPC warns first (F3), a player only breaks it', () => {
     for (const who of ['NPC', 'player'] as const) {
       const { h, v } = setup(who);
       h.tick(5, press);
       v.facing = Math.PI;
       const ev = h.tick(2, press);
-      expect(phoneOf(ev, A).find((e) => e.e === 'holdEnd')).toMatchObject({
-        result: who === 'NPC' ? 'caught' : 'cancelled',
-      });
-      expect(tvOf(ev).some((e) => e.e === 'shout')).toBe(who === 'NPC');
+      expect(phoneOf(ev, A).find((e) => e.e === 'holdEnd')?.e).toBe(
+        who === 'NPC' ? undefined : 'holdEnd',
+      );
+      expect(tvOf(ev).map((e) => e.e)).toEqual(who === 'NPC' ? ['glanceWindup'] : []);
     }
   });
 });

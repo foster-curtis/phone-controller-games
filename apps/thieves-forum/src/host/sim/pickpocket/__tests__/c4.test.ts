@@ -43,12 +43,13 @@ const fullHold = (h: PHarness, move = { x: 0, y: 0 }) =>
   h.tick(HOLD_TICKS + 3, new Map([[A, holdIn(true, move)]]));
 
 describe('D4: a victim NPC facing the thief catches (SPEC §6.8, §11 #42)', () => {
-  it('D4: the victim turning to face the thief mid-hold = pickpocketFailed + shout, no wind-up', () => {
+  it('D4: a thief who walks round into the victim’s front arc = pickpocketFailed + shout, no wind-up', () => {
     const { h, a, n } = onNpc();
     const g = spawnPatrolGuard(h.ctx(), 0);
-    Object.assign(g, { x: 30, y: UPPER_Y + 2 });
     h.tick(20, holding());
-    n.facing = Math.PI; // it turns round: A is in its front arc
+    // Far off and only now, so his patrol can't spot the pickpocket himself.
+    Object.assign(g, { x: 30, y: UPPER_Y + 2, facing: 0 });
+    Object.assign(a, { x: 20.7 }); // A steps in front of it (its own turn warns first: F3)
     expect(inFrontArc(n, a, b)).toBe(true);
     const ev = h.tick(2, holding());
     expect(tvOf(ev).map((e) => e.e)).toEqual(['shout']);
@@ -61,10 +62,10 @@ describe('D4: a victim NPC facing the thief catches (SPEC §6.8, §11 #42)', () 
     expect(g.mode).toMatchObject({ k: 'chase', thief: a.id });
   });
 
-  it('D4: faced on the hold’s last tick is still a catch, not a take', () => {
-    const { h, n, hold } = onNpc();
+  it('D4: in front on the hold’s last tick is still a catch, not a take', () => {
+    const { h, a, hold } = onNpc();
     h.tick(hold.endTick - h.sim.world.tick, holding());
-    n.facing = Math.PI;
+    Object.assign(a, { x: 20.7 });
     const ev = h.tick(3, holding());
     expect(phoneOf(ev, A).some((e) => e.e === 'pickpocketFailed')).toBe(true);
     expect(phoneOf(ev, A).some((e) => e.e === 'pickpocketed')).toBe(false);
