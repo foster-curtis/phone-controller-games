@@ -48,12 +48,12 @@ Each session is a fresh cloud session started with the §10 kickoff prompt.
 | S4 | C1 fixes → **TF12** (main checkout) | **C2**: vertical slice, 3 players in a room (iOS + Android) |
 | S5 | C2 fixes → **TF13 ∥ TF14 ∥ TF15** (worktrees) | **C3**: How to play copy |
 | S6 | C3 fixes → **TF16 ∥ TF17 ∥ TF18** (worktrees) | **C4**: economy harness report + proposed §7 fees; **C5**: full 3-round match, 4+ players |
-| S7 | **TF0-fix-4 → TF19a → TF19** (one at a time, main checkout; needs the audio platform, §1; does not wait for C4/C5). Once C4 and C5 are approved: their fixes (incl. approved §7 values) → **TF20 ∥ TF21** (worktrees; may run beside TF19a/TF19, then those use worktrees too) | **C6**: sound lab tuning, then the mix on the TV speakers; **C7**: art gallery on a TV |
+| S7 | **TF0-fix-4 → TF19a → TF19** (one at a time, main checkout; the audio platform, §1, is in since 2b26cc6; does not wait for C4/C5). Once C4 and C5 are approved: their fixes (incl. approved §7 values) → **TF20 ∥ TF21** (worktrees; may run beside TF19a/TF19, then those use worktrees too) | **C6**: sound lab tuning, then the mix on the TV speakers; **C7**: art gallery on a TV |
 | S8 | C6/C7 fixes → Full gate → print §9 Final handoff | Final handoff printed |
 
 S7 may take more than one session. If C4/C5 aren't approved yet, run the audio chain and stop at C6 (and
-C5, still open). If the audio platform is missing, log a Blocker naming §9 step 7 and run whatever else
-is unblocked.
+C5, still open). The audio platform is on the branch (§9 step 7, done); should the §1 row ever fail, log a
+Blocker naming that step and run whatever else is unblocked.
 
 ## 1. Pre-flight checklist
 
@@ -1356,7 +1356,7 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] User approved C5 (full 3-round match, 4+ players) (with notes, 2026-12-25; fixed by the C5 fix wave)
 - **TF19**
-  - [ ] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
+  - [x] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
   - [ ] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
   - [ ] Bank `src/audio/sounds.ts` + bank lint; crowd bed; lobby, round and podium songs; all show in the sound lab
   - [ ] `createSfx()` on the kit; one-shot scheduler; music director, ducking, pause; old engine deleted
@@ -1851,6 +1851,9 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF17-fix-4] finding (for the user, nothing applied): by the bots, stealing did not get easier at C5 (three skills: counter 51 → 44%, back shelf 24 → 20%, Ask about 55 → 50%, pickpocket 46 → 44%). Glance catches fell a lot, but about 9 in 10 catches come from him or the victim turning round, with no warning, and longer holds give that more time. Grab base 1200 ms with a 2200 ms pickpocket is back at about the pre-C5 level (53 / 20 / 58 / 47%).
 - [TF17-fix-4] finding: the `[TF0-fix-5]` restock point holds: no look lands on any of 3580 trips, so a counter grab begun as he leaves is safe (it was before C5 too), but a player was at the counter for only 125 of them, and grabs begun while he was out succeed 8% of 13. Its back shelf now opens for less time than the shortest shelf grab takes. Proposed fix (tested, not applied): he doesn't set off while anyone browses his counter.
 - [TF17-fix-4] decision: no changeset: bots, report and script only, as TF17.
+- [TF0-fix-4] decision: SPEC §12.8 follows the kit on loading Tone.js: the kit's music host imports it only after the unlock gesture (`music/host.ts`), not "after the lobby renders" as the TF19 entry says, because the merged kit wins and TF19 needs no loader of its own.
+- [TF0-fix-4] decision: SPEC §12.8 names `PlayOptions.pan`, which the kit as merged does not have yet, because TF19a adds it before TF19 uses it.
+- [TF0-fix-4] decision: SPEC §6.20 limits one-shots to the round, with the faint crowd and no one-shots in the lobby and How to play, because the §11 song table already says so.
 
 ## 9. Final handoff (and early setup)
 
@@ -1882,10 +1885,9 @@ Ordered steps only the user can do.
 6. Art: nothing required. Optional at any time before TF20: drawn frames you want instead of code
    clips, as SVGs in `apps/thieves-forum/art/forum/characters/<rig>/<pose>-<view>.svg` (same viewBox and
    tint variables as the delivery), plus a line in `art/forum/README.md`.
-7. **Audio platform, before S7 (gates TF19a and TF19):** `packages/audio-kit` and `apps/sound-lab` are on
-   `feat/audio`, not on `main` (as of 2026-12-23). Open a PR `feat/audio` → `main` and merge it; the next
-   session's pre-flight brings it in. That also ships Sunny Side's new audio, so check that game first.
-   No audio files to deliver.
+7. ~~**Audio platform, before S7 (gates TF19a and TF19).**~~ Done: `packages/audio-kit` and `apps/sound-lab`
+   are on `main`, and `main` was merged into `thieves-forum` on 2026-12-25 (2b26cc6). Nothing to do, and no
+   audio files to deliver.
 
 **At the end (after S8 prints this list):**
 

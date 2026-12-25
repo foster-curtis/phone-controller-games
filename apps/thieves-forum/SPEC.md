@@ -3,7 +3,7 @@
 > Living spec. Only **decided** items go in the body. Open questions live in §10 until we settle them.
 > Repo-wide rules (architecture, phone requirements, hosting, layout): [`PLATFORM.md`](../../PLATFORM.md). Relay protocol: [`apps/relay/SPEC.md`](../relay/SPEC.md).
 > Working title was "Marketplace thief". Design history: project doc `claude/marketplace-thief.md` (retired once this spec lands; this file is now the source of truth).
-> Last updated: 2026-12-25 (rev 6: C5 notes, easier stealing: §6.5 grab base 1400 ms, §6.6–§6.8 longer wind-ups, rarer glances, no start while seen, §6.17 watched state on the phone, §6.19, §7, §10.7, §11 #49, §12; rev 5: C4 third pass, §6.5 grab base +500 ms, §6.6/§6.7 Ask about turn-back 0.5–3 s, §7, §11 #48; rev 4: C4 review redesign, §6.6–§6.10, §6.13, §6.17, §6.19, §6.21, §7, §11 #39–#45; rev 3: §12 Technical design, open-stall rule settled, pawnbroker sheet wording, §11 #24–#30; rev 2: ambient market audio, fixed-volume bed; rev 1: 20 d purse, weighted money ranges, mid-round walk-on joins, NPC churn; pending Foster's review)
+> Last updated: 2026-12-25 (rev 7: audio is code and v1 has music: §6.20, §8, §9, §11 #50, §12; rev 6: C5 notes, easier stealing: §6.5 grab base 1400 ms, §6.6–§6.8 longer wind-ups, rarer glances, no start while seen, §6.17 watched state on the phone, §6.19, §7, §10.7, §11 #49, §12; rev 5: C4 third pass, §6.5 grab base +500 ms, §6.6/§6.7 Ask about turn-back 0.5–3 s, §7, §11 #48; rev 4: C4 review redesign, §6.6–§6.10, §6.13, §6.17, §6.19, §6.21, §7, §11 #39–#45; rev 3: §12 Technical design, open-stall rule settled, pawnbroker sheet wording, §11 #24–#30; rev 2: ambient market audio, fixed-volume bed; rev 1: 20 d purse, weighted money ranges, mid-round walk-on joins, NPC churn; pending Foster's review)
 
 **Status:** v1 game design is complete. Technical design (engine details, protocol shapes, file layout) is in §12 Technical design, as Fort Frenzy did in its §15. Every number in this spec is a **starting value** for playtesting; all of them live in the balance sheet (§7).
 
@@ -423,24 +423,28 @@ Rules cards on the TV using the shared kit (`game-kit` sequencer + `controller-k
 
 ### 6.20 Audio
 
-v1 ships **ambient market sound plus a small sound-effects set**, no music. TV only: phones stay silent, because they're private.
+v1 ships **ambient market sound, a small sound-effects set and three pieces of music**. TV only: phones stay silent, because they're private.
+
+**Sound identity:** a sun-baked market with bronze and wood in it: warm, busy, sly. Sounds are short, rounded and hand-made, with no electronic beeps, orchestral drama or anything shrill. Pitched sounds sit in **D minor pentatonic** (D F G A C), so the bell, coins and horns agree (the podium tune turns to D major pentatonic).
 
 **Ambience (two layers):**
 
-- **Bed:** a long, seamless crowd loop (crossfaded at the loop point) playing quietly under everything at a **fixed volume** (it does not change with the NPC count).
-- **One-shots:** short market sounds played at random intervals, with random stereo pan, small pitch and volume variation, and no immediate repeats: vendor calls, pottery clinks, coins counted on a counter, a cart wheel, a donkey, a distant dog, a fountain trickle. This stops the bed from sounding like a loop.
-- **Period rule:** no intelligible modern speech and no music in either layer. Use crowd "walla" (unintelligible murmur), or put a gentle low-pass filter on recordings until words blur. Vendor calls must be wordless or unintelligible.
-- **Ducking:** the ambience dips briefly under gameplay sounds that matter (THIEF!, guard whistle, catches) so they always cut through, and drops out under the reveal and podium.
+- **Bed:** a continuous crowd murmur with no audible seam, synthesized live, playing quietly under everything at a **fixed volume** (it does not change with the NPC count). It plays faint in the lobby and How to play and full during a round.
+- **One-shots:** short market sounds played at random intervals during a round, with random stereo pan, small pitch and volume variation, and no immediate repeats: vendor calls, pottery clinks, coins counted on a counter, a cart wheel, a donkey, a distant dog, a fountain trickle. This stops the bed from sounding like a loop.
+- **Period rule:** no intelligible modern speech, and no music in the crowd or the one-shots. The crowd is wordless "walla" (unintelligible murmur, no melody or beat), and vendor calls are wordless.
+- **Ducking:** the ambience and any music dip briefly under gameplay sounds that matter (THIEF!, guard whistle, catches) and under the podium fanfare, so those always cut through. The ambience drops out under the reveal and podium.
+
+**Music** (all original; "like Minecraft" means its mood, sparse, slow and calm, never its melodies or arrangements):
+
+- **Lobby:** sly and inviting, thieves sizing up a market: a plucked-lyre tune over a light frame drum, with a flute answering every other pass. About 92 BPM with a light swing. It plays quieter under How to play, for reading.
+- **Round:** mild, calm and half-noticed: short phrases at about 60 BPM with no drums, then 10–25 s of nothing but market. It sits **lowest in the mix** and must never mask the merchant's swoosh, the warning players listen for.
+- **Podium:** warm, proud and a little cheeky, about 108 BPM: drum and low drone while 4th to 2nd are revealed, then the full tune once first place is shown.
+- **Silent:** the reveal and the round transition have no music, so the pops and the money get the room.
+- **Round music never reacts to the game:** no intensity change, sting or note is tied to a theft, a chase, a score or where players are, because it could give a thief away (§6.11). Only the ducking above touches it.
 
 **Sound effects:** coin clink (toss, catch payout), merchant swoosh (glance wind-up), "THIEF!" shout, guard whistle (spot or alert), gate creak (reinforcement), stocks clank, round bell, reveal pops, fanfare and fireworks. **No sound for successful grabs or pickpockets** (it would reveal the thief).
 
-**Sources** (commercially licensed only, with a license entry per file, as in Fort Frenzy):
-
-1. **Sonniss GDC Game Audio bundles** (royalty-free, commercial use, no attribution; raw files may not be redistributed, and the files may not be used for AI training). First choice for the crowd bed and one-shots. A single paid Sonniss library is the fallback if the free bundles have no usable crowd walla.
-2. **Kenney.nl CC0 packs** for UI-style effects (coins, pops, clanks).
-3. **Freesound.org, CC0 filter only.** CC BY files need a credits entry, so use them only if a credits screen exists by then.
-
-The audio player is a small Web Audio module (bed loop, one-shot scheduler, ducking) with no game imports, so later games can reuse it.
+**Sources: all audio is code, with no audio files.** Effects and one-shots are ZzFX parameter arrays; the crowd bed and music are Tone.js code. All of it is original to this game. Both run on the shared TV audio package `@pcg/audio-kit` (PLATFORM decision #14), and the sounds are tuned by ear in the sound lab (`pnpm dev:sound-lab`).
 
 ### 6.21 Art
 
@@ -525,7 +529,7 @@ The fee-setting rule (decided): once playtests show how many coins a thief earns
 - Stall theft, pickpocketing, coin toss, buying, pawnbroker and NPC selling, in-person catches, tip-offs, stocks.
 - Round reveal, round transition, podium.
 - How to play, lobby, reconnect, catalog entry, feedback QR.
-- Ambient market audio (bed + one-shots) and a small SFX set, no music.
+- Ambient market audio (bed + one-shots), a small SFX set and lobby, round and podium music (§6.20).
 - Everything in §9 is out of scope.
 
 ## 9. Later (v2+)
@@ -538,7 +542,6 @@ Build v1 so these can be added without rewrites.
 | Noisy distraction | Knock over crates: pulls all nearby merchants, long cooldown | Distractions are a list of handlers, coin toss is the first |
 | Outfit-change stall | Pay to swap outfit and shake off pursuers | Outfit assignment is one function callable mid-round |
 | Full item set | Grow to ~100 items | Items are data (§6.5) |
-| Music | | Audio map in config |
 | More maps / themes | | Layout (stall slots, lanes, alleys, gate, stocks) is config |
 | Wealthy NPCs | From the C2 playtest (2026-12-04): occasionally a wealthy NPC in a fancy toga walks into the market. Pickpocketing one pays more than a regular NPC, but they bring a personal guard, so getting caught means immediate consequences. | NPC outfits, pickpocket payout and guard spawning are data/config |
 | Pickpocketing guards | From the C2 playtest (2026-12-04): players can pickpocket any guard for a medium reward, between regular NPCs and wealthy NPCs. | Pickpocket victim and payout selection is per target type |
@@ -606,6 +609,7 @@ Design decisions made in the project before this spec (full history: `claude/mar
 47. 2026-12-09 (user, C4 second report): "C3 is approved. For C4, apply the updated values and all of your recommendations for flagged methods except the ask about safe grab should catch the player, the merchant should catch the player as soon as they turn back around to face the counter. They don't have to be at the counter to catch the player. So that would give only about a 3-second window for players to steal." Applied: **tip-off fee 5 d** (was 10), **wrong-grab penalty 6 d** (was 12), **pickpocket amount 4–10 d** (was 8–20) (§7). Flagged methods (economy report): (a) **serving another customer:** his glance at the others at his counter comes twice as often, every 2–4 s (§7 "Merchant serving glance interval"); (b) **called away / commotion / restock:** he glances back at his stall while he is out, the normal wind-up and look, a live grab at his stall during the look is a merchant catch (§7 "Merchant away glance-back interval", 2–4 s); (c) **coin pick-up:** unchanged; (d) **Ask about: no safe grab** (replaces #43a's one safe pickup): while he fetches (~3 s, his back to the counter) anyone at his counter may grab; the moment he turns back to face the counter, wherever he stands, any grab still in progress at his stall within his sight is caught (a merchant catch, as #39). How to play card 5 (Distract) copy and scene change with (d) (§6.6, §6.7, §6.19, §7). Follow-ups: TF8-fix-4, TF15-fix-4, then TF17-fix-2 reruns the report (no method above 70%) and C4 again.
 48. 2026-12-09 (user, C4 third pass): "Apply fix 1, except make it 0.5 seconds for the counter grabs. Yes to fix 2. And keep the fees where they're at." Applied: (1) **every grab takes 0.5 s longer**: the §6.5 base is 1000 ms (was 500), so counter grabs run 1.1–1.65 s (was 0.6–1.15 s; the report proposed +700 ms) and back-shelf grabs keep their +500 ms reach penalty on top (§6.5 table, §7 "Grab time"); (2) **Ask about turn-back is random**: he turns back 0.5–3 s after the ask, rolled per ask from the round's seeded RNG (was a fixed 3 s), so nobody can count on the window (§6.6, §6.7, §7 "Ask about turn-back"); (3) **fees kept**: tip-off fee 5 d, wrong-grab penalty 6 d, pickpocket amount 4–10 d stay as §11 #47 set them, whatever the rule proposes; judged at C5. Follow-ups: TF8-fix-5 (the random turn-back), then TF17-fix-3 reruns the report.
 49. 2026-12-25 (user at C5): "the game is too difficult. Everything is good except the stealing is far too difficult. I would increase both the amount of time between a glance and a look from the merchants/npcs and the amount of time players hold on something to steal. That way a glance is longer but so is the hold. Also slightly decrease the frequency of glances. Finally, I would also add a rule that a thief can't *start* a grab/pickpocket if the merchant/npc is already looking at them. If the merchant is looking, the buttons should be greyed out (just like they already are when something is unavailable. Don't change this) and a small banner should indicate that the merchant is watching. Recommend to me whether or not you think the glances should also be indicated somehow on the phone instead of just on the TV." Applied: (E1) **timing** (values picked in the build to meet the note, **judge at the next playtest**): merchant and NPC glance wind-up 1200 ms (was 700; looks unchanged at 900 and 800 ms), grab base 1400 ms (was 1000), pickpocket hold 2500 ms (was 2000), merchant glance interval base 5–10 s (was 4–8), serving and away 3–5 s (were 2–4), NPC glance chance 20% (was 25%) and 40% if recently robbed (was 50%), Ask about turn-back 0.9–3.4 s (was 0.5–3; shifted by the same 400 ms so longer grabs don't make that window harder). (E2) **no start while seen** (the user's rule): a GRAB or PICKPOCKET can't start while the stall's merchant, or the pickpocket's victim, already sees the thief (his front arc under the catch by sight's own rule and exemptions, or a look, not the wind-up); a refused start has no effect at all; starting during a wind-up stays allowed; a running hold is unaffected; bystanders don't block a start (§6.6–§6.8). (E3) **phone** (the user's rule): GRAB greyed in the existing unavailable style plus a small "The merchant is watching" banner; the rest of the stall view stays usable; a running hold is never greyed; PICKPOCKET greyed with "They're watching you" within reach of a character who faces you, lowest priority, after about 300 ms, clearing at once (§6.17). (E4) **disguise:** the pickpocket watched state is identical for NPC and player victims, and nothing new shows on the TV (§6.8, §6.11). (E5) **the phone doesn't show glance wind-ups**; whether it should is an open recommendation to the user, not a decision (§10.7). Follow-ups: TF8-fix-6, TF14-fix-4, TF5-fix-4, then TF15-fix-5 and TF17-fix-4 (BUILD_PLAN "C5 fix wave").
+50. 2026-12-23 and 2026-12-24 (user): **audio is code, and music is in v1.** (2026-12-23) No audio files: ZzFX for every effect and ambience one-shot and Tone.js for the crowd bed, both on `@pcg/audio-kit`, tuned by the user in the sound lab; this replaces the sourcing half of #23. (2026-12-24) Music moves from §9 into v1: a lobby song, a podium song and mild ambient music during the round, replacing #23's "no music". Round music never reacts to the game, so it can't give a thief away (§6.11). (§6.20, §8, §12.8)
 
 ---
 
@@ -621,8 +625,8 @@ changes the game design in §1–§9; a conflict found while building goes to `B
 
 - **App:** `apps/thieves-forum`, package `@pcg/thieves-forum`, game ID `thieves-forum` (§4). `index.html`
   (TV, `data-entry="host"`) and `play.html` (phone, `data-entry="controller"`) are separate Vite entries.
-- **Shared code is used as is:** `@pcg/net-client`, `@pcg/controller-kit`, `@pcg/game-kit`. No package
-  changes. Code taken from other games is **copied** into extraction-ready folders with a header naming
+- **Shared code is used as is:** `@pcg/net-client`, `@pcg/controller-kit`, `@pcg/game-kit` and, on the TV
+  only, `@pcg/audio-kit`. The one package change is stereo pan in `@pcg/audio-kit` (additive, TF19a). Code taken from other games is **copied** into extraction-ready folders with a header naming
   its source (user decision, `BUILD_PLAN.md` §8): Fort Frenzy's atlas script, rig renderer, clip kit
   and sim helpers; Say Cheese's blob transfer, generalized to a `blobId` and to host → phone.
 
@@ -631,7 +635,6 @@ apps/thieves-forum/
   index.html  play.html  vite.config.ts  vercel.json  playwright.config.ts  game.meta.ts
   SPEC.md  BUILD_PLAN.md
   art/forum/            SVG sources (read-only) + rigs/<id>.json, sprites.json (TF1)
-  audio/forum/          licensed .mp3 files (user delivery, TF19)
   assets/LICENSES.json  one entry per asset file or pack (§12.10)
   scripts/              build-atlases.ts (TF1), crowd.ts + bench.ts (TF2), economy.ts (TF17), soak.ts (TF21)
   src/
@@ -639,7 +642,7 @@ apps/thieves-forum/
     shared/       messages.ts (protocol), hold.ts, sfx.ts, theme.ts, version.ts
       viewer/         stall view + tip snapshot formats (no game imports; → net-client later, §4)
       blob-transfer/  chunked base64 over the relay (no game imports; from Say Cheese)
-      audio/          Web Audio bed + one-shots + ducking (no game imports; → game-kit later, §6.20)
+    audio/        sounds.ts (the ZzFX bank), music/ (crowd bed and the three songs, Tone.js; §12.8)
     host/
       main.ts       mode routing (§12.7), lobby.ts, roster.ts (scaffold)
       sim/          one deterministic round: types, snapshot, systems, events, core (world, nav, LOS,
@@ -649,7 +652,7 @@ apps/thieves-forum/
       net/          relay wiring; handlers/*.ts and context/*.ts registries (TF12)
       render/       Phaser scene, camera, layers, rigs, clips, effects (TF1, TF7)
       ui/           TV DOM: title, lobby, HUD, hands-up, reveal, podium; `TvView` (TF6)
-      audio/        the forum `AudioMap` and the `Sfx` implementation (TF11)
+      audio/        the `Sfx` implementation, cue triggers, one-shot scheduler, music director (§12.8)
       gallery/ spike/ debugHooks/   dev modes and `window.__pcg` hook groups
     controller/   phone app (DOM): shell, router, screens, hold estimator, tip viewer
 ```
@@ -658,7 +661,7 @@ apps/thieves-forum/
   - `src/host/{sim,match}/**`: no `phaser`, no `@pcg/net-client`, no DOM. `src/host/sim/**` also bans
     `Math.random`, `Date.now`, `performance.now` and `new Date()` (determinism, §12.3).
   - `src/controller/**`: no `phaser`, nothing under `host/` (phones load fast; `check:bundle`).
-  - `src/shared/{viewer,blob-transfer,audio}/**` import nothing from the game (by review and their file
+  - `src/shared/{viewer,blob-transfer}/**` import nothing from the game (by review and their file
     headers), so each can move into a package as a folder move.
 - **Append-only registries** (any milestone may append, never reorder or remove): the `SimEvent` union
   (`sim/events.ts`), `SfxCue` names (`shared/sfx.ts`), `src/content/index.ts`, `host/net/handlers/*.ts`,
@@ -991,17 +994,47 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 
 ### 12.8 Audio
 
-- **TV only.** A small Web Audio module in `src/shared/audio/` (no game imports): a seamless bed loop
-  with a crossfade at the loop point and fixed gain, a one-shot scheduler (random interval, pan, pitch,
-  gain, no immediate repeat), ducking, and scenes (`play`, `reveal`, `podium`: the ambience drops out
-  under the reveal and podium).
-- **Config, not code:** an `AudioMap` (`src/shared/audio/types.ts`) names the bed file, the one-shot pool,
-  each cue's file and gain, and the duck rules. The forum map lives in `src/host/audio/` (TF11).
-  Placeholders are synthesized until the licensed files arrive (TF19).
+- **TV only, on `@pcg/audio-kit`** (PLATFORM decision #14): one AudioContext unlocked on the first gesture,
+  `master` / `sfx` / `music` buses with volume and mute saved per game, per-cue volume, cap, variation and
+  priority, ducking, pause, and a lazily loaded Tone.js music host. Nothing under `src/controller/**` or in
+  the sim or match imports it or `tone` (lint).
+- **Bank** `src/audio/sounds.ts`: exports `bank` (`SoundBankFile`: `sounds`, `tuning`, `notes`) in the kit's
+  generated layout between its markers (`bankFile.ts`). ZzFX arrays, layered sounds and sequences; no
+  `file` entries. Tuned in the sound lab, which finds the game by this path; sound values live here and in
+  the songs, not in `balance.ts` (the §7 ambience rows stay there).
+- **Songs** `src/audio/music/`: `index.ts` exports `songs` (`Song`: `forumLobby`, `forumRound`,
+  `forumPodium`), each instrument group a named layer. They import `tone` types only. The music host plays
+  **one song at a time**, so the crowd bed is a shared helper (`crowd.ts`; layers `rumble`, `murmur`,
+  `chatter`) that the lobby and round songs build as extra layers, not a song of its own.
+- **Engine:** `createSfx()` (`src/host/audio/`) wraps `createAudioEngine({ bank, storageKey:
+  'pcg:audio:thieves-forum' })` and `createMusicHost`. `installUnlock` unlocks on the first gesture. The kit
+  imports Tone.js only once unlocked, as its own chunk; if that fails, the effects still play.
 - **`Sfx` interface** (`src/shared/sfx.ts`): `play(cue, opts?)` and `scene(name)`, with `noopSfx` for
   tests and phones. `SfxCue` is the §6.20 list (`coinClink`, `glanceSwoosh`, `thiefShout`,
   `guardWhistle`, `gateCreak`, `stocksClank`, `roundBell`, `revealPop`, `fanfare`, `firework`): **no grab
-  or pickpocket cue exists**, so none can be played. Cues fire only from `tv` events.
+  or pickpocket cue exists**, so none can be played, and no bank id is one. One table maps each cue to its
+  bank id. `opts.pan` passes through as the kit's `PlayOptions.pan` (added by TF19a). Cues fire only from
+  `tv` events and the match's own TV moments (hands up, reveal cards, first place, firework bursts; no
+  fireworks sound under `prefers-reduced-motion`).
+- **One-shots** (`src/host/audio/ambience.ts`): the `amb_*` cues at random gaps (§7), random pan ±0.8, small
+  pitch and volume variation, never the same one twice running, injectable `rng`. Their tuning is
+  `bus: 'music'`, so one duck covers them, the bed and the music.
+- **Ducking:** `engine.duck(8, 1000)` (dB, ms) under THIEF!, the whistle and catches; `duck(8, 1500)` under
+  the fanfare.
+- **Director** (`src/host/audio/director.ts`): picks the song from the TV phase, its only input.
+
+  | TV phase | Song | Crowd bed | One-shots |
+  | --- | --- | --- | --- |
+  | Lobby | `forumLobby`, level `full` | faint | off |
+  | How to play | `forumLobby`, level `lobby` (−12 dB) | faint | off |
+  | Round start, play, hands up | `forumRound` | full | on |
+  | Reveal, round transition | none (fade out over about 800 ms) | off | off |
+  | Podium | `forumPodium`: intensity 0 until first place is shown, then 1 | off | off |
+
+  `MusicHost.play` cuts the playing song dead, so each change is `stop(fadeMs)`, then `play` once the fade
+  is over (dropped if the phase has moved on), always passing `intensity` and `level`, which the host
+  otherwise keeps. A hidden tab calls `setPaused`.
+- **Debug:** `__pcg.audio()` reports unlocked, the current song, intensity and the last cues played.
 
 ### 12.9 Testing
 
@@ -1018,6 +1051,8 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
   earnings per minute by action, which sets the §7 fees by the fee-setting rule.
 - **Unit tests:** content (items vs `items.json` and §6.5, grab times, every §7 row in `balance.ts`, the
   placement rule, the layout), protocol guards, licenses (§12.10); each subsystem tests its own rules.
+- **Audio:** the bank passes the kit's bank lint (`assertBankClean`, `@pcg/audio-kit/lint`), every `SfxCue`
+  maps to a tuned cue, and the scheduler and director are tested with fakes (§12.8).
 - **E2E (Playwright):** own relay on 8794 and Vite on 5178 (`package.json` `pcg.e2e`); `?timeScale=` and
   `window.__pcg` hooks run rounds fast. One spec file per milestone (`e2e/tf<N>-*.spec.ts`).
 
@@ -1028,10 +1063,11 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
   (`@resvg/resvg-js` + `maxrects-packer`, run with `tsx`): parts rasterized at 1× and 2×, packed into
   Phaser JSON atlases; output gitignored; a missing piece gets a dev-only shape and a `BUILD_PLAN.md` §8
   line.
-- **Audio:** licensed `.mp3` files under `audio/forum/` (bed, one-shots, SFX), delivered by the user.
+- **Audio:** no asset files (§6.20), so nothing to list; `@pcg/audio-kit` carries the ZzFX and Tone.js
+  license notices.
 - **Licensing:** `assets/LICENSES.json` has one entry per file or pack (path glob or font family,
-  source, author, license, commercial). `src/__tests__/licenses.test.ts` fails if any file under `art/`
-  or `audio/`, or any font in `brand/head.html`, lacks an entry that allows commercial use. The art is
+  source, author, license, commercial). `src/__tests__/licenses.test.ts` fails if any file under `art/`,
+  or any font in `brand/head.html`, lacks an entry that allows commercial use. The art is
   `owned`; the fonts are OFL.
 
 ### 12.11 Contracts and decision log
@@ -1044,7 +1080,7 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 | `src/shared/messages.ts` | `GAME_ID`, `PROTOCOL_VERSION`, phone → host input and events, host → phone screens and private events, guards; additive at TF12-fix-1: host → phone `merchantReply { stall, line }` (`browse` and the `leave` pick stay accepted, unused); additive at TF12-fix-2: `PriceRow.weight?` (the dialog's Buy… rows carry each item's pack weight, so the phone marks rows over the cap "Too heavy"); additive at TF16: `MatchStats` and the `matchEnd` screen's optional `stats` (the private "Your match" panel, §6.17); additive at TF0-fix-1 (C4): phone → host `pickUp`, `MainAction` `pickUp`; additive at TF0-fix-5 (C5): host → phone `context.watched?` |
 | `src/shared/hold.ts` | `HoldKind`, `holdStart` / `holdEnd`, `HoldEstimator` |
 | `src/shared/viewer/types.ts`, `src/shared/blob-transfer/types.ts` | `StallView`, `TipSnapshot`, `HitArea`; `Chunk`, `Ack`, limits; additive at TF0-fix-5 (C5): `StallView.watched?` |
-| `src/shared/sfx.ts`, `src/shared/audio/types.ts` | `SfxCue`, `Sfx`, `noopSfx`; `AudioMap` |
+| `src/shared/sfx.ts` | `SfxCue`, `Sfx`, `noopSfx` (`src/shared/audio/types.ts`, `AudioMap`, is retired by TF19, §11 #50: the bank file and `Song` types of `@pcg/audio-kit` replace it) |
 | `src/content/types.ts` | items, shops, rarity, balance, layout; additive at TF9-fix-1: `guards.escortSpeed`; additive at TF0-fix-1 (C4): `coins`, `merchants.frontArcDeg`/`askAboutMs`/`commotion`/`restock`, `npcGlance.frontArcDeg`/`bystanderChance`/`bystanderRange`; additive at TF0-fix-2 (C4 second report): `merchants.servingGlanceIntervalMs`, `merchants.awayGlanceIntervalMs`; TF0-fix-3 (C4 third pass): `merchants.askAboutMs` becomes a `Range` (same name, rolled per ask); `grabMs(def, fromShelf, grab?)` takes an optional grab rule (additive); additive at TF0-fix-5 (C5): `pickpocket.watchedAfterMs` |
 | `src/host/sim/types.ts`, `snapshot.ts`, `events.ts`, `systems.ts` | `World` and its entities, `PlayerInput`, `SimCommand`, `RoundStart`; `WorldView`, `RevealView`, `DebugView`; `SimEvent`; the step order and `StepContext`; additive at TF12-fix-1: `MerchantView.glanceToward?` (the glance's aim point, a ground position, never an id); additive at TF14: phone `SimEvent`s `pickpocketFailed`, `closeCall {cause}`, `tipPaid {tip, fee, landed}` (match stats; no `tv` event), and `movement.ts` `POSE_OVERRIDES` (systems that own a pose register a `(c) => PoseId \| null`); additive at TF16: `World.lifecycle?` (`LifecycleState` in `sim/lifecycle/types.ts`: walk-ons, leavers, the transition rush); additive at TF0-fix-1 (C4): `PoseId` `coinLook`/`coinPickUp`, `Activity` `pickingUp`, `NpcState` `pickingUp`, `Coin.source`/`spot`/`rolled`, `SimCommand` `pickUp`, tv `coinDropped`, phone `pickedUp` |
 | `src/host/sim/<subsystem>/{index,types}.ts` | each subsystem's step and API (`raiseAlert`, the ledger keyed by `Side` (additive at TF10: `settleCatch`, `chargeWrongGrab`, `chargeTipFee`, `roundHauls`, optional `createLedger(packCapacity)`), the distraction handler list, `assignOutfit`, …); additive at TF0-fix-1 (C4): merchants `AwayReason` `commotion`/`restock`, away `lookAt?`, `fetch.safeFor?`, `MerchantDesk.restockAt?`, `MerchantsApi.shelfOpenFor?`; additive at TF14-fix-3 (C4): `pickpocket/index.ts` exports `inFrontArc` (citizen front arc, `npcGlance.frontArcDeg`) beside `isBehind`, both from `pickpocket/arcs.ts`; additive at TF8-fix-2: merchants `fetch.until?`, `MerchantDesk.safeHold?`, the `sight.ts`/`commotion.ts` exports, stalls `shelfOpen`; additive at TF0-fix-5 (C5): `MerchantsApi.seesThief?` |
@@ -1083,3 +1119,4 @@ TF4), the host handler registry (TF12). Tuning values in `src/content/` are neve
 | 21 | 2026-11-25 | Audio | Web Audio module in `shared/audio/`, `AudioMap` config, `SfxCue` without grab or pickpocket cues | §6.20; a missing cue can't be played by mistake |
 | 22 | 2026-11-25 | Testing | Headless sim, disguise invariants, latency simulator, seeded crowd, economy harness, e2e with `?timeScale=` | Risks first: the crowd, holds under latency, the snapshot |
 | 23 | 2026-11-25 | e2e speed | `?timeScale=` on the host (debug only); holds driven through `__pcg` hooks in e2e | Real-time holds on a phone page would be flaky |
+| 24 | 2026-12-23, 2026-12-24 | Audio on `@pcg/audio-kit` | ZzFX bank in `src/audio/sounds.ts`, Tone.js songs in `src/audio/music/`, no audio files; replaces #21's module and `AudioMap` (and #16's audio map), keeps its cue list; adds `pan` to the kit | User decisions (§11 #50); one shared engine, tuned by ear in the sound lab |
