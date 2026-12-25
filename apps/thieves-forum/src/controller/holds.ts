@@ -30,8 +30,8 @@ export function hostHolds(ctx: Ctx, kind: HoldKind, slot?: number): boolean {
 
 /**
  * A press the host hasn't started while the watcher sees the thief is refused (SPEC §6.6, §6.17, §11
- * #49). The host answers with a `holdEnd` `cancelled` that had no `holdStart`, which only empties the bar;
- * the watched state ends the press itself. A started hold is never touched.
+ * #49). The host answers with a `holdEnd` `cancelled` that had no `holdStart`, which spends the press
+ * (state.ts); this covers the watched state arriving first. A started hold is never touched.
  */
 export function dropSeenPress(ctx: Ctx): void {
   const { press, stall, mainWatched } = ctx.state;

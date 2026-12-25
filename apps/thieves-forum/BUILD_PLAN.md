@@ -1322,6 +1322,7 @@ Rules:
   - [x] TF14-fix-3: victim facing = catch, bystander notice, walk with the victim, no glance while picking up a coin (D4–D6, D8)
   - [x] TF14-fix-4: no GRAB or PICKPOCKET start while seen, greyed PICKPOCKET context, same for NPC and player victims (E2–E4)
   - [x] TF14-fix-5: start refusal tested with the real merchant (unit + e2e), refusal wording aligned with what's built
+  - [x] TF14-fix-6: a refused start clears the phone's hold bar at once, thumb still down, no toast (C5 fix wave)
   - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1840,6 +1841,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF14-fix-5] decision: the raced GRAB e2e keeps the phone unaware by dropping `watched` as the phone parses its messages (`hideWatched`, `helpers-tf14.ts`), because the press then goes through the real tile, input and relay; timing a real race would be flaky.
 - [TF14-fix-5] decision: `tf14-walk` runs at quarter speed up to its mid-hold checks, because on a busy machine reaching them took 2.6–3.7 s, past the 2.5 s hold, so it read a pickpocket that had already landed as broken (the take was paid every time); no assertion or timeout changed.
 - [TF14-fix-5] finding: on a refusal's `holdEnd` the phone shows no toast and its bar drops to 0, but the empty bar track stays visible until the thumb lifts or the watched state arrives, because `controller/state.ts` ends a press only for a hold it saw start. Cosmetic; not fixed (outside this fix's Owns).
+- [TF14-fix-6] decision: in `controller/state.ts` a `holdEnd` `cancelled` for a hold the phone never saw start marks the current press ended (fixes the finding above), because only a refused start sends one; no contract change. A late refusal can't hide a newer press's hold: its `holdStart` shows the bar again.
 
 ## 9. Final handoff (and early setup)
 

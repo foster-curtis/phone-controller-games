@@ -109,9 +109,10 @@ test('a grab can’t start while the merchant faces you; it can once he turns aw
   const tile = await dearestTile(A);
   const bar = tile.locator('.hold-bar');
   await press(A, tile);
-  await expect(bar).toHaveAttribute('data-progress', '0'); // the refusal emptied the bar
+  // The refusal takes the bar away with A's thumb still down (TF14-fix-6), and it stays away.
+  await expect(bar).toBeHidden();
   await tv.waitForTimeout(2500); // longer than any grab
-  await expect(bar).toHaveAttribute('data-progress', '0');
+  await expect(bar).toBeHidden();
   await expect(A.page.locator('.pcg-toast')).toHaveCount(0);
   expect(await trace()).toEqual(before);
   // He turns away with A's thumb still down: the spent press starts nothing.

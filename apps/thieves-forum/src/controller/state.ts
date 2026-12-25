@@ -149,6 +149,9 @@ export function applyHostMsg(s: PhoneState, m: HostMsg, now: number): Effect {
           s.hold.result = m.result;
           s.hold.endedAt = now;
         } else s.hold = null;
+      } else if (m.result === 'cancelled' && s.press) {
+        // A refused start (no `holdStart`, SPEC §12.3): the press is spent, so no bar until the next.
+        s.press.ended = true;
       }
       return {};
     case 'toast':
