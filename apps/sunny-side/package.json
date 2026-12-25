@@ -12,6 +12,7 @@
     "e2e": "playwright test --pass-with-no-tests"
   },
   "dependencies": {
+    "@pcg/audio-kit": "workspace:*",
     "@pcg/controller-kit": "workspace:*",
     "@pcg/game-kit": "workspace:*",
     "@pcg/net-client": "workspace:*",

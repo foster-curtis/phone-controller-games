@@ -8,11 +8,22 @@ import {
   joinUrl,
   watchVisibility,
 } from '@pcg/game-kit';
+import {
+  createAudioEngine,
+  createMusicHost,
+  type AudioEngine,
+  type MusicHost,
+} from '@pcg/audio-kit';
 import * as Phaser from 'phaser';
+import { bank } from '../audio/sounds';
 import { theme } from '../shared/theme';
 import { mountVersionTag } from '../shared/version';
 import '../styles/brand.css';
 import '../styles/host.css';
+import { createAudioDirector, type AudioDirector } from './audio/director';
+import { AUDIO_STORAGE_KEY } from './audio/cues';
+import { audioSettingsSection } from './audio/settingsSection';
+import { hostSong } from './audio/song';
 import { mountHostChrome } from './chrome';
 import { debugEnabled, type PcgDebugApi } from './debug';
 import { createGameRuntime } from './game';
@@ -22,13 +33,15 @@ import {
   previewCardFromSearch,
   previewPlayersFromSearch,
 } from './howToPlay/preview';
-import { STORAGE_KEY } from './match/config';
+import { COUNTDOWN_MS, STORAGE_KEY } from './match/config';
 import { RemoveArm } from './render/remove';
 import { BootScene } from './scenes/Boot';
 import { LobbyScene } from './scenes/Lobby';
 import { ResultsScene } from './scenes/Results';
 import { RulesScene } from './scenes/Rules';
 import { RoundScene } from './scenes/Round';
+import { mountSettingsMenu, type SettingsMenu } from './settings';
+import { SIM_CONFIG } from './sim/config';
 import { WinnerScene } from './scenes/Winner';
 import {
   HEIGHT,
@@ -56,9 +69,36 @@ const runtime = createGameRuntime({
   },
 });
 
+// Audio (SPEC §6.10): the kit owns the one AudioContext, so Phaser's sound manager stays off. Any
+// construction failure leaves the game silent, never broken.
+let engine: AudioEngine | null = null;
+let music: MusicHost | null = null;
+let director: AudioDirector | null = null;
+const lastCues: string[] = [];
+try {
+  engine = createAudioEngine({ bank, storageKey: AUDIO_STORAGE_KEY });
+  music = createMusicHost(engine);
+  director = createAudioDirector({
+    engine,
+    music,
+    song: hostSong,
+    countdownMs: COUNTDOWN_MS,
+    holdMs: SIM_CONFIG.arena.holdMs,
+    countdownNominalMs: bank.tuning.countdown.nominalMs,
+    onCue: (id) => {
+      lastCues.push(id);
+      if (lastCues.length > 32) lastCues.shift();
+    },
+  });
+} catch (e) {
+  console.warn('host: audio unavailable', e);
+  engine = music = director = null;
+}
+
 let booted = false;
 const game = new Phaser.Game({
   type: Phaser.AUTO,
+  audio: { noAudio: true },
   parent: 'game',
   width: WIDTH,
   height: HEIGHT,
@@ -122,7 +162,55 @@ function showPhase(): void {
 
 runtime.match.onEvent((e) => {
   if (e.type === 'phase') showPhase();
+  director?.onMatchEvent(e, runtime.view());
+  if (e.type === 'phase') menu?.setAvailable(MENU_PHASES.has(e.phase));
 });
+runtime.onSimStep((events, snapshot) => director?.onSimEvents(events, snapshot));
+
+// Unlock on the first real gesture (a click or key; Start counts). The music host waits for that
+// unlock before it loads Tone.js. Before that the game is silent and never errors.
+if (engine && music) {
+  const unlock = () => {
+    engine?.unlock();
+    window.removeEventListener('pointerdown', unlock, true);
+    window.removeEventListener('keydown', unlock, true);
+  };
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('keydown', unlock, true);
+  game.events.once(Phaser.Core.Events.READY, () => {
+    void music
+      ?.load()
+      .then(() => director?.startMusic(runtime.view()))
+      .catch(() => {});
+  });
+}
+
+// Settings menu (SPEC §6.10.5): Sound first; opens from the menu phases. `M` mutes everything.
+const MENU_PHASES: ReadonlySet<string> = new Set(['lobby', 'results', 'matchEnd']);
+let menu: SettingsMenu | null = null;
+if (engine) {
+  const eng = engine;
+  let menuOpen = false;
+  menu = mountSettingsMenu({
+    sections: [audioSettingsSection(eng)],
+    onOpenChange: (open) => {
+      menuOpen = open;
+    },
+  });
+  menu.setAvailable(MENU_PHASES.has(runtime.view().phase));
+  eng.onChange(() => menu?.refresh());
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'm' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (
+      t instanceof HTMLElement &&
+      (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+    )
+      return;
+    if (menuOpen) return;
+    eng.setMuted('master', !eng.isMuted('master'));
+  });
+}
 
 // Fixed-step loop: one call per Phaser frame, before the scenes' update/render.
 let lastTime: number | null = null;
@@ -135,6 +223,7 @@ game.events.on(Phaser.Core.Events.STEP, (time: number) => {
 watchVisibility((visible) => {
   lastTime = null;
   runtime.setHostVisible(visible);
+  director?.setPaused(!visible);
 });
 const wake = createHostWakeLock();
 void wake.request();
@@ -169,6 +258,15 @@ if (debug) {
         w: rect.w * k,
         h: rect.h * k,
       }));
+    },
+    audio: {
+      get unlocked() {
+        return engine?.unlocked ?? false;
+      },
+      get settings() {
+        return engine?.settings ?? null;
+      },
+      lastCues,
     },
     debug: {
       eliminate: (id) => runtime.debugSim?.forceOut(id) ?? false,

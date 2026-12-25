@@ -166,6 +166,12 @@ export interface PcgDebugApi {
   texts(): string[];
   /** The TV's remove (×) controls now on screen, in page (CSS px) coordinates (M7-fix-2). */
   removeButtons(): { playerId: string; x: number; y: number; w: number; h: number }[];
+  /** Audio state for e2e (SPEC §6.10): unlock, bus settings, and the last played cue ids. */
+  audio: {
+    readonly unlocked: boolean;
+    readonly settings: unknown;
+    readonly lastCues: string[];
+  };
   debug: {
     /** Ring-out this player's egg for real (sim-driven). false if they have no egg on the pan. */
     eliminate(id: string): boolean;

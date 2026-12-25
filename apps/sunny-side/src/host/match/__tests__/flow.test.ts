@@ -162,3 +162,35 @@ describe('after the round', () => {
     expect(h.sim.rounds).toHaveLength(1);
   });
 });
+
+describe('joined / ready events (audio signals, SPEC §6.10.3)', () => {
+  const ofType = (h: ReturnType<typeof setup>, t: string) => h.events.filter((e) => e.type === t);
+
+  it('emits joined once per brand-new player, not for reconnects or key restores', () => {
+    const h = setup();
+    h.join('a');
+    h.join('b');
+    expect(ofType(h, 'joined')).toEqual([
+      { type: 'joined', playerId: 'a' },
+      { type: 'joined', playerId: 'b' },
+    ]);
+    h.match.playerLeft('b');
+    h.match.playerRejoined('b', 'key-b'); // same id, back
+    h.match.playerLeft('b');
+    h.join('b2', 'key-b'); // new id, same key
+    expect(ofType(h, 'joined')).toHaveLength(2);
+  });
+
+  it('emits ready only when Ready actually changes', () => {
+    const h = setup();
+    h.join('a');
+    h.join('b');
+    h.msg('b', { t: 'ready', ready: true });
+    h.msg('b', { t: 'ready', ready: true }); // no change
+    h.msg('b', { t: 'ready', ready: false });
+    expect(ofType(h, 'ready')).toEqual([
+      { type: 'ready', playerId: 'b', ready: true },
+      { type: 'ready', playerId: 'b', ready: false },
+    ]);
+  });
+});

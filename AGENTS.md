@@ -17,10 +17,12 @@ every message goes through a shared, game-agnostic WebSocket **relay**.
 | `apps/thieves-forum`      | `@pcg/thieves-forum`     | Thieves' Forum, the social-stealth market game (Phaser). Vite on Vercel. |
 | `apps/catch-that-monkey`  | `@pcg/catch-that-monkey` | Catch That Monkey!, the zoo chase game (three.js, 3D). Vite on Vercel.   |
 | `apps/gallery`            | `@pcg/gallery`           | Game Gallery (games.fostercurtis.dev): one static page from the catalog. |
+| `apps/sound-lab`          | `@pcg/sound-lab`         | Sound lab: local-only tool to tune each game's sound bank. Not deployed. |
 | `packages/net-client`     | `@pcg/net-client`        | Relay protocol types plus host and controller clients (TS).              |
 | `packages/controller-kit` | `@pcg/controller-kit`    | Phone platform, app shell, widgets, gestures, input sender, dev harness. |
 | `packages/game-kit`       | `@pcg/game-kit`          | Fixed-step loop, lerp, seeded RNG, host helpers; `/vite` plugins.        |
 | `packages/catalog`        | `@pcg/catalog`           | Game catalog: schema, ordered list of games, validation, launch URLs.    |
+| `packages/audio-kit`      | `@pcg/audio-kit`         | TV audio: engine, busses, ZzFX bank + lint, sequences, Tone.js music.    |
 
 `apps/` holds deployables (games and the relay). `packages/` holds code shared by more than one app.
 Each game's release status is in `PLATFORM.md` §1.

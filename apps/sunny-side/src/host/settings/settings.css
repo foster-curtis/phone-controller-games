@@ -1,0 +1,149 @@
+/* Host settings menu (SPEC §6.10.5). Styled only through --pcg-settings-* custom properties with
+   fallbacks, so this folder can move to a shared package; the game maps them to its brand tokens. */
+
+.pcg-settings-btn {
+  position: fixed;
+  top: var(--pcg-settings-btn-top, 16px);
+  right: var(--pcg-settings-btn-right, 196px);
+  z-index: var(--pcg-settings-btn-z, 20);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--pcg-settings-btn-size, 56px);
+  min-height: var(--pcg-settings-btn-size, 44px);
+  padding: var(--pcg-settings-btn-pad, 8px 12px);
+  color: var(--pcg-settings-fg, #fff);
+  background: var(--pcg-settings-btn-bg, #22262e);
+  border: var(--pcg-settings-btn-stroke, 3px) solid var(--pcg-settings-btn-border, #14161a);
+  border-radius: var(--pcg-settings-btn-radius, 14px);
+  box-shadow: var(--pcg-settings-btn-shadow, 2px 2px 0 #000);
+  cursor: pointer;
+}
+.pcg-settings-btn[hidden],
+.pcg-settings[hidden] {
+  display: none;
+}
+.pcg-settings-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.pcg-settings {
+  position: fixed;
+  inset: 0;
+  z-index: var(--pcg-settings-z, 100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pcg-settings-scrim, rgba(10, 11, 13, 0.8));
+  font-family: var(--pcg-settings-body-font, system-ui, sans-serif);
+  color: var(--pcg-settings-fg, #fff);
+}
+.pcg-settings__panel {
+  box-sizing: border-box;
+  width: min(960px, 92vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: var(--pcg-settings-pad, 40px);
+  background: var(--pcg-settings-bg, #1a1d23);
+  border: var(--pcg-settings-stroke, 3px) solid var(--pcg-settings-border, #6b7280);
+  border-radius: var(--pcg-settings-radius, 14px);
+  box-shadow: var(--pcg-settings-shadow, 4px 4px 0 #000);
+}
+.pcg-settings__title {
+  margin: 0 0 var(--pcg-settings-gap, 16px);
+  font: 400 var(--pcg-settings-title-size, 56px) / 1.1
+    var(--pcg-settings-title-font, system-ui, sans-serif);
+}
+.pcg-settings__section {
+  margin: var(--pcg-settings-gap, 16px) 0 0;
+  padding: 0;
+  border: 0;
+}
+.pcg-settings__section-title {
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--pcg-settings-accent, #e8a33d);
+  font: 400 var(--pcg-settings-section-size, 32px) / 1.1
+    var(--pcg-settings-title-font, system-ui, sans-serif);
+}
+.pcg-settings__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  box-sizing: border-box;
+  min-height: 64px;
+  margin: 0 0 8px;
+  padding: 8px 16px;
+  font-size: var(--pcg-settings-label-size, 28px);
+  line-height: 1.2;
+  background: var(--pcg-settings-item-bg, #22262e);
+  border: var(--pcg-settings-stroke, 3px) solid transparent;
+  border-radius: var(--pcg-settings-radius, 14px);
+  cursor: pointer;
+}
+.pcg-settings__item:focus,
+.pcg-settings__close:focus {
+  outline: var(--pcg-settings-focus-width, 4px) solid var(--pcg-settings-focus, #fff);
+  outline-offset: 3px;
+  border-color: var(--pcg-settings-accent, #e8a33d);
+}
+.pcg-settings__label {
+  flex: 1 1 auto;
+}
+.pcg-settings__track {
+  position: relative;
+  flex: 0 0 380px;
+  height: 24px;
+  background: var(--pcg-settings-track, #14161a);
+  border: var(--pcg-settings-stroke, 3px) solid var(--pcg-settings-border, #6b7280);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.pcg-settings__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--pcg-settings-accent, #e8a33d);
+}
+.pcg-settings__value {
+  flex: 0 0 5ch;
+  min-width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pcg-settings__switch {
+  flex: 0 0 auto;
+  min-width: 96px;
+  padding: 6px 16px;
+  text-align: center;
+  color: var(--pcg-settings-fg, #fff);
+  background: var(--pcg-settings-track, #14161a);
+  border: var(--pcg-settings-stroke, 3px) solid var(--pcg-settings-border, #6b7280);
+  border-radius: 999px;
+}
+.pcg-settings__item[aria-checked='true'] .pcg-settings__switch {
+  color: var(--pcg-settings-accent-on, #14161a);
+  background: var(--pcg-settings-accent, #e8a33d);
+  border-color: var(--pcg-settings-accent, #e8a33d);
+}
+.pcg-settings__close {
+  display: block;
+  margin: var(--pcg-settings-gap, 16px) 0 0 auto;
+  min-width: 200px;
+  min-height: 64px;
+  padding: 8px 32px;
+  font: 400 var(--pcg-settings-label-size, 28px) / 1
+    var(--pcg-settings-title-font, system-ui, sans-serif);
+  color: var(--pcg-settings-accent-on, #14161a);
+  background: var(--pcg-settings-accent, #e8a33d);
+  border: var(--pcg-settings-stroke, 3px) solid var(--pcg-settings-btn-border, #14161a);
+  border-radius: var(--pcg-settings-radius, 14px);
+  cursor: pointer;
+}
+.pcg-settings__hint {
+  margin: 16px 0 0;
+  color: var(--pcg-settings-muted, #9aa1ad);
+  font-size: var(--pcg-settings-hint-size, 18px);
+}

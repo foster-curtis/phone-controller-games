@@ -161,7 +161,7 @@ Round results and the match winner screen show a **per-round points breakdown** 
 - Branding is **in v1**, from the brand kit (`apps/sunny-side/src/styles/brand.css`, `public/`, `brand/`). Every visual token (colors incl. the 8 player colors, type scale, spacing, radii, sticker stroke/shadow/tilt) lives in `brand.css` as CSS custom properties, used directly by the controller DOM; `src/shared/theme.ts` mirrors them for Phaser, and `theme.test.ts` fails on drift.
 - Brand fonts (Lilita One, Geist, JetBrains Mono) load from Google Fonts per `brand/head.html`, with fallback stacks. Eggs are code-drawn in the mark's style.
 - Rebrand = replace the kit files and update `theme.ts` until the parity test passes.
-- All audio stays **post-MVP**.
+- Audio: see §6.10.
 
 ### 6.9 How to play
 
@@ -180,6 +180,121 @@ A rules overview on the TV, built on the shared kit (PLATFORM decision #12): `@p
 - **Illustrations:** each card is a looping, timeline-scripted scene (about 3–5 s, a short pause, then again) drawn with the real renderers (`render/egg`, `ghost`, `slamRing`, `arena`, theme tokens), with no physics and no `src/host/sim` imports. The phone outline, thumb, joystick and SLAM button on cards 2 and 3 are drawn in the controller's brand style. Under reduced motion each card shows one still frame. Scripts are pure functions of loop time (`howToPlay/types.ts`), so the loop and the still are testable without Phaser.
 - **Placement:** one illustration scene on the existing host canvas, whose camera viewport follows the shell slot's on-screen rect (re-measured on resize); the shell's DOM sits over the canvas. One WebGL context and the already-loaded fonts and textures, so the cards look exactly like the game; a second Phaser instance in the slot was the fallback.
 - **Debug:** `?debug=1&howto=<1–6>[&players=<n>][&t=<ms>]` opens the overview on that card without a room, over an opaque backdrop; `t` freezes the illustration at that loop time (screenshots in `e2e/howToPlayScreens.spec.ts`).
+
+### 6.10 Audio
+
+From the approved audio brief (v1.1; approved 2026-12-01, countdown rework 2026-12-12). All SFX are ZzFX arrays, all music is Tone.js code: no audio files. **TV only.** Sunny Side is the pilot for the shared audio platform (`packages/audio-kit` + `apps/sound-lab`, PLATFORM decision #14). Foster tunes everything in the sound lab, whose Save writes `src/audio/sounds.ts` (the bank and its cue tuning; the starter arrays are the brief's appendix).
+
+#### 6.10.1 Sonic identity
+
+**"A Saturday-morning cartoon kitchen."** Three words: **squishy, sizzly, bouncy.**
+
+- **Do:** rounded tones (sine and triangle), wet plops and boings, real kitchen sounds made cartoony (the stove igniter, the burner lighting, sizzle), bright little chimes for points.
+- **Don't:** harsh square-wave chiptune, realistic pain sounds, anything shrill or long. Eight people are laughing over it, so sounds must be short and sit under voices.
+- **Reference vibes (for feel only; copy nothing):** Overcooked's kitchen bustle, Fall Guys' bouncy slapstick, a game-show "wah-wah" for losing.
+- **Key:** C major pentatonic (C D E G A) for rewards, the countdown beep and music, so stings never clash with the loop. The **ring-out is deliberately off-scale** (a descending half-step slide), so losing sounds sour.
+
+#### 6.10.2 Sound families
+
+Each family has one recognizable timbre, so players can tell what happened by ear alone.
+
+| Family | Timbre | Cues |
+|---|---|---|
+| **Egg body** | Sine with pitch drop + a touch of noise, low-passed ("wet rubber") | bump, slam release |
+| **Stove and heat** | Igniter: a sharp high-passed noise snap layered over a tiny low thump. Flame: a breathy "f" (filtered noise, rising) into a deep low sine "whoomp". Heat: tremolo sizzle/crackle | countdown igniter, burner lights (go), shrink warning, shrink start, hot ring-out sizzle |
+| **Losing** | Soft, low-passed saw notes stepping down by half steps, with a wobble on the last | ring-out |
+| **Steam / ghost** | Noise only, airy, always filtered: **any airy hiss = a ghost did it** | ghost spawn, wind-up, pulse |
+| **Rewards** | Triangle chimes, pitch jumps up, in key | KO point, survivor bonus, slam max, stings |
+| **UI** | Tiny soft triangle ticks and beeps | countdown beep, join, ready, emoji pop |
+
+The sizzle crosses two families on purpose: once the pan is hot, falling off sounds like dropping into it. The flame is deliberately **low and breathy, not sizzly**, so "go" never sounds like heat or ghosts.
+
+#### 6.10.3 Cue list
+
+**P1** = must ship; **P2** = nice to have. Caps are "at most N plays per window" and may be tuned. The mapping from signals to cues is `src/host/audio/cues.ts` (`CUE_MAP`), played by the host audio director (`src/host/audio/`); audio stays out of `src/host/{sim,match}` (they stay pure; the director reads their outputs).
+
+| Cue | Trigger | Feel | Pri | Vol | Cap |
+|---|---|---|---|---|---|
+| `countdown` (sequence) | match `phase: countdown` (`COUNTDOWN_MS`, 3 s) | **a gas stove lighting:** a soft beep on each of 3, 2 and 1; from 2 onward, steady igniter clicks **4 per second** under the beeps; then `burner_ignite` lands exactly when play starts. Step times scale with `COUNTDOWN_MS` (the bank's `nominalMs`), so the boom stays on "go" | P1 | 0.7 | 1 / 3 s |
+| `burner_ignite` (layered) | the countdown's last step (`phase: playing`) | the "FWHOOMP" of the flame catching: a short breathy "f" leading into a deep, low whoomp that swells and fades; low-end, not hiss | P1 | 0.8 | 1 / 2 s |
+| `egg_bump` | sim `collision` | rubbery boop; **volume and pitch scale with `speed`** (soft taps quieter and higher, big hits louder and lower); silent below a small speed threshold | P1 | 0.3–0.9 | 4 / 150 ms |
+| `slam_tick` | snapshot `slamCharge` crossing 0.33 / 0.66 | rising ratchet click (pitch steps up per tick); an **ear tell** that matches the ring | P2 (kept) | 0.4 | 3 / 100 ms |
+| `slam_max` | snapshot `slamMax` turns true | short "ding!" sparkle, matching the max-charge flash | P1 | 0.6 | 2 / 300 ms |
+| `slam_release` | sim `slam` | belly-flop "SPLAT-boing"; **lower and louder with `charge`** | P1 | 0.6–1.0 | 3 / 150 ms |
+| `ring_out` (sequence) | sim `eliminated`, **pan still cool** (before `shrinkStart` this round) | **negative:** a quick "wah-wah-wah-wahhh," 4 notes stepping down by half steps (G → F♯ → F → E), 90 ms apart, the last one held and wobbling | P1 | 0.9 | 2 / 400 ms |
+| `ring_out_hot` (sequence) | sim `eliminated`, **pan heating** (after `shrinkStart` this round) | the same descending notes **plus a sizzle/hiss** under them: dropped into the hot pan | P1 | 0.9 | 2 / 400 ms |
+| `ghost_spawn` | sim `ghostSpawned` | airy upward whoosh, a puff of steam rising | P1 | 0.5 | 2 / 400 ms |
+| `ghost_windup` | snapshot ghost `windup` rising from 0 (the 0.4 s telegraph; no new sim event, #35) | rising hiss timed to the wind-up ring: an ear tell to dodge | P1 | 0.4 | 3 / 300 ms |
+| `ghost_pulse` | sim `pulse` | "pfff!" steam burst, low-passed | P1 | 0.6 | 3 / 200 ms |
+| `shrink_warn` | the director's round clock, 1.5 s before `SIM_CONFIG.arena.holdMs` (the sim has no pre-shrink signal; no new sim event, #35) | sizzle crackle | P1 | 0.5 | 1 / 2 s |
+| `shrink_start` | sim `shrinkStart` | low "fwoomp" of the burner turning up, then the music steps up (§6.10.6) | P1 | 0.6 | 1 / 5 s |
+| `score_ko` | match `score`, reason `knockout` | quick two-note chime up, **played ~0.5 s after the ring-out starts** so the scorer's reward follows the loser's "wah" instead of covering it | P1 | 0.5 | 3 / 150 ms |
+| `score_survivor` | match `score`, reason `survivor` | three-note mini-fanfare | P1 | 0.7 | 1 / 1 s |
+| `emoji_pop` | match `emoji` | tiny bubble blip, **very quiet**; it must never compete with the game | P2 | 0.25 | 2 / 300 ms |
+| `player_join` | match `joined` (lobby only; new event, #35) | friendly two-note hello | P2 | 0.4 | 2 / 300 ms |
+| `ready` | match `ready` turning true (lobby only; new event, #35) | single soft tick | P2 | 0.4 | 3 / 200 ms |
+
+**No cues:** dash (hidden, #31), pause/resume, leader handoff, remove/leave.
+
+**Pitch variation:** every cue gets ZzFX `randomness` (±5–10%) by default, except stings, the ring-out notes and the countdown beeps, which stay exact. The igniter clicks keep their small built-in randomness so eight in a row don't sound machine-identical.
+
+**Sequences and layers:** `countdown`, `ring_out` and `ring_out_hot` are timed lists of steps (`[{ at: ms, sound }]`) played as one cue with one cap, scheduled on the AudioContext clock. `stove_click` and `burner_ignite` are **layered** sounds (two ZzFX arrays played together, or a few ms apart) used as steps inside the countdown.
+
+#### 6.10.4 Readability rules
+
+1. **One family per meaning:** eggs sound wet and rubbery, the stove clicks and sizzles, losing slides down, ghosts hiss, points chime. With eyes closed you should still know what happened.
+2. **Tells are audible:** slam charge (ticks + max ding) and ghost wind-up have sounds, so a player whose eyes are elsewhere still gets warned. This matches the visual tells in §6.6.
+3. **Losing sounds like losing; scoring sounds like scoring:** the ring-out is sour and descending, and the KO chime for whoever caused it follows half a second later.
+4. **The countdown is part of the theme:** "beep… beep-tick-tick-tick-tick… beep-tick-tick-tick-tick… FWHOOMP" tells everyone the pan just got lit, and the round starts on the whoomp. The beeps carry the count; the clicks build tension.
+5. **Hot cues stay small:** bumps happen constantly, so they're short (≤0.12 s) and capped. Twenty eggs touching should sound like a busy pan, not a wall of noise.
+
+#### 6.10.5 Mix and settings
+
+- **Loudness order:** ring-out > slam release > burner ignite / survivor > shrink > bump > ghost > UI / emoji.
+- **Ducking:** `ring_out` / `ring_out_hot` and `score_survivor` duck the music by about 6 dB for 0.6 s.
+- **Busses:** master, sfx and music, each with volume and mute, persisted per game in `localStorage`.
+- **Settings menu (#35):** the TV gets a settings menu (`src/host/settings/`), with **Sound** (master / music / effects volume and mute) as its first section. It opens from a settings button beside the full-screen button on the menu screens (lobby, results, match end) and with the `O` key, and is driven by keyboard or gamepad (no hover). `M` mutes / unmutes everything at any time. The menu is extraction-ready (no game imports, sections passed in), to move to a shared package once a second game uses it (PLATFORM decision #4).
+- **Unlock:** audio starts on the host's first real gesture (any click or key; Start counts). Before that the game is silent and never errors.
+- **Host pause** (tab hidden): music pauses with the round, and pending SFX (including unfinished sequences) are dropped rather than queued.
+
+#### 6.10.6 Music: "Skillet Shuffle" (Tone.js)
+
+One adaptive loop plus a results sting (v1 scope, settled). Code in `src/audio/music/skilletShuffle.ts`.
+
+- **Feel:** bouncy, swung kitchen groove at about 116 BPM, C major pentatonic, 8-bar loop.
+- **Instruments:** plucky bass (MonoSynth, short release), marimba-like lead (FMSynth, low modulation index), brushy hi-hat (filtered NoiseSynth), a light clap on 2 and 4 in layer 2.
+- **Intensity layers**, changes applied **on the next bar** so nothing jumps mid-beat:
+
+| Layer | When | Adds |
+|---|---|---|
+| 0: simmer | lobby and rules (quiet, about −12 dB), countdown, first ~10 s of a round | bass + hat, filter mostly closed |
+| 1: frying | `shrinkStart` | + marimba melody |
+| 2: boiling over | ≤ 2 eggs left **or** the pan reaches minimum radius (`arena.shrinking` turns false after the shrink) | + claps, busier hat, filter fully open |
+
+- **Lobby and rules screens:** layer 0 plays quietly, starting once audio unlocks.
+- **Countdown:** the music drops under the beeps and stove clicks so the "fwhoomp" lands cleanly, then comes back at layer 0 for play.
+- **Round results:** loop fades out over about 1 bar, then a ~2 s rising pentatonic arpeggio sting plus a soft noise swell.
+- **Match winner:** a longer (~4 s) version of the sting with an extra chord at the end.
+- **Loading:** Tone.js is lazy-loaded after the audio unlock (the first click or key) and shares the kit's AudioContext, so nothing makes an AudioContext before a gesture; the music starts once it has loaded.
+
+#### 6.10.7 Phones
+
+No phone audio in v1 (`play.html` never bundles the audio kit, ZzFX or Tone.js; `check:bundle` and lint enforce it). Possible later: a tiny `slam_max` ding on the charging player's phone, as a bonus only, never required (iOS silent switch).
+
+#### 6.10.8 Platform dependencies
+
+- `packages/audio-kit` (PLATFORM decision #14): engine (one AudioContext, unlock on first gesture, master/sfx/music busses, per-cue volume / cap / variation / priority, `play(id, { volume, pitch, amount, delayMs, timeScale })`, ducking, pause), the bank format (ZzFX array, layered, sequence, later `{ file }`), bank lint, music host (`play(song)`, `setIntensity`, `setLevel`, `stop`, `sting`).
+- `apps/sound-lab`: local only (`pnpm dev:sound-lab`): game picker, Play / Play ×5 / Burst ×20 per cue, sliders for every ZzFX parameter (per layer and per step), scaled-play preview, mix preview, countdown preview, music tab; Save writes `src/audio/sounds.ts`.
+- Signals (#35): no new sim events (the ghost wind-up comes from the snapshot's `windup`, the shrink warning from the director's round clock); two new match events, `joined` and `ready`, for the lobby sounds.
+
+#### 6.10.9 Decisions (settled 2026-12-01, countdown revised 2026-12-12, build 2026-12-13)
+
+1. **Lobby music:** layer 0 of the loop, quiet.
+2. **Countdown:** a gas stove lighting: a beep on each number; igniter clicks 4 per second from "2" alongside the beeps; a low, breathy "fwhoomp" (not a sizzle) on "go". (Foster)
+3. **KO chime:** plays for the scorer, ~0.5 s after the ring-out starts.
+4. **Slam ticks:** kept.
+5. **Ring-out:** negative, not comic: a descending "wah-wah" slide, with a sizzle/hiss once the pan is heating. (Foster)
+6. **Build (Foster, 2026-12-13):** ghost wind-up from the snapshot edge, shrink warning from the round clock (no sim changes); Phaser's sound manager off (`audio.noAudio`), so the kit owns the one AudioContext; a real host settings menu, audio first; new match events `joined` / `ready`; ZzFX's `buildSamples` vendored into the kit; current Tone.js, lazy.
 
 ## 7. Protocols
 
@@ -314,6 +429,7 @@ _None. Spec complete and ready for implementation._
 | 32  | 2026-11-10 | Catalog entry       | `game.meta.ts` holds the title, player range (2–8), catalog descriptions and card and link-share art (`catalog/card.jpg`, `catalog/share.webp`); `MIN_PLAYERS`, `MAX_PLAYERS` and the TV/phone title read it | One source for the gallery and the game (`PLATFORM.md` #9). No behavior change. |
 | 33  | 2026-11-11 | Feedback link       | Match winner only: a QR (`render/feedback.ts`, error level L, 9 px modules) in a 480 px panel right of the breakdown, drawn once per visit; **Give feedback** on every phone's match end, a new-tab link | PLATFORM decision #11. The final screen, so it never interrupts a match; outside the refresh, so it never holds up Rematch. |
 | 34  | 2026-11-16 | How to play         | Rules overview after the first Start and from the lobby (§6.9), on the shared rules kit (PLATFORM #12); six cards with timeline-scripted illustrations on the host canvas (a camera viewport under the shell's slot) | New players learned by playing a round; Say Cheese already had the flow, so both games share it. |
+| 35  | 2026-12-12 | Audio (replaces #16/#28 "post-MVP") | Cartoon-kitchen identity; ZzFX SFX in six families (egg, stove/heat, losing, steam/ghost, rewards, UI); stove-lighting countdown (beep per number, 4/s igniter clicks from "2", low breathy fwhoomp on "go"); negative descending ring-out with a sizzle variant once the pan heats; KO chime 0.5 s after; adaptive Tone.js loop "Skillet Shuffle" with 3 intensity layers (layer 0 quietly in the lobby) + results/match stings; TV only; tuned in the shared sound lab (§6.10). Build (2026-12-13, Foster): no new sim events (ghost wind-up from the snapshot's `windup`, shrink warning from the round clock), new match events `joined` / `ready`, a host settings menu with audio first, Phaser audio off | Pilot for the platform audio approach; families keep events readable by ear; audible tells back up the visual ones; the countdown and the hot ring-out sell the skillet theme (Foster) |
 
 ## 11. Later (v2)
 
