@@ -1578,7 +1578,7 @@ Rules:
   - [x] Merged to `catch-that-monkey` and pushed
 - **CTM14-fix-2**
   - [x] Music restarts every round; audio errors never stop the round; three-round audio e2e green
-  - [ ] Merged to `catch-that-monkey` and pushed
+  - [x] Merged to `catch-that-monkey` and pushed
 - **CTM15**
   - [x] Report on all maps and keeper counts + sensitivity
   - [x] Proposed §7 table
