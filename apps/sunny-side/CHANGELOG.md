@@ -1,5 +1,16 @@
 # @pcg/sunny-side
 
+## 1.4.0
+
+### Minor Changes
+
+- 43db47d: Sound effects and music on the TV: a cartoon-kitchen sound set (stove-lighting countdown, rubbery bumps, sour ring-outs, ghost hisses, score chimes), the adaptive "Skillet Shuffle" loop, and a settings menu with volume and mute.
+
+### Patch Changes
+
+- Updated dependencies [43db47d]
+  - @pcg/audio-kit@0.2.0
+
 ## 1.3.0
 
 ### Minor Changes
