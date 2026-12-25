@@ -166,6 +166,9 @@ export function backTurned(r: Rig, stall = BAKERY): Merchant {
   return m;
 }
 
+/** Steps from the one that starts his warning to the one he turns on (SPEC §6.6, §11 #51). */
+export const WARNING = Math.round(CONTENT.balance.merchants.windupMs / (1000 / 60));
+
 /** Merchants `waiting` keeps standing with their back turned (see `startUnseen`). */
 const BACK = new WeakSet<Merchant>();
 
@@ -188,8 +191,9 @@ export function waiting(r: Rig): Merchant {
 
 /**
  * TF8-fix-6 (C5, SPEC §11 #49): no grab starts while he sees the thief, so a grab the `waiting` merchant
- * `m` is to catch starts with his back turned; the next step he turns to face his counter. Returns the
- * events up to the turn.
+ * `m` is to catch starts with his back turned; the next step he means to turn to his counter, which
+ * starts his warning (TF8-fix-7, §11 #51), and he turns `WARNING` steps later. Returns the events up to
+ * that step.
  */
 export function startUnseen(r: Rig, m: Merchant, i: number, slot: number): SimEvent[] {
   BACK.add(m);

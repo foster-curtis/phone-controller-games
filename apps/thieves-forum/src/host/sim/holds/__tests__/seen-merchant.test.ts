@@ -8,6 +8,7 @@ import { createPhoneRouter, STALL_VIEW_MIN_MS } from '../../../net/phone';
 import {
   BAKERY,
   noGlances,
+  WARNING,
   rig,
   tv,
   waiting,
@@ -108,14 +109,15 @@ describe('E2/E3: a GRAB in front of the real merchant', () => {
     const s = setup();
     s.turnAway(true);
     s.run(5);
-    s.grab(); // armed: no hold bit yet
     s.turnAway(false);
-    s.run(5);
+    s.run(WARNING - 5); // his warning first (TF8-fix-7, §11 #51): a tap still arms
+    s.grab(); // armed: no hold bit yet
+    s.run(10); // he has turned
     s.r.hold(1, true);
     s.sent.length = 0;
     const ev = s.run(60);
     expect(s.sent.map((x) => x.t)).toEqual(['holdEnd']);
-    expect(tv(ev)).toEqual([]);
+    expect(tv(ev).filter((e) => 'by' in e && e.by === s.m.id)).toEqual([]);
     expect(s.r.sim.world.holds).toEqual([]);
   });
 });

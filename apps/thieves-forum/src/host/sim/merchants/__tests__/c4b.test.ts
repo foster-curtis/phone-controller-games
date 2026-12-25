@@ -279,7 +279,7 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
     return { r, m, at, turn: at + ticks(mb.askAboutMs[1]) };
   }
 
-  it('no glance while he fetches, even when one is due', () => {
+  it('no glance while he fetches, even when one is due: only the warning before he turns', () => {
     const { r, m, turn } = asked();
     const ev: SimEvent[] = [];
     while (r.sim.world.tick < turn - 1) {
@@ -287,9 +287,10 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
       ev.push(...r.step());
     }
     expect(m.desk!.task).toMatchObject({ k: 'fetch', phase: 'get' });
-    expect(tv(ev).filter((e) => /^glance/.test(e.e) && (e as { by?: number }).by === m.id)).toEqual(
-      [],
-    );
+    const his = tv(ev).filter((e) => /^glance/.test(e.e) && (e as { by?: number }).by === m.id);
+    expect(his.map((e) => e.e)).toEqual(['glanceWindup']); // the last 1200 ms (§11 #51)
+    expect(r.sim.world.tick - (turn - ticks(mb.windupMs))).toBeLessThan(ticks(mb.windupMs));
+    expect(m.desk!.turn).toMatchObject({ until: turn });
   });
 
   it('a quick grab done before he turns back is kept, by the asker or anyone', () => {

@@ -7,6 +7,7 @@
 // safe hold (`MerchantDesk.safeHold`).
 // TF0-fix-5 (additive, C5, SPEC §11 #49): `MerchantsApi.seesThief?`.
 // TF0-fix-6 (additive, C5 follow-up, SPEC §11 #51): `MerchantTurn`, `MerchantDesk.turn?`.
+// TF8-fix-7 (additive, SPEC §6.6, §11 #51): the away task's `saw` and `warned`.
 // TF0-fix-2 (SPEC §11 #47): `fetch.safeFor` and `MerchantDesk.safeHold` retired (no safe grab), names kept.
 import type { Content, ItemId, Vec2 } from '../../../content/types';
 import type { StepContext } from '../systems';
@@ -91,6 +92,13 @@ export type MerchantTask =
       waiting: boolean;
       /** TF0-fix-1 (`commotion`): the spot he faces while he waits out front (SPEC §6.6). */
       lookAt?: Vec2;
+      /**
+       * TF8-fix-7 (SPEC §6.6, §11 #51): the customers he saw as he left. Until he heads home he sees
+       * nobody else (his look aside), and them only while he keeps them in sight; unset from then on.
+       */
+      saw?: EntityId[];
+      /** TF8-fix-7: this trip's one warning has been given; it covers him until he is back. */
+      warned?: boolean;
     }
   // ---- TF8-fix-1 (C2): the nod, the idle cycle and refilling (pose names in brackets) ----
   /** The short nod that ends serving `customer` ("just browsing", an NPC done) [`nod`]. */

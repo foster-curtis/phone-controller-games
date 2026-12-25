@@ -1,6 +1,7 @@
 // Merchant C4 redesign on real phones and the TV (BUILD_PLAN TF8-fix-2; SPEC §6.6, §6.7, §11 #39, #43;
-// user C4 notes): (D1) a running grab the merchant turns to is caught at once, no glance: THIEF! and the
-// guard alert (TF8-fix-6, §11 #49: it starts behind his back, none starts while he sees it), and (E3) the
+// user C4 notes): (D1) a running grab the merchant turns to is caught as he turns, with no look: THIEF! and
+// the guard alert (TF8-fix-6, §11 #49: it starts behind his back, none starts while he sees it); (F1,
+// TF8-fix-7, §11 #51) he warns first: held through the warning it is caught, let go it isn't; and (E3) the
 // phone's stall view is told when he starts and stops watching (debugHooks/tf8fix6.ts); (D2) while he
 // serves another customer, a player beside them grabs from the counter and sees the back shelf open, the
 // served one doesn't; (C4b-3, TF8-fix-4, §11 #47) Ask about has no safe grab: a quick grab while he
@@ -49,7 +50,7 @@ function neverThroughCounter(z: Zone, path: readonly MerchantNow[]) {
   }
 }
 
-test('(D1, E3) a grab behind his back is caught as he turns to it: no glance, THIEF!; the phone is told he is watching', async ({
+test('(D1, F1, E3) a grab held through his warning is caught as he turns, one let go is not; the phone is told he is watching', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -74,27 +75,48 @@ test('(D1, E3) a grab behind his back is caught as he turns to it: no glance, TH
   await expect.poll(() => pcg<boolean>(tv, 'turnBack', s.id, true), { timeout: 15_000 }).toBe(true);
   expect(await sees()).toBe(false);
   await expect.poll(() => watched.at(-1), { timeout: 2000 }).toBe(false);
-  // A grab starts unseen; he turns round to his counter with it still running: caught by sight.
+  // A grab starts unseen; on that step he is done at the shelf (`turnOnHold`), so he warns, then turns.
   const bag = async () => (await pcg<{ items: string[] }>(tv, 'bag', a)).items;
   const before = await bag();
-  const mark = await lastSeq(tv);
+  type Warning = { ticks: number; facing: number } | null;
+  const warning = () => pcg<Warning>(tv, 'turnWarning', s.id);
+  const glances = async (from: number) =>
+    (await tvLog(tv)).filter((e) => e.seq > from && e.by === mId && /^glance/.test(e.e));
+  const shoutsAt = async (from: number) =>
+    (await tvLog(tv)).filter((e) => e.seq > from && e.e === 'shout' && e.at === aId);
+  // Let go during the warning: he turns, sees A, and there is nothing to catch.
+  let mark = await lastSeq(tv);
+  await pcg(tv, 'turnOnHold', s.id, a);
   await press(A, await dearestTile(A));
-  await untilHolding(tv, a);
-  await tv.evaluate((stall) => {
-    const api = (window as unknown as { __pcg: Record<string, (...x: unknown[]) => unknown> })
-      .__pcg;
-    api.turnBack!(stall, false);
-    api.faceCounter!(stall);
-  }, s.id);
-  const shouts = async () =>
-    (await tvLog(tv)).filter((e) => e.seq > mark && e.e === 'shout' && e.at === aId);
-  await expect.poll(async () => (await shouts()).length, { timeout: 3000 }).toBe(1);
+  let told: Warning = null;
+  const warned = () =>
+    expect
+      .poll(async () => (told = await warning()), { timeout: 5000, intervals: [16] })
+      .not.toBeNull();
+  await warned();
+  await A.page.mouse.up(); // first thing: the warning is 1.2 s of real time
+  expect(told!.facing).toBeCloseTo(-Math.PI / 2, 3); // his body was still turned away
+  await expect.poll(warning, { timeout: 5000 }).toBeNull();
+  await pcg(tv, 'faceCounter', s.id);
+  await expect.poll(sees).toBe(true);
+  expect(await shoutsAt(mark)).toEqual([]);
+  expect(await bag()).toEqual(before);
+  await pcg(tv, 'faceCounter', s.id, false);
+  // Held through it: caught as he turns.
+  await expect.poll(() => pcg<boolean>(tv, 'turnBack', s.id, true), { timeout: 15_000 }).toBe(true);
+  await expect.poll(sees).toBe(false);
+  mark = await lastSeq(tv);
+  await pcg(tv, 'turnOnHold', s.id, a);
+  await press(A, await dearestTile(A));
+  await warned();
+  await tv.screenshot({ path: 'e2e/__screens__/tf8-fix-7-turn-warning-tv.png' });
+  await expect.poll(async () => (await shoutsAt(mark)).length, { timeout: 6000 }).toBe(1);
   await A.page.mouse.up();
-  const shout = (await shouts())[0]!;
+  const shout = (await shoutsAt(mark))[0]!;
   expect(shout.by).toBe(mId);
-  // No wind-up and no look before the shout: caught by sight, not by a glance.
-  const log = (await tvLog(tv)).filter((e) => e.seq > mark);
-  expect(log.filter((e) => e.by === mId && /^glance/.test(e.e) && e.seq < shout.seq)).toEqual([]);
+  // The warning is a wind-up with no look: caught by sight as he turns, not by a glance.
+  const tells = (await glances(mark)).filter((e) => e.seq < shout.seq);
+  expect(tells.map((e) => e.e)).toEqual(['glanceWindup']);
   expect(await bag()).toEqual(before);
   await tv.screenshot({ path: 'e2e/__screens__/tf8-fix-2-sight-catch-tv.png' });
   expect(host.errors).toEqual([]);
@@ -139,17 +161,20 @@ test('(C4b-3) Ask about: a quick grab while he fetches is kept; one still live w
   await A.page.mouse.up();
   expect(await caught()).toBe(false);
   // A second grab is still running when he turns back: caught (no safe grab, SPEC §6.6, §11 #47).
-  await press(A, await dearestTile(A));
+  // The turn-back is pinned 1.5 s off just before the press, so any grab (at least 1.5 s) outlasts it.
+  const late = await dearestTile(A);
+  expect(await pcg<Pin>(tv, 'pinAskTurnBack', s.id, 90)).not.toBeNull();
+  await press(A, late);
   await untilHolding(tv, a);
-  expect(await pcg<Pin>(tv, 'pinAskTurnBack', s.id, 6)).not.toBeNull();
   await expect.poll(caught, { timeout: 5000 }).toBe(true);
   await A.page.mouse.up();
   expect(await bag()).toBe(1);
   const log = (await tvLog(tv)).filter((e) => e.seq > mark);
   const shout = log.find((e) => e.e === 'shout' && e.at === aId)!;
   expect(shout.by).toBe(mId);
-  // Caught by sight on the turn back: no glance while he fetched.
-  expect(log.filter((e) => e.by === mId && /^glance/.test(e.e) && e.seq < shout.seq)).toEqual([]);
+  // Caught by sight on the turn back: no look while he fetched, only the warning before it (§11 #51).
+  const told = log.filter((e) => e.by === mId && /^glance/.test(e.e) && e.seq < shout.seq);
+  expect(told.map((e) => e.e)).toEqual(['glanceWindup']);
   await tv.screenshot({ path: 'e2e/__screens__/tf8-fix-4-ask-turn-back-tv.png' });
   expect(host.errors).toEqual([]);
 });

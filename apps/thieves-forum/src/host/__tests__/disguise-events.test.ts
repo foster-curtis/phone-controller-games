@@ -177,6 +177,9 @@ describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
     b.y = victim.y - 0.5;
     victim.vx = 0;
     victim.vy = 0;
+    // It keeps standing with its back turned: turning to B would warn, then catch B (SPEC §6.8, §11 #51).
+    victim.facing = Math.PI / 2;
+    Object.assign(victim.npc.nav!, { faceTo: null, looks: 0, pauseUntil: sim.world.tick + 1000 });
     held.add(B.id);
     tick(1);
     const ppFrom = steps.length;

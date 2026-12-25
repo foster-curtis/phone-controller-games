@@ -172,9 +172,13 @@ describe('"Just browsing" (SPEC §6.6, §11 #37)', () => {
     expect(tv(ev)).toEqual([]);
     expect(m.suspicion.map((s) => s.of)).toEqual([r.player(1).id]); // suspicion kept
     expect(m.desk!.task).toMatchObject({ k: 'nod', customer: r.player(1).id });
-    const nod = r.run(ticks(b.nodMs) - 1);
-    expect(m.pose).toBe('nod');
-    expect(tv(nod)).toEqual([]);
+    // Someone he didn't watch meanwhile is there: the nod carries his warning and stretches to its end
+    // (TF8-fix-7, SPEC §6.6, §11 #51).
+    const nod = r.run(ticks(b.windupMs));
+    expect(m.desk!.task.k).toBe('nod');
+    expect(tv(nod).filter((e) => 'by' in e && e.by === m.id)).toMatchObject([
+      { e: 'glanceWindup' },
+    ]);
     expect(phone(nod).filter((e) => e.e === 'merchantReply')).toEqual([]);
     r.run(2);
     expect(m.desk!.task).toMatchObject({ k: 'serve', customer: r.player(2).id });

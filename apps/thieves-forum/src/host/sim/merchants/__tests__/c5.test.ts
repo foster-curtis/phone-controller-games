@@ -10,6 +10,7 @@ import { stalls, THEFT_HOOKS } from '../../stalls';
 import type { Merchant, SimEvent, World } from '../../types';
 import { inFrontArc, merchants, servingOther } from '../index';
 import {
+  WARNING,
   BAKERY,
   noGlances,
   noRestock,
@@ -106,6 +107,8 @@ describe('E2: seesThief is the rule of the catch (SPEC §6.6, §11 #49)', () => 
     const start = startUnseen(r, m, 1, slot);
     expect(phone(start)).toContainEqual(expect.objectContaining({ e: 'holdStart' }));
     expect(sees(r, m, 1)).toBe(false);
+    r.run(WARNING);
+    expect(sees(r, m, 1)).toBe(false); // still warning (§11 #51)
     const ev = r.step();
     expect(caught(ev, 'p1')).toBe(true);
     expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'shout', by: m.id, at: r.player(1).id });

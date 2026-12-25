@@ -4,6 +4,7 @@
 // Pure functions of world state that import no step code, so the stall view and the hold machine can
 // ask them without an import cycle. TF8-fix-6 (C5, SPEC §11 #49): `seesThief`, the one rule the catch by
 // sight, the look's catch, the stall view's `watched` and the hold machine's start refusal share.
+// TF8-fix-7 (C5 follow-up, SPEC §11 #51): it leaves out the customers he is still warning (`notYetSeen`).
 import type { Content, StallSlotDef, Vec2 } from '../../../content/types';
 import type { Character, EntityId, Merchant, World } from '../types';
 import { MERCHANT_TUNING as T } from './tuning';
@@ -68,15 +69,26 @@ export function sightExempt(m: Merchant, actor: EntityId): boolean {
 }
 
 /**
+ * His own move would let him see `id`, but the warning for it isn't over (SPEC §6.6, §11 #51): named in
+ * the running `MerchantDesk.turn`, or he is out on a trip and didn't see them as he left. Only his look
+ * (`seesThief`) sees them meanwhile.
+ */
+export function notYetSeen(m: Merchant, id: EntityId): boolean {
+  if (m.desk?.turn?.unseen.includes(id)) return true;
+  const t = m.desk?.task;
+  return t?.k === 'away' && t.saw !== undefined && !t.saw.includes(id);
+}
+
+/**
  * He sees `c` without a glance: the customer he is attending, or anyone in his front arc, unless he is
- * serving another customer (then only the glance can catch them).
+ * serving another customer (then only the glance can catch them) or hasn't finished warning them.
  */
 export function inSight(
   m: Merchant,
   c: Pick<Character, 'id' | 'x' | 'y'>,
   arcDeg: number,
 ): boolean {
-  if (sightExempt(m, c.id)) return false;
+  if (sightExempt(m, c.id) || notYetSeen(m, c.id)) return false;
   return attending(m) === c.id || inFrontArc(m, c.x, c.y, arcDeg);
 }
 

@@ -1365,7 +1365,7 @@ Rules:
   - [x] TF8-fix-4: merchant: serving glance ×2, glance-back at his stall while away, Ask about catch on turn-back, no safe grab (§11 #47)
   - [x] TF8-fix-5: Ask about turn-back rolled per ask (0.5–3 s, seeded RNG) (§11 #48)
   - [x] TF8-fix-6: `seesThief` shared with the sight catch, `watched` in the stall view (E2, E3)
-  - [ ] TF8-fix-7: merchant warns before he turns; no restock trip while anyone is at the counter (F1, F2, F4)
+  - [x] TF8-fix-7: merchant warns before he turns; no restock trip while anyone is at the counter (F1, F2, F4)
 - **TF9**
   - [x] Patrol, cones, LOS, spot, alerts + tests
   - [x] Chase/escape, guard + in-person catches, pot, stocks, immunity + tests
@@ -1947,6 +1947,15 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF0-fix-6] finding (for TF17-fix-5 and the user): with bots that hold on, two counter windows came out at or over the ~70% line: he serves another customer (74% of 57 at skill 0.5, 70% of 30 at 0.8) and he is at the counter not facing you (74% of 47, 70% of 46). Commotion counter grabs were already over it (82% of 11 in the C5 report). If the rerun confirms it, the shorter serving glance interval is the first lever.
 - [TF0-fix-6] finding: the TV shows more head turns: about 45 wind-ups a round at 4 players before, with nobody stealing; the trial added about 78 merchant warnings (at 8 players about 120, on 80), roughly 40% of them on trips out, which the once-per-trip rule then cuts. The swoosh sound plays for each; judge both at the next playtest.
 - [TF0-fix-6] decision: tests of the report's fee arithmetic pass a 5 d sheet, because the rule reads its margins off the current fees and they test the rule, not the fee. `KEPT_NOTE`, `c5.ts` and the report still say 5 d until TF17-fix-5 reruns it.
+- [TF8-fix-7] contract+: `sim/merchants/types.ts` away task `saw?` and `warned?`, because who he saw as he left and whether the trip's warning is spent decide what he sees, so they belong in the hashed world (SPEC §12.3).
+- [TF8-fix-7] decision: two mechanisms (`sim/merchants/turn.ts`): a task whose end turns him asks `due` (the last 1200 ms, or the wait), and `stepTurning` holds back any other turn that would show him someone new (walking sideways, facing his counter after a shout), because the generic check alone can't keep the serving exemption and the open back shelf until the warning ends. Service that ends with someone unwatched at the counter becomes a nod held until the warning is over.
+- [TF8-fix-7] decision: a pause that comes within its last 1200 ms during a glance ends with that look, up to 1200 ms early, because waiting on would leave a gap in which a grab could start and be caught with no tell, and a second wind-up right after a look is what the spec rules out.
+- [TF8-fix-7] decision: after a warning at the back shelf he turns round on the spot before he does anything else, because his next idle task can be another one at the shelf and the warning would then have been false.
+- [TF8-fix-7] decision: out on a trip he also stops seeing a customer he saw as he left once his own turning loses them, until the trip's warning, because meeting them again would be an unannounced turn.
+- [TF8-fix-7] decision: customers who come to the counter while a warning runs are covered by it (no second one); one who comes in the last 1200 ms of a known pause that nobody needed a warning for gets a full one, and the pause stretches.
+- [TF8-fix-7] decision: the close call for letting go during a warning is emitted by the merchants step, because `lifecycle` (not in this fix's Owns) counts only a glance aimed at the thief, and a warning is aimed at nobody.
+- [TF8-fix-7] decision: `disguise-events.test.ts` keeps its scripted pickpocket victim standing with its back turned (setup only, the invariants are unchanged), because with TF14-fix-7 a victim that turns warns and then catches the thief.
+- [TF8-fix-7] finding: with anyone else at the counter his nod is never drawn (the wind-up covers all of it).
 - [TF0-fix-4] decision: SPEC §12.8 follows the kit on loading Tone.js: the kit's music host imports it only after the unlock gesture (`music/host.ts`), not "after the lobby renders" as the TF19 entry says, because the merged kit wins and TF19 needs no loader of its own.
 - [TF0-fix-4] decision: SPEC §12.8 names `PlayOptions.pan`, which the kit as merged does not have yet, because TF19a adds it before TF19 uses it.
 - [TF0-fix-4] decision: SPEC §6.20 limits one-shots to the round, with the faint crowd and no one-shots in the lobby and How to play, because the §11 song table already says so.

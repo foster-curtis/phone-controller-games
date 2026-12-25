@@ -524,7 +524,8 @@ export class MarketScene extends Phaser.Scene {
    * The glance on his rig (TF1-fix-3 hook, TF12-fix-1): the wind-up freezes him, snaps his head over
    * the shoulder toward `glanceToward` with that arm lifted and the swoosh arc pointing there; the
    * look turns him to it; after a look that caught a theft he points at the thief, else he settles
-   * back and resumes the sim's pose.
+   * back and resumes the sim's pose. A wind-up with no look (a turn warning, TF8-fix-7) follows his
+   * facing at once.
    */
   private stepGlance(
     slot: StallSlot,
@@ -562,7 +563,15 @@ export class MarketScene extends Phaser.Scene {
       return;
     }
     if (!run) return;
-    if (m.glance === 'none' && (run.stage === 'look' || run.stage === 'windup')) {
+    if (m.glance === 'none' && run.stage === 'windup') {
+      // A wind-up with no look was the warning before he turns: he turns now, nothing to settle back
+      // from (SPEC §6.6, §11 #51; TF8-fix-7).
+      slot.glance = null;
+      rig.face(m.facing);
+      rig.play(m.pose, { speed: GAIT_RATE[m.gait] });
+      return;
+    }
+    if (m.glance === 'none' && run.stage === 'look') {
       const settle = resolveGlance(run.plan, 'clear')[0]!;
       run.stage = 'settle';
       run.left = settle.ms ?? 0;

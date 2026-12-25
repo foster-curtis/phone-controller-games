@@ -16,6 +16,7 @@ import { SIM_HZ, type Merchant, type SimEvent } from '../../types';
 import { createSim } from '../../world';
 import { crossesCounter, inFrontArc, merchants, MERCHANT_TUNING, servingOther } from '../index';
 import {
+  WARNING,
   BAKERY,
   noGlances,
   noRestock,
@@ -78,7 +79,7 @@ const caughtOf = (ev: readonly SimEvent[], p: string) =>
 
 // Since TF8-fix-6 (C5, §11 #49) these grabs start with his back turned: none starts while he sees it.
 describe('D1: a grab he faces is caught at once, no glance (SPEC §6.6, §11 #39)', () => {
-  it('a live grab is caught on the step he turns to face it: no wind-up, shout, alert', () => {
+  it('a live grab is caught on the step he turns to face it, after his warning: shout, alert, no look', () => {
     const r = rig(1);
     noGlances(r);
     const alert = vi.spyOn(guards, 'raiseAlert');
@@ -88,6 +89,9 @@ describe('D1: a grab he faces is caught at once, no glance (SPEC §6.6, §11 #39
     const start = startUnseen(r, m, 1, counterSlots(r)[0]!.slot);
     expect(phone(start)).toContainEqual(expect.objectContaining({ player: 'p1', e: 'holdStart' }));
     expect(caughtOf(start, 'p1')).toEqual([]);
+    const warn = r.run(WARNING); // he warns first (TF8-fix-7, §11 #51)
+    expect(caughtOf(warn, 'p1')).toEqual([]);
+    expect(tv(warn).map((e) => e.e)).toEqual(['glanceWindup']);
     const ev = r.step(); // he turns
     expect(caughtOf(ev, 'p1')).toHaveLength(1);
     expect(tv(ev).filter((e) => e.e === 'glanceWindup' || e.e === 'glanceLook')).toEqual([]);
@@ -181,7 +185,7 @@ describe('D2: serving another customer opens counter and shelf (SPEC §6.6, §6.
     expect(phone(ev)).toContainEqual(expect.objectContaining({ player: 'p1', e: 'grabbed' }));
   });
 
-  it('caught on the first step after the service ends (nod included), counter or shelf', () => {
+  it('caught on the step the service ends (nod and warning included), counter or shelf', () => {
     for (const row of ['counter', 'shelf'] as const) {
       const { r, m, p1 } = busy();
       const w = r.sim.world;
@@ -195,7 +199,7 @@ describe('D2: serving another customer opens counter and shelf (SPEC §6.6, §6.
       ev.push(...r.step([{ k: 'dialog', player: 'p2', pick: 'browsing' }]));
       expect(m.desk!.task.k).toBe('nod');
       let ended = -1;
-      for (let i = 0; i < ticks(mb.nodMs) + 5 && caughtOf(ev, 'p1').length === 0; i++) {
+      for (let i = 0; i < WARNING + 5 && caughtOf(ev, 'p1').length === 0; i++) {
         const was = m.desk!.task.k;
         const e = r.step();
         ev.push(...e);
@@ -204,10 +208,11 @@ describe('D2: serving another customer opens counter and shelf (SPEC §6.6, §6.
       }
       expect(caughtOf(ev, 'p1'), row).toHaveLength(1);
       expect(sl.item, row).toBe(sl.stocked);
+      // The nod stretches until his warning is done (TF8-fix-7, §11 #51); no look follows it.
       expect(
-        tv(ev).filter((e) => e.e === 'glanceWindup'),
+        tv(ev).filter((e) => e.e === 'glanceWindup' || e.e === 'glanceLook'),
         row,
-      ).toEqual([]);
+      ).toHaveLength(1);
       vi.restoreAllMocks();
     }
   });
@@ -232,6 +237,7 @@ describe('D3: a catch by sight is a full catch (SPEC §6.6, §6.12, §11 #39)', 
     const m = waiting(r);
     const thief = r.player(1);
     startUnseen(r, m, 1, counterSlots(r)[0]!.slot);
+    r.run(WARNING);
     const ev = r.step(); // he turns
     expect(tv(ev)).toContainEqual({ ch: 'tv', e: 'shout', by: m.id, at: thief.id });
     expect(m.pose).toBe('point');
@@ -347,7 +353,7 @@ describe('D13: commotion, round the counter end, restock (SPEC §6.6, §6.7, §1
     own.browse(1, BAKERY, 0.5);
     const m = waiting(own);
     startUnseen(own, m, 1, counterSlots(own)[0]!.slot);
-    own.step(); // he turns
+    own.run(WARNING + 1); // he warns, then turns
     expect(m.shouting).not.toBeNull();
     own.run(3);
     expect(m.desk!.task.k).not.toBe('away');
@@ -435,25 +441,30 @@ describe('D13: commotion, round the counter end, restock (SPEC §6.6, §6.7, §1
     expect(next).toBeLessThanOrEqual(ticks(mb.restock.intervalMs[1]) + 2);
   });
 
-  it('no restock trip while he serves someone: it waits until he is free', () => {
+  it('no restock trip while anyone is at his counter: it waits until they leave (§11 #52)', () => {
     const r = rig(1);
     noGlances(r);
     const m = r.merchant(BAKERY);
-    npcAt(r, 1, BAKERY, 0.5);
+    const c = npcAt(r, 1, BAKERY, 0.5);
     r.step();
     m.desk!.restockAt = r.sim.world.tick;
     const kinds: string[] = [];
-    for (let i = 0; i < ticks(20_000) && m.desk!.task.k !== 'away'; i++) {
+    const restocking = () => {
+      const t = m.desk!.task;
+      return t.k === 'away' && t.reason === 'restock';
+    };
+    for (let i = 0; i < ticks(20_000); i++) {
       r.step();
       kinds.push(m.desk!.task.k);
+      expect(restocking(), `step ${i}`).toBe(false);
     }
     expect(kinds).toContain('serve');
-    expect(m.desk!.task).toMatchObject({ k: 'away' });
-    const k = m.desk!.task as { reason: string };
-    if (k.reason === 'restock') {
-      // He only left once the NPC was served (nod done).
-      expect(m.desk!.served).toContain(r.player(1).id);
-    }
+    expect(m.desk!.served).toContain(c.id); // served long ago, still at the counter
+    c.activity = { k: 'free' };
+    c.npc.state = 'wandering';
+    c.y += 4;
+    until(r, restocking, ticks(10_000));
+    expect(restocking()).toBe(true);
   });
 });
 

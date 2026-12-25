@@ -78,7 +78,8 @@ describe('attention by position and the dialog (SPEC §6.6)', () => {
       open: false,
       stall: BAKERY,
     });
-    r.run(2);
+    // p2 stood there unwatched meanwhile: he warns before he moves on (TF8-fix-7, SPEC §11 #51).
+    r.run(ticks(b.windupMs) + 2);
     expect(m.helping).toBe(r.player(2).id);
     expect(m.suspicion).toEqual([]); // Leave raises no suspicion
   });
