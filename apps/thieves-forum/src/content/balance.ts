@@ -50,17 +50,18 @@ export const balance = {
     duckMs: 1000, // §7 for ~1 s
   },
   grab: {
-    baseMs: 1000, // §7 Grab time = 1000 + 100 × weight + 2 × value (§6.5; base 500 → 1000 at C4 third pass, §11 #48)
+    baseMs: 1400, // §7 Grab time (§6.5; 500 → 1000 at C4, §11 #48; → 1400 at C5, §11 #49)
     perWeightMs: 100, // §7
     perValueMs: 2, // §7
     roundToMs: 50, // §7 nearest 50 ms
     reachPenaltyMs: 500, // §7 Back-shelf reach penalty (§6.7)
   },
   pickpocket: {
-    holdMs: 2000, // §7 Pickpocket hold (§6.8)
+    holdMs: 2500, // §7 Pickpocket hold (§6.8; 2000 → 2500 at C5, §11 #49)
     amount: [4, 10], // §7 Pickpocket amount, low-weighted (8–20 → 4–10 at C4, §11 #47)
     reach: 1.1, // build value: about one body length behind
     behindDeg: 60, // build value: within 60° of the victim's back
+    watchedAfterMs: 300, // §7 Watched notice delay (§6.17, §11 #49)
   },
   tip: {
     fee: 5, // §7 Tip-off fee (§6.13; 10 → 5 at C4, §11 #47)
@@ -119,8 +120,8 @@ export const balance = {
   },
   merchants: {
     suspicion: { glanceMult: 2, decayMs: 20_000 }, // §7 "Just browsing" suspicion (§6.6)
-    glanceIntervalMs: [4000, 8000], // §7 Merchant base glance interval
-    windupMs: 700, // build value: the half-turn warning beat (§6.6; 600 → 700 at TF8-fix-1, C2)
+    glanceIntervalMs: [5000, 10_000], // §7 Merchant base glance interval (4–8 → 5–10 s at C5, §11 #49)
+    windupMs: 1200, // §7 Merchant glance wind-up (§6.6; 700 → 1200 at C5, §11 #49)
     lookMs: 900, // build value: the over-the-shoulder look
     bringForwardChance: 0.15, // build value (§6.6, §10.3)
     leaveOutChance: 0.5, // build value
@@ -136,17 +137,17 @@ export const balance = {
     callOut: { radius: 5, pullPerS: 1 }, // build value: × NPC distractibility (0.05–0.35) per s (§6.6)
     browse: { margin: 0.1, depth: 1.2, sideExit: 0.7, downExit: 1.0 }, // build value (§6.6, §6.17)
     frontArcDeg: 60, // §7 Merchant front arc ±60°: instant catch, no glance (§6.6, §11 #39)
-    askAboutMs: [500, 3000], // §7 Ask about turn-back: rolled per ask, ask → turn back (§6.7, §11 #43, #47, #48)
+    askAboutMs: [900, 3400], // §7 Ask about turn-back: rolled per ask, ask → turn back (§6.7, §11 #47–#49)
     commotion: { chance: 0.7, radius: 6, ms: [3000, 5000] }, // §7 Commotion step-out (§6.6, §11 #43; tuning for the C4 rerun)
     restock: { intervalMs: [45_000, 75_000], maxMs: 4000 }, // §7 Restock trip (§6.6, §11 #43; tuning for the C4 rerun)
-    servingGlanceIntervalMs: [2000, 4000], // §7 Merchant serving glance interval, ×2 the base (§6.6, §11 #47)
-    awayGlanceIntervalMs: [2000, 4000], // §7 Merchant away glance-back interval (§6.6, §11 #47)
+    servingGlanceIntervalMs: [3000, 5000], // §7 Merchant serving glance interval (§6.6, §11 #47, #49)
+    awayGlanceIntervalMs: [3000, 5000], // §7 Merchant away glance-back interval (§6.6, §11 #47, #49)
   },
   npcGlance: {
-    chance: 0.25, // §7 NPC pickpocket glance chance (§6.8)
-    robbedChance: 0.5, // build value: "higher if recently robbed"
+    chance: 0.2, // §7 NPC pickpocket glance chance (§6.8; 0.25 → 0.2 at C5, §11 #49)
+    robbedChance: 0.4, // §7 the same, if recently robbed (0.5 → 0.4 at C5, §11 #49)
     robbedMs: 30_000, // build value: "for a while"
-    windupMs: 700, // build value: head-turn wind-up, as the merchant's (500 → 700 at TF14, C2)
+    windupMs: 1200, // §7 NPC glance wind-up, as the merchant's (§6.8; 700 → 1200 at C5, §11 #49)
     lookMs: 800, // build value
     frontArcDeg: 60, // §7 Citizen front arc ±60°: a victim facing the thief catches (§6.8, §11 #42)
     bystanderChance: 0.15, // §7 Bystander notice, per pickpocket hold (§6.8, §11 #42)

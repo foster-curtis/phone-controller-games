@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONTENT } from '../../../content';
 import { createPhoneRouter, STALL_VIEW_MIN_MS } from '../phone';
-import { loadContextProviders, loadHandlers, mainAction } from '../registry';
+import { loadContextProviders, loadHandlers, mainAction, mainContext } from '../registry';
 import type { ContextProvider } from '../types';
 import { createSim } from '../../sim/world';
 import type { HostMsg } from '../../../shared/messages';
@@ -37,6 +37,22 @@ describe('handler registry', () => {
     expect(mainAction(list, {} as never)).toBe('sell');
     // TF12-fix-1: auto-browse, so no BROWSE provider; SELL / PICKPOCKET come with TF13 / TF14.
     expect(loadContextProviders().map((x) => x.action)).not.toContain('browse');
+  });
+
+  it('a watched action shows greyed only when no action is usable (TF0-fix-5, SPEC §6.17)', () => {
+    let sellOn = true;
+    let watched = true;
+    const list: ContextProvider[] = [
+      { action: 'sell', available: () => sellOn },
+      { action: 'pickpocket', available: () => false, watched: () => watched },
+    ];
+    const now = () => mainContext(list, {} as never);
+    expect(now()).toEqual({ main: 'sell', watched: false });
+    sellOn = false;
+    expect(now()).toEqual({ main: 'pickpocket', watched: true });
+    expect(mainAction(list, {} as never)).toBeNull();
+    watched = false;
+    expect(now()).toEqual({ main: null, watched: false });
   });
 });
 

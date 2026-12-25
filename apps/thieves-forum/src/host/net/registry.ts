@@ -8,6 +8,7 @@ import {
   type ContextInput,
   type ContextProvider,
   type HandlerCtx,
+  type MainContext,
   type MessageHandler,
 } from './types';
 
@@ -57,7 +58,20 @@ export function dispatchPhone(
   return true;
 }
 
-/** The main button now: the first provider (by priority) that applies, or null (blank). */
+/**
+ * The main button now: the first usable action by priority; with none, the first one shown greyed
+ * because the player is watched (TF0-fix-5, SPEC §6.17); else blank.
+ */
+export function mainContext(
+  providers: readonly ContextProvider[],
+  input: ContextInput,
+): MainContext {
+  for (const p of providers) if (p.available(input)) return { main: p.action, watched: false };
+  for (const p of providers) if (p.watched?.(input)) return { main: p.action, watched: true };
+  return { main: null, watched: false };
+}
+
+/** The usable main-button action now, or null (blank or greyed). */
 export function mainAction(
   providers: readonly ContextProvider[],
   input: ContextInput,

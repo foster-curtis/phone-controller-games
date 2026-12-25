@@ -186,7 +186,7 @@ describe('out from behind the counter (SPEC §6.7, §6.9)', () => {
 });
 
 describe('glance timing and suspicion (SPEC §6.6, §7)', () => {
-  it('the base interval is 4–8 s', () => {
+  it('the base interval lies in the balance range', () => {
     const rng = rngStream(1, 'merchant:1');
     for (let i = 0; i < 200; i++) {
       const t = glanceIntervalTicks(rng, b, 1, ticks);
@@ -211,6 +211,8 @@ describe('glance timing and suspicion (SPEC §6.6, §7)', () => {
   });
 
   it('glances about twice as often at a suspected customer (sim)', () => {
+    // Twice the longest base interval plus its glance: at least one look unsuspected, more suspected.
+    const span = 2 * ticks(b.glanceIntervalMs[1] + b.windupMs + b.lookMs);
     const count = (suspect: boolean) => {
       const r = rig(1);
       r.browse(1, BAKERY);
@@ -219,21 +221,19 @@ describe('glance timing and suspicion (SPEC §6.6, §7)', () => {
       r.step([{ k: 'dialog', player: 'p1', pick: 'leave' }]); // served: he turns to other things
       const ctx = r.sim.context();
       let n = 0;
-      for (let i = 0; i < ticks(8000); i++) {
+      for (let i = 0; i < span; i++) {
         if (suspect) merchants.suspect(ctx, m.id, r.player(1).id); // kept fresh
         n += tv(r.step()).filter((e) => e.e === 'glanceLook' && e.by === m.id).length;
       }
       return n;
     };
-    // 8 s of dialog-free time: without suspicion at most ~2 glances, with it clearly more.
     expect(count(true)).toBeGreaterThan(count(false));
   });
 
-  it('every look follows its wind-up by exactly the balance beat (700 ms)', () => {
+  it('every look follows its wind-up by exactly the balance beat', () => {
     const r = rig(1);
     npcAt(r, 1, BAKERY); // a customer at his counter, so he glances
     const m = backTurned(r); // facing away, so the customer is not already in his front arc
-    expect(b.windupMs).toBe(700);
     const starts: number[] = [];
     const looks: number[] = [];
     for (let i = 0; i < ticks(40_000); i++) {

@@ -5,8 +5,9 @@
 // `lookAt`, the Ask about safe grab on `fetch`, the desk's next restock trip, and `MerchantsApi.shelfOpenFor?`.
 // TF8-fix-2 (additive, SPEC §6.6, §11 #43): the Ask about trip's end tick (`fetch.until`) and the asker's
 // safe hold (`MerchantDesk.safeHold`).
+// TF0-fix-5 (additive, C5, SPEC §11 #49): `MerchantsApi.seesThief?`.
 // TF0-fix-2 (SPEC §11 #47): `fetch.safeFor` and `MerchantDesk.safeHold` retired (no safe grab), names kept.
-import type { ItemId, Vec2 } from '../../../content/types';
+import type { Content, ItemId, Vec2 } from '../../../content/types';
 import type { StepContext } from '../systems';
 import type { EntityId, Merchant, Tick, World } from '../types';
 
@@ -24,6 +25,14 @@ export interface MerchantsApi {
    * hold machine calls it when present, else `isAway`.
    */
   shelfOpenFor?(world: World, merchant: Merchant, actor: EntityId): boolean;
+  /**
+   * TF0-fix-5 (SPEC §6.6, §11 #49): does he see `actor` now, so that no GRAB at his stall may start?
+   * True when the catch by sight would catch a grab by `actor` this moment (front arc or the customer
+   * he attends, with the same exemptions), or while his glance is in its `look` stage (anyone at his
+   * counter, no exemption, as the look's catch). A wind-up doesn't count. Pure. Implemented by
+   * TF8-fix-6; the hold machine (TF14-fix-4) calls it when present, else nothing blocks a start.
+   */
+  seesThief?(world: World, merchant: Merchant, actor: EntityId, content: Content): boolean;
   /** "Just browsing": raise his suspicion of this character (SPEC §6.6). */
   suspect(ctx: StepContext, merchant: EntityId, of: EntityId): void;
 }

@@ -1,11 +1,11 @@
 // C4 second report (TF8-fix-4; SPEC §6.6, §6.7, §7, §11 #47): one group per rule. C4b-1 while he serves
-// another customer his glances at the others at his counter come every `servingGlanceIntervalMs` (2–4 s;
+// another customer his glances at the others at his counter come every `servingGlanceIntervalMs` (3–5 s;
 // suspicion still applies); C4b-2 while he is out he glances back at his stall every
 // `awayGlanceIntervalMs` (first one interval after he leaves, wind-up then look, not scaled by
 // suspicion) and a live grab at his stall when the look lands is a merchant catch; C4b-3 Ask about has
 // no safe grab: no glance while he fetches, and from the turn back (rolled in `askAboutMs` after the
 // ask) any grab at his stall in his front arc is caught at once, wherever he stands. C4c-ask-random
-// (TF8-fix-5, §11 #48): the turn-back is rolled per ask in 0.5–3 s from the seeded RNG.
+// (TF8-fix-5, §11 #48): the turn-back is rolled per ask in 0.9–3.4 s from the seeded RNG.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTENT, grabMs, item } from '../../../../content';
 import type { Content } from '../../../../content/types';
@@ -31,6 +31,8 @@ const ticks = (ms: number) => Math.round(ms / (1000 / 60));
 const def = CONTENT.layout.stalls[BAKERY]!;
 /** Wind-up plus look: a glance's own length before the next interval starts. */
 const GLANCE = ticks(mb.windupMs) + ticks(mb.lookMs);
+/** The serving interval's range, ms (the away one is the same, SPEC §7). */
+const [LO, HI] = mb.servingGlanceIntervalMs;
 
 afterEach(() => {
   THEFT_HOOKS.ledger = null;
@@ -64,7 +66,7 @@ function windups(r: Rig, m: Merchant, n: number): number[] {
 
 const gaps = (xs: readonly number[]) => xs.slice(1).map((x, i) => x - xs[i]!);
 
-describe('C4b-1: serving another customer, he glances every 2–4 s (SPEC §6.6, §7, §11 #47)', () => {
+describe('C4b-1: serving another customer, he glances every 3–5 s (SPEC §6.6, §7, §11 #47)', () => {
   /** p2 kept in his dialog (served for good), p1 browsing beside them, in his front arc. */
   function serving() {
     const r = rig(2);
@@ -80,29 +82,29 @@ describe('C4b-1: serving another customer, he glances every 2–4 s (SPEC §6.6,
     return { r, m };
   }
 
-  it('the serving interval is 2–4 s, half the base', () => {
-    expect(mb.servingGlanceIntervalMs).toEqual([2000, 4000]);
+  it('the serving interval is 3–5 s, about half the base', () => {
+    expect(LO + HI).toBeLessThan((mb.glanceIntervalMs[0] + mb.glanceIntervalMs[1]) * 0.6);
     const rng = rngStream(3, 'x');
     for (let i = 0; i < 200; i++) {
       const t = glanceIntervalTicks(rng, mb, 1, ticks, mb.servingGlanceIntervalMs);
-      expect(t).toBeGreaterThanOrEqual(ticks(2000));
-      expect(t).toBeLessThanOrEqual(ticks(4000));
+      expect(t).toBeGreaterThanOrEqual(ticks(LO));
+      expect(t).toBeLessThanOrEqual(ticks(HI));
     }
   });
 
-  it('while he serves p2 his glances at p1 come every 2–4 s (after the glance itself)', () => {
+  it('while he serves p2 his glances at p1 come every 3–5 s (after the glance itself)', () => {
     const { r, m } = serving();
-    const at = windups(r, m, ticks(40_000));
+    const at = windups(r, m, 9 * (GLANCE + ticks(HI)));
     expect(at.length).toBeGreaterThan(7);
     for (const g of gaps(at)) {
-      expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(2000) - 1);
-      expect(g).toBeLessThanOrEqual(GLANCE + ticks(4000) + 1);
+      expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(LO) - 1);
+      expect(g).toBeLessThanOrEqual(GLANCE + ticks(HI) + 1);
     }
     // Aimed at p1 (a position, never an id), not the customer he serves.
     expect(m.desk!.task).toMatchObject({ k: 'serve', customer: r.player(2).id });
   });
 
-  it('starting to serve brings a far-off base glance in to within 2–4 s', () => {
+  it('starting to serve brings a far-off base glance in to within 3–5 s', () => {
     const r = rig(2);
     noRestock(r);
     const m = r.merchant(BAKERY);
@@ -110,27 +112,27 @@ describe('C4b-1: serving another customer, he glances every 2–4 s (SPEC §6.6,
       const t = m.desk!.task;
       if (t.k === 'serve') t.until = 1e9;
     });
-    // Base timer far off (8 s), set while nobody is at his counter.
+    // Base timer far off (its longest), set while nobody is at his counter.
     m.glance = null;
     m.nextGlanceAt = r.sim.world.tick + ticks(mb.glanceIntervalMs[1]);
     r.browse(2, BAKERY, 0.5);
     expect(m.desk!.task).toMatchObject({ k: 'serve', customer: r.player(2).id });
     const started = r.sim.world.tick;
     r.browse(1, BAKERY, 0.62);
-    const at = windups(r, m, ticks(6000));
+    const at = windups(r, m, ticks(HI + 2000));
     expect(at.length).toBeGreaterThan(0);
-    expect(at[0]! - started).toBeLessThanOrEqual(ticks(4000) + 1);
+    expect(at[0]! - started).toBeLessThanOrEqual(ticks(HI) + 1);
   });
 
   it('suspicion still doubles the serving rate', () => {
     const { r, m } = serving();
     const ctx = r.sim.context();
     r.pins.push(() => merchants.suspect(ctx, m.id, r.player(1).id)); // kept fresh: factor 2
-    const at = windups(r, m, ticks(30_000));
+    const at = windups(r, m, 10 * (GLANCE + ticks(HI / 2)));
     expect(at.length).toBeGreaterThan(8);
     for (const g of gaps(at).slice(1)) {
-      expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(1000) - 2);
-      expect(g).toBeLessThanOrEqual(GLANCE + ticks(2000) + 2);
+      expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(LO / 2) - 2);
+      expect(g).toBeLessThanOrEqual(GLANCE + ticks(LO) + 2);
     }
   });
 
@@ -167,7 +169,7 @@ describe('C4b-2: out from behind the counter he glances back at his stall (SPEC 
     return { m, left: r.sim.world.tick, ev };
   }
 
-  it('first one interval after he leaves, then every 2–4 s, aimed at his stall', () => {
+  it('first one interval after he leaves, then every 3–5 s, aimed at his stall', () => {
     const r = rig(1, longOut(20_000));
     const { m, left, ev } = sendOut(r);
     // No glance while he walks out along his own line (still behind the counter).
@@ -191,20 +193,22 @@ describe('C4b-2: out from behind the counter he glances back at his stall (SPEC 
     expect(at[0]! - left).toBeLessThanOrEqual(ticks(mb.awayGlanceIntervalMs[1]) + 1);
     expect(at.length).toBeGreaterThan(2);
     for (const g of gaps(at)) {
-      expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(2000) - 1);
-      expect(g).toBeLessThanOrEqual(GLANCE + ticks(4000) + 1);
+      expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(LO) - 1);
+      expect(g).toBeLessThanOrEqual(GLANCE + ticks(HI) + 1);
     }
   });
 
   it('suspicion does not change the glance-back interval', () => {
-    const r = rig(1, longOut(20_000));
+    const r = rig(1, longOut(30_000));
     r.browse(1, BAKERY, 0.5);
     const { m } = sendOut(r);
-    const ctx = r.sim.context();
-    r.pins.push(() => merchants.suspect(ctx, m.id, r.player(1).id));
-    const at = windups(r, m, ticks(16_000));
+    // Full suspicion, set directly: `suspect` also pulls his next glance in, which only happens at his
+    // counter in play.
+    const until = 1e9;
+    r.pins.push(() => void (m.suspicion = [{ of: r.player(1).id, until }]));
+    const at = windups(r, m, ticks(26_000));
     expect(at.length).toBeGreaterThan(2);
-    for (const g of gaps(at)) expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(2000) - 1);
+    for (const g of gaps(at)) expect(g).toBeGreaterThanOrEqual(GLANCE + ticks(LO) - 1);
   });
 
   it('a live grab at his stall when the look lands is a merchant catch (shout, alert)', () => {
@@ -310,7 +314,7 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
     expect(caughtOf(ev, 'p1')).toEqual([]);
     let caughtAt = -1;
     let y = 0;
-    for (let i = 0; i < ticks(1000) && caughtAt < 0; i++) {
+    for (let i = 0; i < ticks(LO / 2) && caughtAt < 0; i++) {
       const t = r.sim.world.tick;
       const e = r.step();
       ev.push(...e);
@@ -342,7 +346,7 @@ describe('C4b-3: Ask about has no safe grab; caught from the turn back (SPEC §6
 
   it('the item is still shown after the turn back (pinned to 3 s after the ask)', () => {
     const { r, m, at } = asked(1);
-    until(r, () => m.desk!.task.k === 'show', ticks(4000));
+    until(r, () => m.desk!.task.k === 'show', ticks(HI));
     expect(m.desk!.task.k).toBe('show');
     expect(r.sim.world.tick - at).toBeGreaterThanOrEqual(ticks(mb.askAboutMs[1]));
     expect(r.sim.world.tick - at).toBeLessThanOrEqual(ticks(mb.askAboutMs[1] + 1000));
@@ -368,8 +372,7 @@ describe('C4c-ask-random: the Ask about turn-back is rolled per ask (SPEC §6.6,
   }
   const seeds = Array.from({ length: 24 }, (_, i) => i + 1);
 
-  it('every roll lies in askAboutMs (0.5–3 s) and they spread over it', () => {
-    expect([...mb.askAboutMs]).toEqual([500, 3000]);
+  it('every roll lies in askAboutMs (0.9–3.4 s) and they spread over it', () => {
     const all = seeds.map(roll);
     for (const ms of all) {
       expect(ms).toBeGreaterThanOrEqual(mb.askAboutMs[0] - 1000 / 60);

@@ -1,4 +1,4 @@
-// Pickpocketing rules (SPEC §6.8, §6.11, §6.12, §6.17): behind-someone detection, the 2000 ms hold and
+// Pickpocketing rules (SPEC §6.8, §6.11, §6.12, §6.17): behind-someone detection, the timed hold and
 // its cancels, the low-weighted take (or all the victim has), the player victim's late toast, NPC
 // purses and alertness, and the NPC glance ([C2]: aimed at the pickpocket in reach) with its catch →
 // point-and-shout → alert, plus the match-stat events (success, fail, close call).
@@ -53,7 +53,7 @@ describe('who is behind whom (SPEC §6.8)', () => {
 });
 
 describe('the hold and the take (SPEC §6.8)', () => {
-  it('completes after 2000 ms of hold and takes 4–10 d from a player victim, phones only', () => {
+  it('completes after the balance hold time and takes 4–10 d from a player victim, phones only', () => {
     const { h } = behind();
     const before = h.ledger.account({ kind: 'player', id: B })!.purse;
     const ev = h.tick(HOLD_TICKS + 3, holding());
@@ -186,13 +186,15 @@ describe('NPC victims (SPEC §6.8)', () => {
     const { h, a } = behind(1);
     const n = h.npcAt(20, UPPER_Y, 0, 30);
     Object.assign(a, { x: 19.3, y: UPPER_Y });
-    const g = spawnPatrolGuard(h.ctx(), 0);
-    Object.assign(g, { x: 30, y: UPPER_Y + 2 });
     h.tick(3, holding());
     const hold = h.sim.world.holds.find((x) => x.actor === a.id && x.result === null)!;
     forceGlance(h.sim.world, hold.id);
     const windTicks = Math.round(b.npcGlance.windupMs / (1000 / 60));
-    const ev = h.tick(windTicks + 2, holding());
+    const ev = h.tick(windTicks - 30, holding());
+    // A guard far off, only just before the look, so his patrol can't spot the pickpocket himself.
+    const g = spawnPatrolGuard(h.ctx(), 0);
+    Object.assign(g, { x: 30, y: UPPER_Y + 2 });
+    ev.push(...h.tick(32, holding()));
     expect(tvOf(ev).map((e) => e.e)).toEqual(['glanceWindup', 'glanceLook', 'shout']);
     expect(tvOf(ev).find((e) => e.e === 'shout')).toMatchObject({ by: n.id, at: a.id });
     expect(phoneOf(ev, A).find((e) => e.e === 'holdEnd')).toMatchObject({ result: 'caught' });

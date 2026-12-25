@@ -51,6 +51,17 @@ export interface ContextInput {
 export interface ContextProvider {
   action: NonNullable<MainAction>;
   available(input: ContextInput): boolean;
+  /**
+   * TF0-fix-5 (SPEC §6.17, §11 #49): the action isn't available, but its button shows greyed because
+   * the player is being watched. Asked only when `available` is false; priority order is unchanged.
+   */
+  watched?(input: ContextInput): boolean;
+}
+
+/** The main button's state: the action shown, and whether it is greyed as watched (TF0-fix-5). */
+export interface MainContext {
+  main: MainAction;
+  watched: boolean;
 }
 
 /** Main button priority when several apply (SPEC §6.17): BROWSE > SELL > PICKPOCKET. */

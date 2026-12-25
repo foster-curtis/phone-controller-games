@@ -33,6 +33,12 @@ export interface StallView {
   counter: StallViewItem[];
   /** "Back shelf": `outOfReach` while the merchant is behind his counter. */
   shelf: StallViewItem[];
+  /**
+   * TF0-fix-5 (SPEC §6.6, §6.17, §11 #49): the merchant sees this player now, so no grab can start: the
+   * phone greys GRAB and shows "The merchant is watching". Tile states don't change with it, and a hold
+   * the host has started is never greyed. Absent = not watched.
+   */
+  watched?: boolean;
 }
 
 /** The one-time tip-off still frame (SPEC §6.13, §12.6). Its bytes arrive by blob transfer. */

@@ -8,8 +8,9 @@ import { isHostMsg, type HostMsg } from '../../../shared/messages';
 import { createSim } from '../../sim/world';
 import { STEP_MS } from '../../sim/types';
 import { createPhoneRouter } from '../phone';
+import type { ContextProvider } from '../types';
 
-function setup(timeScale = 1) {
+function setup(timeScale = 1, providers: ContextProvider[] = []) {
   const sim = createSim({
     seed: 3,
     round: 1,
@@ -32,7 +33,7 @@ function setup(timeScale = 1) {
       to.push(player);
     },
     timeScale: () => timeScale,
-    providers: [],
+    providers,
     onReleased: () => {},
   });
   const of = <T extends HostMsg['t']>(t: T) =>
@@ -61,6 +62,26 @@ describe('phone router (TF12-fix-2)', () => {
     sim.world.tick += 1000;
     r.resync('p1', 30);
     expect(of('context').at(-1)!.tossReadyInMs).toBe(0);
+  });
+
+  it('a watched main button is sent greyed, once per change (TF0-fix-5, SPEC §6.17)', () => {
+    let watched = false;
+    const { r, of } = setup(1, [
+      { action: 'pickpocket', available: () => false, watched: () => watched },
+    ]);
+    r.flush(0);
+    expect(of('context').at(-1)).toMatchObject({ main: null });
+    expect(of('context').at(-1)).not.toHaveProperty('watched');
+    watched = true;
+    r.flush(10);
+    r.flush(20);
+    expect(of('context')).toHaveLength(2);
+    expect(of('context').at(-1)).toMatchObject({ main: 'pickpocket', watched: true });
+    expect(isHostMsg(of('context').at(-1))).toBe(true);
+    watched = false;
+    r.flush(30);
+    expect(of('context').at(-1)).toMatchObject({ main: null });
+    expect(of('context').at(-1)).not.toHaveProperty('watched');
   });
 
   it('a lucky sale or pickpocket toast reads "Lucky! +N"; a plain one "+N"', () => {

@@ -79,6 +79,10 @@ const HOST: HostMsg[] = [
     t: 'stallView',
     view: { stall: 7, canopy: 'spices', title: 'Spices', counter: [tile], shelf: [] },
   },
+  {
+    t: 'stallView',
+    view: { stall: 7, canopy: 'spices', title: 'Spices', counter: [], shelf: [], watched: true },
+  },
   { t: 'stallView', view: null },
   { t: 'holdStart', id: 1, kind: 'grab', durationMs: 600, elapsedMs: 40, stall: 7, slot: 0 },
   { t: 'holdStart', id: 2, kind: 'pickpocket', durationMs: 2000, elapsedMs: 0 },
@@ -88,6 +92,7 @@ const HOST: HostMsg[] = [
   { t: 'outfit', outfit },
   { t: 'context', main: 'pickpocket', tossReadyInMs: 0, tip: true, catch: true },
   { t: 'context', main: 'pickUp', tossReadyInMs: 0, tip: false, catch: true },
+  { t: 'context', main: 'pickpocket', tossReadyInMs: 0, tip: true, catch: true, watched: true },
   { t: 'context', main: null, tossReadyInMs: 3000, tip: false, catch: false },
   {
     t: 'dialog',
@@ -139,6 +144,11 @@ const JUNK: unknown[] = [
   },
   { t: 'holdEnd', id: 1, result: 'won' },
   { t: 'context', main: 'steal', tossReadyInMs: 0, tip: true, catch: true },
+  { t: 'context', main: 'pickpocket', tossReadyInMs: 0, tip: true, catch: true, watched: 1 },
+  {
+    t: 'stallView',
+    view: { stall: 7, canopy: 'spices', title: 'Spices', counter: [], shelf: [], watched: 'yes' },
+  },
   { t: 'chunk', blobId: 1, i: 3, n: 3, b64: '' },
   { t: 'tipResult', result: 'landed' },
   { t: 'merchantReply', stall: 3 },

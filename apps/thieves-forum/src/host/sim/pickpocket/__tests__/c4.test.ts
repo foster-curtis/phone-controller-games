@@ -122,10 +122,17 @@ describe('D5: bystanders notice (SPEC §6.8, §7 "Bystander notice")', () => {
   it('D5: a noticing bystander catches like the victim: pickpocketFailed, shout, alert', () => {
     for (let i = 0; i < TRIALS; i++) {
       const { h, a, by } = withBystander(i, 1.5, true);
-      const ev = h.tick(HOLD_TICKS + 3, holding());
+      // Up to the shout (he points only `shoutMs`, about a hold's length), then the rest of the hold.
+      const ev: ReturnType<typeof h.tick> = [];
+      let n = 0;
+      while (n < HOLD_TICKS + 3 && !tvOf(ev).some((e) => e.e === 'shout')) {
+        ev.push(...h.tick(1, holding()));
+        n++;
+      }
       if (!tvOf(ev).some((e) => e.e === 'shout')) continue;
       expect(tvOf(ev).find((e) => e.e === 'shout')).toMatchObject({ by: by.id, at: a.id });
       expect(by.activity).toMatchObject({ k: 'pointing', at: a.id });
+      ev.push(...h.tick(HOLD_TICKS + 3 - n, holding()));
       expect(phoneOf(ev, A).find((e) => e.e === 'holdEnd')).toMatchObject({ result: 'caught' });
       expect(phoneOf(ev, A).some((e) => e.e === 'pickpocketFailed')).toBe(true);
       expect(phoneOf(ev, A).some((e) => e.e === 'pickpocketed')).toBe(false);

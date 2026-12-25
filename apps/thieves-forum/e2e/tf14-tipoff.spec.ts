@@ -134,7 +134,7 @@ test('an NPC victim glances toward the pickpocket, then points and shouts', asyn
     .toBe(true);
   await pcg(tv, 'place', a, SPOT.x - 0.8 * Math.cos(f), SPOT.y - 0.8 * Math.sin(f), f);
   await pcg(tv, 'npcGlanceOnHold', a);
-  // Half speed for this beat, so the 700 ms wind-up is easy to read back from the view.
+  // Half speed for this beat, so the wind-up is easy to read back from the view.
   await pcg(tv, 'setTimeScale', 0.5);
   const mark = await lastSeq(tv);
   await pressMain(A, 'pickpocket');

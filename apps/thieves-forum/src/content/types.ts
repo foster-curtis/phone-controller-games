@@ -6,6 +6,7 @@
 // TF0-fix-1 (additive, C4 redesign, SPEC §11 #39–#43): `Balance.coins`, merchant front arc, Ask about,
 // commotion and restock trips, citizen front arc and bystander notice.
 // TF0-fix-2 (additive, C4 second report, SPEC §11 #47): merchant serving and away glance intervals.
+// TF0-fix-5 (additive, C5, SPEC §11 #49): `pickpocket.watchedAfterMs`.
 import type { theme } from '../shared/theme';
 
 // ---- geometry -----------------------------------------------------------------------------------
@@ -182,6 +183,12 @@ export interface Balance {
     reach: number;
     /** Max angle off the victim's back, degrees (build value). */
     behindDeg: number;
+    /**
+     * TF0-fix-5 (SPEC §6.17, §11 #49): a character in reach must face the player this long, ms, before
+     * the phone shows PICKPOCKET greyed ("They're watching you"); it clears at once. The same for NPC
+     * and player victims.
+     */
+    watchedAfterMs: number;
   };
   /** SPEC §6.13 tip-offs, §12.6 snapshot. */
   tip: {

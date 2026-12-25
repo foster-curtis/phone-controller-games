@@ -12,7 +12,7 @@ import type { Ledger } from '../sim/ledger/types';
 import { stallViewFor } from '../sim/stalls';
 import type { Character, PlayerId, StallId, World } from '../sim/types';
 import { STEP_MS } from '../sim/types';
-import { mainAction } from './registry';
+import { mainContext } from './registry';
 import type { ContextProvider } from './types';
 
 /** Stall-view resends for one phone are at least this far apart, wall ms (≤ 10 Hz). */
@@ -150,20 +150,30 @@ export function createPhoneRouter(o: PhoneRouterOptions): PhoneRouter {
     const w = o.world();
     const c = o.character(player);
     const live = w !== null && c !== null && w.phase === 'play';
-    const main = live
-      ? mainAction(o.providers, { world: w, character: c, content: o.content })
-      : null;
+    const { main, watched } = live
+      ? mainContext(o.providers, { world: w, character: c, content: o.content })
+      : { main: null, watched: false };
     const tip = live && c.activity.k === 'free'; // TF14: Tip guard while free to act (SPEC §6.13)
     const canCatch = live && !NO_CATCH.has(c.activity.k);
     // Toss coin cooldown (SPEC §6.9, §6.17): the signature carries the ready tick, not the ms left, so
     // a cooldown doesn't resend every step; the phone counts the wall ms down itself.
     const readyAt = live ? c.tossReadyAt : 0;
-    const sig = JSON.stringify([main, readyAt, tip, canCatch]);
+    const sig = JSON.stringify([main, watched, readyAt, tip, canCatch]);
     const s = slot(player);
     if (!force && sig === s.context) return;
     s.context = sig;
     const tossReadyInMs = live ? wall(Math.max(0, (readyAt - w.tick) * STEP_MS)) : 0;
-    o.send({ t: 'context', main, tossReadyInMs, tip, catch: canCatch }, player);
+    o.send(
+      {
+        t: 'context',
+        main,
+        tossReadyInMs,
+        tip,
+        catch: canCatch,
+        ...(watched ? { watched } : {}),
+      },
+      player,
+    );
   }
 
   function toast(

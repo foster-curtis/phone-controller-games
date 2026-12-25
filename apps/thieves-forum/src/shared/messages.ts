@@ -4,6 +4,7 @@
 // feedback (grab success, pickpocket loot, tip payout) reaches only that player's phone (§6.11).
 // Frozen at TF0 (BUILD_PLAN §3): additive changes only (new optional fields, new union members).
 // TF0-fix-1 (additive, C4 redesign, SPEC §11 #41): phone → host `pickUp` and the `pickUp` main action.
+// TF0-fix-5 (additive, C5, SPEC §11 #49): `context.watched?` and `StallView.watched?` (viewer/types.ts).
 import { maxPlayers, minPlayers } from '../../game.meta';
 import type { EntryId, FabricId, ItemId, Outfit } from '../content/types';
 import { type Ack, type Chunk, isAck, isChunk } from './blob-transfer/types';
@@ -211,8 +212,19 @@ export type HostMsg =
   | { t: 'toast'; kind: ToastKind; text: string; amount?: number }
   | { t: 'bag'; bag: number; pack: PackItem[]; weight: number; cap: number }
   | { t: 'outfit'; outfit: Outfit }
-  /** What the right-hand buttons can do now. */
-  | { t: 'context'; main: MainAction; tossReadyInMs: number; tip: boolean; catch: boolean }
+  /**
+   * What the right-hand buttons can do now. `watched` (TF0-fix-5, SPEC §6.17, §11 #49): `main` shows
+   * greyed with the "They're watching you" banner, because the character in reach faces the player.
+   * The same for NPC and player victims (§6.8). Absent = usable.
+   */
+  | {
+      t: 'context';
+      main: MainAction;
+      tossReadyInMs: number;
+      tip: boolean;
+      catch: boolean;
+      watched?: boolean;
+    }
   /** Merchant dialog (SPEC §6.6): open with Buy… rows and Ask about… shelf rows; closed when false. */
   | {
       t: 'dialog';
@@ -291,7 +303,8 @@ const isStallView = (v: unknown): v is StallView =>
   isStr(v.canopy) &&
   isStr(v.title) &&
   isArr(v.counter, isViewItem) &&
-  isArr(v.shelf, isViewItem);
+  isArr(v.shelf, isViewItem) &&
+  (v.watched === undefined || isBool(v.watched));
 const isHit = (v: unknown): v is HitArea =>
   isObj(v) && isNat(v.targetId) && isNum(v.x) && isNum(v.y) && isNum(v.w) && isNum(v.h);
 const isSnapshot = (v: unknown): v is TipSnapshot =>
@@ -424,7 +437,8 @@ export function isHostMsg(v: unknown): v is HostMsg {
         (v.main === null || oneOf(['browse', 'sell', 'pickpocket', 'pickUp'] as const)(v.main)) &&
         isNat(v.tossReadyInMs) &&
         isBool(v.tip) &&
-        isBool(v.catch)
+        isBool(v.catch) &&
+        (v.watched === undefined || isBool(v.watched))
       );
     case 'dialog':
       return (

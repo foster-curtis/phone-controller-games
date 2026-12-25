@@ -161,7 +161,9 @@ describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
     const grabbed = stepsWith(steps, from, 'grabbed', A.id);
     expect(grabbed).toHaveLength(1);
     for (const st of grabbed) {
-      expect(st.tv.every((e) => e.e === 'stallChanged')).toBe(true);
+      // A shopper walking on in the same step is the crowd's own event (SPEC §6.10).
+      const tv = st.tv.filter((e) => !(e.e === 'enter' && e.character !== a.id));
+      expect(tv.every((e) => e.e === 'stallChanged')).toBe(true);
       expect(st.tv.flatMap(cuesFor)).toEqual([]);
     }
     // The whole grab, start to finish: nothing on the TV names A.
@@ -179,7 +181,7 @@ describe('disguise: grab, pickpocket and tip payout stay off the TV', () => {
     tick(1);
     const ppFrom = steps.length;
     expect(holds.armPickpocket(sim.context(), b.id, victim.id)).toBe(true);
-    for (let i = 0; i < Math.ceil(2400 / 16); i++) {
+    for (let i = 0; i < Math.ceil((sim.content.balance.pickpocket.holdMs + 400) / 16); i++) {
       // The victim stands still beside B for the whole hold.
       victim.x = b.x;
       victim.y = b.y + 0.5;
