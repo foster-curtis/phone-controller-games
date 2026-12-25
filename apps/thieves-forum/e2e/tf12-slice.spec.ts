@@ -91,7 +91,10 @@ const holding = (tv: Page, player: string, timeout = 5000) =>
  * merchant's shelf check or refill, TF12-fix-1) can drop the first press under load. A staged beat
  * (`glanceOnHold`, `guardOnHold`) fires only once a hold starts, so a retry is safe.
  */
-async function pressUntilHolding(tv: Page, p: Phone, player: string) {
+async function pressUntilHolding(tv: Page, p: Phone, player: string, stall: number) {
+  // The last steal's hot hands: every hold that starts moves it, even one caught between two reads.
+  const hot = async () =>
+    (await pcg<{ hotUntil: number }>(tv, 'stealTrace', stall, player)).hotUntil;
   for (let i = 0; ; i++) {
     // Back at a counter, the merchant may come over again (auto-browse makes B his customer): answer
     // "Just browsing", close his reply and quiet him (the answer raises his suspicion).
@@ -100,15 +103,13 @@ async function pressUntilHolding(tv: Page, p: Phone, player: string) {
       await sheet(p, 'reply').locator('[data-pick=close]').click();
       await pcg(tv, 'calmMerchants', 600_000);
     }
-    await pressTile(p, await freeTile(p, true));
+    const before = await hot();
+    const box = (await (await freeTile(p, true)).boundingBox())!;
+    await p.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await p.page.mouse.down();
     try {
       // Holding, or already past it (a staged glance or guard may catch within a step or two).
-      await expect
-        .poll(async () => (await pcg<{ activity: string }>(tv, 'character', player)).activity, {
-          intervals: [10],
-          timeout: 2000,
-        })
-        .not.toMatch(/^(free|browsing)$/);
+      await expect.poll(hot, { intervals: [10], timeout: 2000 }).not.toBe(before);
       return;
     } catch (err) {
       await p.page.mouse.up();
@@ -166,6 +167,7 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await expect.poll(async () => (await pcg<unknown[]>(tv, 'guards')).length).toBeGreaterThan(0);
   await pcg(tv, 'parkGuards');
   await pcg(tv, 'calmMerchants', 600_000);
+  await pcg(tv, 'brokeShoppers'); // sales would move the tiles mid-press, or empty B's counter
   const stalls = await pcg<StallSpot[]>(tv, 'stalls');
   expect(stalls.length).toBeGreaterThanOrEqual(2);
   const s1 = stalls[0]!;
@@ -202,7 +204,10 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await pcg(tv, 'setTimeScale', 0.2);
   await pressTile(A, await freeTile(A, true));
   await holding(tv, a);
-  await pcg(tv, 'place', c, at.x + 0.7, at.y, Math.PI); // C turns to A again (crowd pushes)
+  // The crowd may have pushed A or stepped in between: clear the spot and put C beside A again.
+  const nowA = await charId(a);
+  await pcg(tv, 'shoo', nowA.x, nowA.y, 2);
+  await pcg(tv, 'place', c, nowA.x + 0.7, nowA.y, Math.PI);
   // C stands at the counter too, so C's stall view and the merchant's dialog may cover the right-hand
   // buttons since auto-browse (TF12-fix-1): press Catch! directly.
   const catchBtn = C.page.locator('[data-role=catch]');
@@ -231,7 +236,7 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await pcg(tv, 'glanceOnHold', b, s2.id, 120);
   // Slow motion until B is away: the guard jogs the 5 tiles in about a second of game time.
   await pcg(tv, 'setTimeScale', 0.25);
-  await pressUntilHolding(tv, B, b);
+  await pressUntilHolding(tv, B, b, s2.id);
 
   await logHas(tv, (e) => e.e === 'shout' && e.at === bId);
   await B.page.mouse.up();
@@ -260,11 +265,12 @@ test('one round of the slice on three phones', async ({ browser }) => {
   await turnBack(tv, s2.id); // back at his shelf after the shout, so only the guard sees B
   // A guard steps up 2.5 tiles in front of B, facing B, on the step B's grab starts.
   await pcg(tv, 'guardOnHold', b, 0, s2.x, s2.y + 2.5, -Math.PI / 2);
-  await pressUntilHolding(tv, B, b);
+  await pressUntilHolding(tv, B, b, s2.id);
   await logHas(tv, (e) => e.e === 'guardSpot' && e.at === bId);
   await B.page.mouse.up();
-  await pcg(tv, 'setTimeScale', 4); // the march and the stocks
   await logHas(tv, (e) => e.e === 'caught' && e.thief === bId);
+  // The march at normal speed: sped up, seconds of the stocks run off before a slow machine reads them.
+  await pcg(tv, 'setTimeScale', 1);
   await expect(B.page.locator('[data-screen=stocks]')).toBeVisible({ timeout: 30_000 });
   await expect(B.page.locator('[data-screen=stocks]')).toContainText('IN THE STOCKS');
   await logHas(tv, (e) => e.e === 'stocksIn' && e.character === bId);

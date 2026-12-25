@@ -126,3 +126,12 @@ export const untilHolding = (tv: Page, player: string) =>
       intervals: [16],
     })
     .toBe('holding');
+
+/** TF14-fix-9: waits until the host has ended `player`'s hold (the release has arrived). */
+export const untilLetGo = (tv: Page, player: string) =>
+  expect
+    .poll(async () => (await pcg<{ activity: string }>(tv, 'character', player)).activity, {
+      timeout: 5000,
+      intervals: [16],
+    })
+    .not.toBe('holding');

@@ -22,6 +22,7 @@ import {
   tf8Round,
   tvLog,
   untilHolding,
+  untilLetGo,
   watchedLog,
   type MerchantNow,
   type Zone,
@@ -55,6 +56,7 @@ test('(D1, F1, E3) a grab held through his warning is caught as he turns, one le
 }) => {
   test.setTimeout(120_000);
   const { host, tv, A, a, stalls } = await tf8Round(browser);
+  await pcg(tv, 'brokeShoppers'); // a sale would move the tiles under A's press
   const s = stalls[0]!;
   const aId = (await pcg<{ id: number }>(tv, 'character', a)).id;
   const mId = (await pcg<{ id: number }>(tv, 'merchant', s.id)).id;
@@ -85,7 +87,10 @@ test('(D1, F1, E3) a grab held through his warning is caught as he turns, one le
   const shoutsAt = async (from: number) =>
     (await tvLog(tv)).filter((e) => e.seq > from && e.e === 'shout' && e.at === aId);
   // Let go during the warning: he turns, sees A, and there is nothing to catch.
+  // Slow motion until the release has reached the host, so it lands inside the warning (1.2 s of game
+  // time) on a slow machine too.
   let mark = await lastSeq(tv);
+  await pcg(tv, 'setTimeScale', 0.2);
   await pcg(tv, 'turnOnHold', s.id, a);
   await press(A, await dearestTile(A));
   let told: Warning = null;
@@ -94,9 +99,12 @@ test('(D1, F1, E3) a grab held through his warning is caught as he turns, one le
       .poll(async () => (told = await warning()), { timeout: 5000, intervals: [16] })
       .not.toBeNull();
   await warned();
-  await A.page.mouse.up(); // first thing: the warning is 1.2 s of real time
+  await A.page.mouse.up();
   expect(told!.facing).toBeCloseTo(-Math.PI / 2, 3); // his body was still turned away
+  await untilLetGo(tv, a);
+  await pcg(tv, 'setTimeScale', 1);
   await expect.poll(warning, { timeout: 5000 }).toBeNull();
+  await pcg(tv, 'turnBack', s.id, false);
   await pcg(tv, 'faceCounter', s.id);
   await expect.poll(sees).toBe(true);
   expect(await shoutsAt(mark)).toEqual([]);
@@ -127,6 +135,7 @@ test('(C4b-3) Ask about: a quick grab while he fetches is kept; one still live w
 }) => {
   test.setTimeout(120_000);
   const { host, tv, A, a, stalls } = await tf8Round(browser);
+  await pcg(tv, 'brokeShoppers'); // a sale would move the tiles under A's press
   const s = stalls[0]!;
   const aId = (await pcg<{ id: number }>(tv, 'character', a)).id;
   const mId = (await pcg<{ id: number }>(tv, 'merchant', s.id)).id;
@@ -136,20 +145,21 @@ test('(C4b-3) Ask about: a quick grab while he fetches is kept; one still live w
   const ask = sheet(A, 'dialog').locator('button[data-slot]');
   await expect(ask.first()).toBeVisible();
   const mark = await lastSeq(tv);
+  // He turns back a time rolled per ask in `askAboutMs` (0.9–3.4 s, §11 #49; 60 ticks a second at time
+  // scale 1). On the step he starts fetching, the debug hook pushes the turn-back far off, so the quick
+  // grab below fits on a slow machine; it is pinned again once the late grab runs.
+  await pcg(tv, 'pinNextAsk', s.id, 1200);
   await ask.first().click();
   await expect(sheet(A, 'dialog')).toHaveCount(0);
-  // He turns back a time rolled per ask in `askAboutMs` (0.9–3.4 s, §11 #49; 60 ticks a second at time
-  // scale 1). As soon as he is fetching, the debug hook pushes the turn-back far off, so the quick grab
-  // below fits on a slow machine; it is pinned again once the late grab runs.
-  type Pin = { rolled: number; tick: number; until: number } | null;
+  type Pin = { rolled: number; tick: number; until: number; warned: boolean } | null;
   let pin: Pin = null;
   await expect
-    .poll(async () => (pin = await pcg<Pin>(tv, 'pinAskTurnBack', s.id, 1200)), {
+    .poll(async () => (pin = await pcg<Pin>(tv, 'askPinned', s.id)), {
       timeout: 5000,
       intervals: [16],
     })
     .not.toBeNull();
-  const { rolled, tick } = pin!;
+  const { rolled, tick, warned } = pin!;
   expect(rolled - tick).toBeLessThanOrEqual(204); // the roll was in range (at most 3.4 s)
   expect(rolled).toBeGreaterThan(tick);
   const bag = async () => (await pcg<{ items: string[] }>(tv, 'bag', a)).items.length;
@@ -174,7 +184,8 @@ test('(C4b-3) Ask about: a quick grab while he fetches is kept; one still live w
   expect(shout.by).toBe(mId);
   // Caught by sight on the turn back: no look while he fetched, only the warning before it (§11 #51).
   const told = log.filter((e) => e.by === mId && /^glance/.test(e.e) && e.seq < shout.seq);
-  expect(told.map((e) => e.e)).toEqual(['glanceWindup']);
+  // The shortest rolls start it on the fetch's first step, before the pin calls it off.
+  expect(told.map((e) => e.e)).toEqual([...(warned ? ['glanceWindup'] : []), 'glanceWindup']);
   await tv.screenshot({ path: 'e2e/__screens__/tf8-fix-4-ask-turn-back-tv.png' });
   expect(host.errors).toEqual([]);
 });
@@ -184,6 +195,7 @@ test('(D2) while he serves B, A grabs beside B; the back shelf opens for A, not 
 }) => {
   test.setTimeout(120_000);
   const { host, tv, A, B, a, b, stalls } = await tf8Round(browser);
+  await pcg(tv, 'brokeShoppers'); // a sale would move the tiles under A's press
   const s = stalls[0]!;
   const z = await pcg<Zone>(tv, 'stallZone', s.id);
   const aId = (await pcg<{ id: number }>(tv, 'character', a)).id;

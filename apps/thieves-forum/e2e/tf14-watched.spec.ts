@@ -63,6 +63,7 @@ test('a grab can’t start while the merchant faces you; it can once he turns aw
 }) => {
   test.setTimeout(120_000);
   const { host, tv, A, a, stalls } = await tf8Round(browser);
+  await pcg(tv, 'brokeShoppers'); // a sale would move the tiles under A's press
   const s = stalls[0]!;
   const aId = (await charOf(tv, a)).id;
   await stand(tv, a, s.x, s.y);
@@ -74,15 +75,12 @@ test('a grab can’t start while the merchant faces you; it can once he turns aw
   await pcg(tv, 'calmMerchants', 600_000);
   const sees = () => pcg<boolean>(tv, 'seesThief', s.id, a);
   const turnAway = async () => {
-    // Before he is let go: a shelf check he picks himself would end with him turning to A (TF14-fix-8).
-    await pcg(tv, 'stayAtShelf', s.id);
     await pcg(tv, 'faceCounter', s.id, false);
     const back = () => pcg<boolean>(tv, 'turnBack', s.id, true);
     await expect.poll(back, { timeout: 15_000 }).toBe(true);
     expect(await sees()).toBe(false);
   };
   const face = async () => {
-    await pcg(tv, 'stayAtShelf', s.id, false);
     await pcg(tv, 'turnBack', s.id, false);
     await pcg(tv, 'faceCounter', s.id);
     await expect.poll(sees, { timeout: 15_000 }).toBe(true);
@@ -102,10 +100,15 @@ test('a grab can’t start while the merchant faces you; it can once he turns aw
   await expect(greyed).toHaveCount(0);
 
   // ---- A raced press: he faces A, A's phone hasn't heard ----
+  // "Just browsing" left him suspicious for 20 s: let that run out first, so it can't end between the
+  // two traces compared below.
+  const trace = () => pcg<{ holds: number; suspicion: unknown[] }>(tv, 'stealTrace', s.id, a);
+  await pcg(tv, 'setTimeScale', 4);
+  await expect.poll(async () => (await trace()).suspicion, { timeout: 15_000 }).toEqual([]);
+  await pcg(tv, 'setTimeScale', 1);
   await hideWatched(A, true);
   await face();
   await expect(greyed).toHaveCount(0);
-  const trace = () => pcg<{ holds: number }>(tv, 'stealTrace', s.id, a);
   const bag = async () => (await pcg<{ items: string[] }>(tv, 'bag', a)).items.length;
   const before = await trace();
   const mark = await lastSeq(tv);

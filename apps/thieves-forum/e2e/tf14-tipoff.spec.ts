@@ -33,10 +33,17 @@ test('pickpocket a player, then a tip-off lands a locked-in guard catch', async 
   const bId = (await charOf(tv, b)).id;
 
   // ---- A pickpockets B: phones only, nothing on the TV ----
-  await pcg(tv, 'shoo', SPOT.x, SPOT.y, 3);
-  await pcg(tv, 'place', b, SPOT.x, SPOT.y, 0);
-  await pcg(tv, 'place', a, SPOT.x - 0.8, SPOT.y, 0);
   await pcg(tv, 'place', c, SPOT.x + 6, SPOT.y + 2, Math.PI);
+  // A passing shopper can push A out of reach of B before the press: set them up until A can reach.
+  const reach = async () => {
+    const { main } = await pcg<{ main: string | null }>(tv, 'mainContext', a);
+    if (main === 'pickpocket') return main;
+    await pcg(tv, 'shoo', SPOT.x, SPOT.y, 3);
+    await pcg(tv, 'place', b, SPOT.x, SPOT.y, 0);
+    await pcg(tv, 'place', a, SPOT.x - 0.8, SPOT.y, 0);
+    return main;
+  };
+  await expect.poll(reach, { intervals: [100] }).toBe('pickpocket');
   const bPurse = (await pcg<{ purse: number }>(tv, 'bag', b)).purse;
   const mark = await lastSeq(tv);
   await pressMain(A, 'pickpocket');
