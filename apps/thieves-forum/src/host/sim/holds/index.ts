@@ -7,7 +7,9 @@
 // cancels only on bit clear, leaving reach or the victim's behind arc. An NPC victim facing the thief is
 // left live for the pickpocket step to catch (front arc, SPEC §6.8). Completion only sets `result`: the owners of
 // stall theft (TF8) and pickpocketing (TF14) read completed holds later in the same step; ended holds are
-// dropped at the start of the next one. Phone feedback is `phone` events only (SPEC §6.11).
+// dropped at the start of the next one. Neither kind starts on someone who already sees the thief (C5,
+// SPEC §6.6, §6.8, §11 #49): asked when arming and again when beginning; a refusal has no effect in the
+// game, only a `holdEnd cancelled` so the thief's phone drops its bar. Phone feedback is `phone` events only (SPEC §6.11).
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the machine API froze at TF3.
 import { grabMs } from '../../../content/items';
 import type { HoldKind, HoldResult } from '../../../shared/hold';
@@ -89,6 +91,34 @@ function faced(ctx: StepContext, h: Hold, actor: Character): boolean {
   return victim?.control.k === 'npc' && inFrontArc(victim, actor, ctx.content.balance);
 }
 
+/**
+ * No start while seen (C5, SPEC §6.6, §6.8, §11 #49): the stall's merchant sees the thief (his own rule,
+ * `seesThief`), or the pickpocket victim, NPC or player alike, has him in its front arc. Bystanders and
+ * wind-ups never block a start.
+ */
+function seen(ctx: StepContext, actor: Character, target: HoldTarget): boolean {
+  const w = ctx.world;
+  if (target.k === 'pocket') {
+    const victim = character(w, target.victim);
+    return victim !== null && inFrontArc(victim, actor, ctx.content.balance);
+  }
+  const { stall } = slotOf(w, target.stall, target.slot);
+  const m = stall?.merchant == null ? null : w.merchants.find((mm) => mm.id === stall.merchant);
+  return m != null && (merchants.seesThief?.(w, m, actor.id, ctx.content) ?? false);
+}
+
+/**
+ * Spends a press refused by `seen`: no hold, activity, hot hands or catch grace. Only the thief's own
+ * phone hears, as the end of a hold that never started (a fresh id), so its optimistic bar resets.
+ */
+function refuse(ctx: StepContext, actor: Character): void {
+  const st = machine(ctx.world);
+  st.arms = st.arms.filter((a) => a.actor !== actor.id);
+  const player = playerOf(actor);
+  if (player !== null)
+    ctx.emit({ ch: 'phone', player, e: 'holdEnd', hold: st.nextId++, result: 'cancelled' });
+}
+
 /** Whether `actor` may hold `target` now (one hold at a time; one holder per item). */
 function allowed(ctx: StepContext, actor: Character, target: HoldTarget): boolean {
   const w = ctx.world;
@@ -137,6 +167,10 @@ function begin(
   durationMs: number,
 ): Hold | null {
   if (!allowed(ctx, actor, target)) return null;
+  if (seen(ctx, actor, target)) {
+    refuse(ctx, actor);
+    return null;
+  }
   const w = ctx.world;
   const hold: Hold = {
     id: machine(w).nextId++,
@@ -179,6 +213,10 @@ function arm(
 ): boolean {
   const actor = character(ctx.world, actorId);
   if (!actor || !allowed(ctx, actor, target)) return false;
+  if (seen(ctx, actor, target)) {
+    refuse(ctx, actor);
+    return false;
+  }
   const st = machine(ctx.world);
   // One arm per actor: the latest press wins.
   st.arms = st.arms.filter((a) => a.actor !== actorId);

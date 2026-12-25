@@ -31,7 +31,10 @@ export interface HoldMachineState {
 }
 
 export interface HoldsApi {
-  /** Starts a hold if the actor may (one at a time; item not held by another). Null if refused. */
+  /**
+   * Starts a hold if the actor may (one at a time; item not held by another; not while the merchant or
+   * victim sees him, C5, SPEC §11 #49). Null if refused.
+   */
   start(ctx: StepContext, actor: EntityId, kind: HoldKind, target: HoldTarget): Hold | null;
   /** Ends a hold with a result (emits `holdEnd`, stamps `holdEndedAt`). */
   end(ctx: StepContext, hold: Hold, result: HoldResult): void;
@@ -45,10 +48,14 @@ export interface HoldsApi {
   /**
    * Arms GRAB on a stall slot for `ms` (the tile's `grabMs`, reach penalty included). Starts on the
    * first step that sees the actor's `hold` bit; disarms after `ARM_WAIT_MS`. False if refused (a live
-   * hold, an empty slot, an item held by another, or a back-shelf slot while the merchant is not away).
+   * hold, an empty slot, an item held by another, a back-shelf slot while the merchant is not away, or
+   * the merchant seeing him, which also spends the press: C5, SPEC §11 #49).
    */
   armGrab(ctx: StepContext, actor: EntityId, stall: StallId, slot: number, ms: number): boolean;
-  /** Arms PICKPOCKET on `victim` for `balance.pickpocket.holdMs`; same start and refusal rules. */
+  /**
+   * Arms PICKPOCKET on `victim` for `balance.pickpocket.holdMs`; same start and refusal rules (seen =
+   * he is in the victim's front arc).
+   */
   armPickpocket(ctx: StepContext, actor: EntityId, victim: EntityId): boolean;
   /** A merchant, NPC or player caught `actor` mid-hold: ends the live hold as `caught`. */
   caught(ctx: StepContext, actor: EntityId): Hold | null;

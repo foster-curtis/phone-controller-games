@@ -1320,7 +1320,7 @@ Rules:
   - [x] TF14-fix-1: registry unit tests (stale Vitest transform cache) and the NPC-glance e2e (NPC not yet arrived / still turning) fixed
   - [x] TF14-fix-2: tip-off e2e accepts the Lucky pickpocket toast ("+N" or "Lucky! +N"), deterministic
   - [x] TF14-fix-3: victim facing = catch, bystander notice, walk with the victim, no glance while picking up a coin (D4–D6, D8)
-  - [ ] TF14-fix-4: no GRAB or PICKPOCKET start while seen, greyed PICKPOCKET context, same for NPC and player victims (E2–E4)
+  - [x] TF14-fix-4: no GRAB or PICKPOCKET start while seen, greyed PICKPOCKET context, same for NPC and player victims (E2–E4)
   - [x] Merged to `thieves-forum` and pushed
 - **TF15**
   - [x] Seven cards + illustrations + DRAFT copy + tests + e2e
@@ -1828,6 +1828,10 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF5-fix-4] decision: the merchant banner sits inside the stall header, which is now sticky, because it then moves no tile, covers none, and stays in sight when the tiles scroll or the dialog is open.
 - [TF5-fix-4] decision: the watched PICKPOCKET is greyed with `aria-disabled` (the same `.btn` style) rather than `disabled`, because a thumb still down must get its pointerup or the button sticks.
 - [TF5-fix-4] decision: a press the host hasn't started is released (hold bit cleared) when the watched state arrives, because a refused press is spent (§8 `[TF0-fix-5]`).
+- [TF14-fix-4] decision: a refused start sends the thief's own phone a `holdEnd cancelled` with a fresh hold id and no `holdStart`, because the estimator already drops its bar on that and nothing else tells the phone of a press that raced its state. It is a UI reset only (no `holdEndedAt`, hot hands or catch grace); SPEC §12.3's "creates no … event" is read as no game event.
+- [TF14-fix-4] decision: a press with nobody's back in reach but someone facing him is armed on the nearest such character so the machine refuses it, because that gives the raced press the same reset; a refused press also drops an earlier arm still waiting for the bit.
+- [TF14-fix-4] decision: `watchedAfterMs` is timed per facing character, not as "anyone faces him", because walking past several faces in a row would otherwise flash the button. Clocks live in the pickpocket step's per-world book (`isWatched`), and the geometry is read again live so it clears at once.
+- [TF14-fix-4] decision: `debugHooks/tf14fix4.ts` `mainContext(player)` reads the host's button state, because the e2e must hold before and after TF5-fix-4 draws the greyed button.
 
 ## 9. Final handoff (and early setup)
 

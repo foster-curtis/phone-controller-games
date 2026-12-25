@@ -10,6 +10,8 @@
 // C4 (SPEC §6.8, §11 #42): the stick walks the thief during the hold (input, holds); an NPC victim that
 // faces the thief (front arc) catches at once, no wind-up; each bystander NPC within `bystanderRange`
 // facing the thief rolls `bystanderChance` once per hold to shout; an NPC picking up a coin never glances.
+// C5 (SPEC §6.8, §6.17, §11 #49): no pickpocket starts on a victim who faces the thief (the hold machine
+// refuses it), and `isWatched` says when the phone greys PICKPOCKET, the same for NPCs and players.
 // This step also applies tip-off commands and expiry (tipoff/, BUILD_PLAN §8 [TF14]).
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the bodies are the owner's.
 import type { LaneId, LayoutDef } from '../../../content/types';
@@ -22,7 +24,16 @@ import { holds } from '../holds';
 import { POSE_OVERRIDES } from '../movement';
 import type { StepContext } from '../systems';
 import { applyTipCommands, expireTips } from '../tipoff';
-import type { Activity, Character, EntityId, Hold, Npc, Tick, World } from '../types';
+import {
+  STEP_MS,
+  type Activity,
+  type Character,
+  type EntityId,
+  type Hold,
+  type Npc,
+  type Tick,
+  type World,
+} from '../types';
 import { isLucky, lowRoll } from '../economy/rolls';
 import { inFrontArc, isBehind } from './arcs';
 import { PICKPOCKET_TUNING as T } from './tuning';
@@ -52,12 +63,20 @@ interface Book {
   facing: Map<EntityId, number>;
   /** Per live pocket hold, the bystanders that already rolled to notice it (once per hold, C4). */
   rolled: Map<number, Set<EntityId>>;
+  /** Per player's character, who faces it within reach, and since which tick (C5, SPEC §6.17). */
+  facedSince: Map<EntityId, Map<EntityId, Tick>>;
 }
 const books = new WeakMap<World, Book>();
 function book(world: World): Book {
   let b = books.get(world);
   if (!b) {
-    b = { plans: new Map(), before: new Map(), facing: new Map(), rolled: new Map() };
+    b = {
+      plans: new Map(),
+      before: new Map(),
+      facing: new Map(),
+      rolled: new Map(),
+      facedSince: new Map(),
+    };
     books.set(world, b);
   }
   return b;
@@ -77,9 +96,12 @@ POSE_OVERRIDES.push((c) => {
 
 // ---- who is behind whom --------------------------------------------------------------------------
 
+/** Free to pickpocket: not busy and not at a stall. */
+const canReach = (c: Character) => c.activity.k === 'free' && c.browseAt == null;
+
 function targetFor(world: World, actorId: EntityId, content: Content): EntityId | null {
   const actor = charOf(world, actorId);
-  if (!actor || actor.activity.k !== 'free' || actor.browseAt != null) return null;
+  if (!actor || !canReach(actor)) return null;
   let best: Character | null = null;
   let bd = Infinity;
   for (const c of world.characters) {
@@ -95,6 +117,65 @@ function targetFor(world: World, actorId: EntityId, content: Content): EntityId 
 }
 
 export const pickpocket: PickpocketApi = { targetFor };
+
+// ---- watched (C5, SPEC §6.8, §6.17, §11 #49) -----------------------------------------------------
+
+/**
+ * `c`, within pickpocket reach, faces `actor`. Positions, facing and the "can't be pickpocketed at all"
+ * states only: never who controls `c` or an NPC's mind, or a phone would tell a player from a shopper.
+ */
+const facesInReach = (c: Character, actor: Character, b: Balance): boolean =>
+  c.id !== actor.id &&
+  !BUSY.has(c.activity.k) &&
+  dist(actor.x, actor.y, c.x, c.y) <= b.pickpocket.reach &&
+  inFrontArc(c, actor, b);
+
+/** Keeps `facedSince`: a pair's clock starts when it begins to face and is dropped when it stops. */
+function stepFaced(ctx: StepContext): void {
+  const w = ctx.world;
+  const all = book(w).facedSince;
+  const before = new Map(all);
+  all.clear();
+  for (const actor of w.characters) {
+    if (actor.control.k !== 'player') continue;
+    const was = before.get(actor.id);
+    const now = new Map<EntityId, Tick>();
+    for (const c of w.characters)
+      if (facesInReach(c, actor, ctx.content.balance)) now.set(c.id, was?.get(c.id) ?? w.tick);
+    if (now.size > 0) all.set(actor.id, now);
+  }
+}
+
+/** The nearest character in reach who faces `actor` now, or null. */
+function facedBy(world: World, actor: Character, b: Balance): EntityId | null {
+  let best: Character | null = null;
+  let bd = Infinity;
+  for (const c of world.characters) {
+    if (!facesInReach(c, actor, b)) continue;
+    const d = dist(actor.x, actor.y, c.x, c.y);
+    if (d < bd - 1e-9) {
+      bd = d;
+      best = c;
+    }
+  }
+  return best?.id ?? null;
+}
+
+/**
+ * The phone's greyed PICKPOCKET ("They're watching you", SPEC §6.17): one character has faced `actor`
+ * within reach for `pickpocket.watchedAfterMs`. Read live as well, so it clears at once.
+ */
+export function isWatched(world: World, actor: Character, content: Content): boolean {
+  const since = book(world).facedSince.get(actor.id);
+  if (!since || !canReach(actor)) return false;
+  const after = Math.round(content.balance.pickpocket.watchedAfterMs / STEP_MS);
+  return world.characters.some((c) => {
+    const from = since.get(c.id);
+    return (
+      from !== undefined && world.tick - from >= after && facesInReach(c, actor, content.balance)
+    );
+  });
+}
 
 // ---- NPC glance (SPEC §6.8; [C2] wind-up decision) ----------------------------------------------
 
@@ -354,7 +435,10 @@ export function step(ctx: StepContext): void {
   for (const c of w.characters) {
     if (c.control.k !== 'player' || !inputEdges(w, c.control.playerId).holdRose) continue;
     if (holds.activeFor(w, c.id) || w.holdMachine?.arms.some((a) => a.actor === c.id)) continue;
-    const victim = targetFor(w, c.id, ctx.content);
+    // Nobody's back in reach but someone faces him: the machine refuses that arm and resets the bar of
+    // a press that raced the phone's state (C5).
+    const victim =
+      targetFor(w, c.id, ctx.content) ?? (canReach(c) ? facedBy(w, c, ctx.content.balance) : null);
     if (victim !== null) holds.armPickpocket(ctx, c.id, victim);
   }
 
@@ -371,6 +455,7 @@ export function step(ctx: StepContext): void {
 
   stepGlances(ctx);
   stepWatchers(ctx);
+  stepFaced(ctx);
 
   for (const c of w.characters) {
     const live = c.activity.k === 'holding' && w.holds.some((h) => h.actor === c.id && isPocket(h));
