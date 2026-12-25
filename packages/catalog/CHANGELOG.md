@@ -1,5 +1,11 @@
 # @pcg/catalog
 
+## 0.2.2
+
+### Patch Changes
+
+- e910f33: List Catch That Monkey! in the catalog (hidden, so the gallery doesn't show it yet)
+
 ## 0.2.1
 
 ### Patch Changes
