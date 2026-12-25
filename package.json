@@ -58,6 +58,8 @@
     "build:gallery": "pnpm --filter @pcg/gallery build",
     "e2e:gallery": "pnpm --filter @pcg/gallery e2e",
     "lighthouse:gallery": "pnpm --filter @pcg/gallery lighthouse",
+    "dev:sound-lab": "pnpm --filter @pcg/sound-lab dev",
+    "check:sound-lab": "pnpm --filter @pcg/sound-lab typecheck && eslint apps/sound-lab && prettier --check apps/sound-lab && pnpm --filter @pcg/sound-lab test && pnpm --filter @pcg/sound-lab build && pnpm check:changeset",
     "check:gallery": "pnpm --filter @pcg/gallery typecheck && eslint apps/gallery && prettier --check apps/gallery && pnpm --filter @pcg/gallery test && pnpm build:gallery && pnpm check:changeset"
   },
   "devDependencies": {

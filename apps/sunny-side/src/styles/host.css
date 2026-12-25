@@ -54,3 +54,33 @@
 .host-status[hidden] {
   display: none;
 }
+
+/* Host settings menu (src/host/settings): mapped from brand tokens only. The button sits left of the
+   full-screen button (top-right), which is about 180px wide. */
+:root {
+  --pcg-settings-bg: var(--surface);
+  --pcg-settings-item-bg: var(--surface-strong);
+  --pcg-settings-track: var(--background);
+  --pcg-settings-fg: var(--foreground);
+  --pcg-settings-muted: var(--muted);
+  --pcg-settings-accent: var(--accent);
+  --pcg-settings-accent-on: var(--accent-on);
+  --pcg-settings-border: var(--border-control);
+  --pcg-settings-focus: var(--select);
+  --pcg-settings-focus-width: var(--stroke-select);
+  --pcg-settings-scrim: var(--scrim);
+  --pcg-settings-title-font: var(--font-display);
+  --pcg-settings-body-font: var(--font-sans);
+  --pcg-settings-radius: var(--radius-sticker);
+  --pcg-settings-stroke: var(--stroke-sticker);
+  --pcg-settings-shadow: var(--shadow-sticker);
+  --pcg-settings-pad: var(--space-8);
+  --pcg-settings-gap: var(--space-4);
+  --pcg-settings-btn-top: var(--space-4);
+  --pcg-settings-btn-right: calc(var(--space-4) + 180px);
+  --pcg-settings-btn-bg: var(--surface-strong);
+  --pcg-settings-btn-border: var(--sticker-outline);
+  --pcg-settings-btn-radius: var(--radius-sticker);
+  --pcg-settings-btn-stroke: var(--stroke-sticker);
+  --pcg-settings-btn-shadow: var(--shadow-sticker-sm);
+}

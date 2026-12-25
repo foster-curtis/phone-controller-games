@@ -96,7 +96,13 @@ export type MatchEvent =
   | { type: 'score'; playerId: string; delta: number; reason: 'knockout' | 'survivor' }
   | { type: 'emoji'; playerId: string; i: EmojiIndex }
   | { type: 'leader'; playerId: string | null }
-  | { type: 'roster' };
+  | { type: 'roster' }
+  // AU0 contract+ (SPEC §6.10, decision #35): for the lobby's join and ready sounds. `joined` fires
+  // when a new player is added to the roster (not on a reconnect or a key rejoin that restores a
+  // player); `ready` when a player's Ready actually changes. Both fire in any phase; the audio
+  // director decides when they sound.
+  | { type: 'joined'; playerId: string }
+  | { type: 'ready'; playerId: string; ready: boolean };
 
 /** Remove a player from the room (M3-fix-2, C3 note): dropped like a Leave, then kicked. */
 export interface RemovePlayerAction {
