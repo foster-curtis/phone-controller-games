@@ -22,6 +22,22 @@ export function releaseHold(ctx: Ctx): void {
   ctx.controls.hold(false);
 }
 
+/** True while the host is timing this hold (or showing it complete): the watched state leaves it alone. */
+export function hostHolds(ctx: Ctx, kind: HoldKind, slot?: number): boolean {
+  const h = ctx.state.hold;
+  return !!h && h.kind === kind && (kind === 'pickpocket' || h.slot === slot);
+}
+
+/**
+ * A press the host hasn't started while the watcher sees the thief is refused (SPEC §6.6, §6.17, §11
+ * #49): no `holdEnd` will come, so reset the bar now. A started hold is never touched.
+ */
+export function dropSeenPress(ctx: Ctx): void {
+  const { press, stall, mainWatched } = ctx.state;
+  if (!press || press.ended || hostHolds(ctx, press.kind, press.slot)) return;
+  if (press.kind === 'grab' ? stall?.watched : mainWatched) releaseHold(ctx);
+}
+
 /**
  * The bar fill for a hold of `kind` (and tile `slot` for a grab), 0..100, or null when that hold isn't
  * active. 100 only after the host ended it `complete`; the estimator's own 1.0 shows as 99.

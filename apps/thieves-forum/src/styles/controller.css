@@ -762,6 +762,46 @@ textarea {
   letter-spacing: 2px;
   text-transform: uppercase;
 }
+/* Sticky so the watching banner stays in sight when the tiles scroll; `isolation` keeps its z-index
+   under the sheets that cover the pane. */
+.pane.stall {
+  isolation: isolate;
+}
+.stall-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+/* "Watching you" banners (SPEC §6.17): overlaid, so they never move a control. Empty = not drawn
+   (the live region stays in the page). */
+.watch-banner {
+  position: absolute;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--surface-strong);
+  color: var(--foreground);
+  font: 600 12px/1.2 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.watch-banner:empty {
+  padding: 0;
+  border: 0;
+}
+.stall-head .watch-banner {
+  top: 50%;
+  right: var(--space-2);
+  transform: translateY(-50%);
+}
+.main-watch {
+  bottom: calc(100% + var(--space-1));
+  left: 50%;
+  transform: translateX(-50%);
+}
 .stall-head[data-canopy='bakery'],
 .stall-head[data-canopy='perfume'] {
   color: var(--brand-ink);

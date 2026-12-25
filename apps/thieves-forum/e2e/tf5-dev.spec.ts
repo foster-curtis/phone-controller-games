@@ -14,6 +14,8 @@ const STEPS: [id: string, selector: string][] = [
   ['play', '[data-screen=play] [data-role=main]'],
   ['toss', '[data-role=toss][data-cooldown]'],
   ['stall', '[data-sheet=stall] .tile'],
+  ['stallWatched', '[data-sheet=stall] .watch-banner:not(:empty)'],
+  ['pickpocketWatched', '[data-role=main][aria-disabled=true] >> text=PICKPOCKET'],
   ['dialog', '[data-sheet=dialog]'],
   ['pawn', '[data-sheet=pawn]'],
   ['sell', '[data-sheet=sell]'],
@@ -140,3 +142,86 @@ test('hold controls are unselectable, the name input is not', async ({ page }) =
   await page.locator('[data-dev-screen=play]').dispatchEvent('click');
   expect(await us('[data-screen=play] [data-role=main]')).toBe('none');
 });
+
+// TF5-fix-4: the watched states (SPEC §6.17, §11 #49): greyed controls, a banner, nothing moves.
+for (const [w, h] of [
+  [568, 320],
+  [640, 360],
+] as const) {
+  test(`watched states at ${w}x${h}: greyed, banner clear of controls, no layout shift`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/play?dev=1');
+    const show = (id: string) => page.locator(`[data-dev-screen=${id}]`).dispatchEvent('click');
+    type Box = { x: number; y: number; width: number; height: number };
+    const boxes = (sel: string) =>
+      page.locator(sel).evaluateAll((ns) =>
+        ns.map((n) => {
+          const r = n.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }),
+      );
+    const apart = (a: Box, list: Box[]) => {
+      for (const b of list)
+        expect(
+          a.x + a.width <= b.x ||
+            b.x + b.width <= a.x ||
+            a.y + a.height <= b.y ||
+            b.y + b.height <= a.y,
+        ).toBe(true);
+    };
+    const inside = (a: Box) => {
+      expect(a.x).toBeGreaterThanOrEqual(0);
+      expect(a.y).toBeGreaterThanOrEqual(0);
+      expect(a.x + a.width).toBeLessThanOrEqual(w);
+      expect(a.y + a.height).toBeLessThanOrEqual(h);
+    };
+
+    // Stall: same tile boxes with and without the banner; free tiles greyed and dead.
+    const tiles = '[data-sheet=stall] .tile';
+    await show('stall');
+    await expect(page.locator(tiles).first()).toBeVisible();
+    const before = await boxes(tiles);
+    await show('stallWatched');
+    const note = page.locator('[data-sheet=stall] .watch-banner');
+    await expect(note).toHaveText('The merchant is watching');
+    expect(await boxes(tiles)).toEqual(before);
+    const [n] = await boxes('[data-sheet=stall] .watch-banner');
+    inside(n!);
+    apart(n!, before);
+    apart(n!, await boxes('.stall-head > span:first-child'));
+    const free = page.locator('[data-sheet=stall] [data-slot="0"]');
+    await expect(free).toHaveAttribute('aria-disabled', 'true');
+    await expect(free).toHaveCSS('opacity', '0.5');
+    const b = (await free.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await expect(free.locator('.hold-bar')).toBeHidden();
+    await page.mouse.up();
+    await page.screenshot({ path: `e2e/__screens__/tf5-watched-stall-${w}x${h}.png` });
+
+    // Pickpocket: same button boxes; greyed, the banner above the coin.
+    const btns = '[data-screen=play] .actions .btn';
+    await page.goto('/play?dev=1');
+    await show('play');
+    await expect(page.locator('[data-role=main]')).toBeVisible();
+    const plain = await boxes(btns);
+    await show('pickpocketWatched');
+    const main = page.locator('[data-role=main]');
+    await expect(page.locator('.main-watch')).toHaveText('They\u2019re watching you');
+    await expect(main).toHaveText('PICKPOCKET');
+    await expect(main).toHaveCSS('opacity', '0.45');
+    expect(await boxes(btns)).toEqual(plain);
+    const [m] = await boxes('.main-watch');
+    inside(m!);
+    apart(m!, plain);
+    apart(m!, await boxes('.outfit-corner'));
+    const c = (await main.boundingBox())!;
+    await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+    await page.mouse.down();
+    await expect(page.locator('.main-bar')).toBeHidden();
+    await page.mouse.up();
+    await page.screenshot({ path: `e2e/__screens__/tf5-watched-pickpocket-${w}x${h}.png` });
+  });
+}

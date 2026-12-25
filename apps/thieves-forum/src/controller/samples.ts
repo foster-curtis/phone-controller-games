@@ -152,6 +152,24 @@ export const SAMPLES: Record<string, () => Sample> = {
     msgs: [...play(), { t: 'context', main: 'pickUp', tossReadyInMs: 0, tip: true, catch: true }],
   }),
   stall: () => ({ msgs: [...play(), { t: 'stallView', view: STALL }] }),
+  /** The merchant sees you: free tiles greyed, banner in the header (SPEC §6.17, §11 #49). */
+  stallWatched: () => ({
+    msgs: [...play(), { t: 'stallView', view: { ...STALL, watched: true } }],
+  }),
+  /** A character within reach faces you: PICKPOCKET greyed with its banner. */
+  pickpocketWatched: () => ({
+    msgs: [
+      ...play(),
+      {
+        t: 'context',
+        main: 'pickpocket',
+        watched: true,
+        tossReadyInMs: 0,
+        tip: true,
+        catch: false,
+      },
+    ],
+  }),
   dialog: () => ({
     msgs: [
       ...play(),

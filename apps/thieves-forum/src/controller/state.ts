@@ -54,6 +54,8 @@ export interface PhoneState {
   cap: number;
   outfit: Outfit | null;
   main: MainAction;
+  /** `context.watched`: `main` shows greyed because the victim sees you (SPEC §6.17, §11 #49). */
+  mainWatched: boolean;
   tossReadyAt: number;
   tipOk: boolean;
   catchOk: boolean;
@@ -81,6 +83,7 @@ export function initialState(): PhoneState {
     cap: 0,
     outfit: null,
     main: null,
+    mainWatched: false,
     tossReadyAt: 0,
     tipOk: false,
     catchOk: false,
@@ -100,6 +103,7 @@ export function initialState(): PhoneState {
 /** Drops everything a screen change ends (sheets, hold, context). Bag, pack and outfit persist. */
 export function clearRound(s: PhoneState): void {
   s.main = null;
+  s.mainWatched = false;
   s.tossReadyAt = 0;
   s.tipOk = false;
   s.catchOk = false;
@@ -161,6 +165,7 @@ export function applyHostMsg(s: PhoneState, m: HostMsg, now: number): Effect {
     case 'context':
       // No BROWSE since TF12-fix-1 (walking up opens the stall view): an old host's label is blank.
       s.main = m.main === 'browse' ? null : m.main;
+      s.mainWatched = m.watched === true;
       s.tossReadyAt = now + m.tossReadyInMs;
       s.tipOk = m.tip;
       s.catchOk = m.catch;

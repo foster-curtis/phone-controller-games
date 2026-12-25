@@ -12,7 +12,7 @@ import {
 } from '@pcg/controller-kit';
 import type { Screen } from '../../shared/messages';
 import type { Ctx, View } from '../ctx';
-import { expireHold, holdPct, pressHold, releaseHold } from '../holds';
+import { dropSeenPress, expireHold, holdPct, hostHolds, pressHold, releaseHold } from '../holds';
 import { outfitCard } from '../outfit';
 import { MAIN_LABEL } from '../state';
 import { btn, el, money, secs, setText } from '../ui';
@@ -51,6 +51,7 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
   });
   const mainHb: HoldButton = createHoldButton(main, (down) => {
     if (!down) return releaseHold(ctx);
+    if (st.mainWatched) return; // greyed: the victim sees you (SPEC §6.17)
     if (st.main === 'pickpocket') pressHold(ctx, 'pickpocket');
     else if (st.main === 'pickUp')
       ctx.send({ t: 'pickUp' }); // a tap (SPEC §6.9, TF13-fix-1)
@@ -74,9 +75,16 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
     text: 'Catch!',
   });
   const catchHb = createHoldButton(catchBtn, (down) => ctx.controls.catchBit(down));
+  // Overlaid above the coin, so showing it moves nothing under the thumb.
+  const watchNote = el('p', {
+    class: 'watch-banner main-watch',
+    role: 'status',
+    'aria-live': 'polite',
+  });
   const buttons = el(
     'div',
     { class: 'actions' },
+    watchNote,
     el('div', { class: 'main-wrap' }, mainBar, main),
     el('div', { class: 'secondary' }, toss, tipBtn, catchBtn),
   );
@@ -210,8 +218,13 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
   };
 
   const buttonsNow = (now: number) => {
-    const m = st.main;
+    // A hold the host is timing is never greyed or replaced by the watched state (SPEC §6.17).
+    const watched = st.mainWatched && !hostHolds(ctx, 'pickpocket');
+    const m = st.mainWatched ? 'pickpocket' : st.main;
     main.disabled = m === null;
+    // aria, not `disabled`: a thumb still down must get its pointerup (same greyed style).
+    main.setAttribute('aria-disabled', String(m === null || watched));
+    setText(watchNote, watched ? 'They\u2019re watching you' : '');
     main.dataset.main = m ?? 'none';
     setText(main, m ? MAIN_LABEL[m] : '');
     const cool = Math.max(0, st.tossReadyAt - now);
@@ -256,6 +269,7 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
   };
 
   const refresh = () => {
+    dropSeenPress(ctx);
     outfitNow();
     sheets();
     tick(ctx.now());

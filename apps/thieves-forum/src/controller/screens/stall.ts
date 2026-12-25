@@ -6,8 +6,8 @@
 import { createHoldButton, type HoldButton } from '@pcg/controller-kit';
 import type { StallView, StallViewItem } from '../../shared/viewer/types';
 import type { Ctx } from '../ctx';
-import { holdPct, pressHold, releaseHold } from '../holds';
-import { el, itemIcon, money } from '../ui';
+import { holdPct, hostHolds, pressHold, releaseHold } from '../holds';
+import { el, itemIcon, money, setText } from '../ui';
 
 interface Entry {
   el: HTMLElement;
@@ -32,7 +32,14 @@ const NOTE: Partial<Record<StallViewItem['state'], string>> = {
 };
 
 export function createStallPane(ctx: Ctx, first: StallView): StallPane {
-  const head = el('header', { class: 'stall-head' });
+  const name = el('span');
+  // Inside the fixed-height header, so showing it shifts no tile (SPEC §6.17, §11 #49).
+  const watchNote = el('span', {
+    class: 'watch-banner',
+    role: 'status',
+    'aria-live': 'polite',
+  });
+  const head = el('header', { class: 'stall-head' }, name, watchNote);
   const counter = el('div', { class: 'tiles counter' });
   const shelf = el('div', { class: 'tiles shelf' });
   const shelfLabel = el('p', { class: 'row-label caption' });
@@ -47,6 +54,15 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
   );
   const entries = new Map<number, Entry>();
   let stallId = first.stall;
+  let watched = false;
+
+  /** Greyed like any unavailable tile; a hold the host is timing never is (SPEC §6.17). */
+  const seen = (item: StallViewItem) => watched && !hostHolds(ctx, 'grab', item.slot);
+  const paint = (e: Entry) => {
+    const off = e.item.state === 'free' && seen(e.item);
+    e.el.classList.toggle('dim', e.item.state === 'outOfReach' || off);
+    e.el.setAttribute('aria-disabled', String(e.item.state !== 'free' || off));
+  };
 
   const make = (item: StallViewItem): Entry => {
     const fill = el('i');
@@ -64,7 +80,7 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
     const entry: Entry = { el: tile, bar, fill, note, item, sig: '', hb: null as never };
     entry.hb = createHoldButton(tile, (down) => {
       if (!down) return releaseHold(ctx);
-      if (entry.item.state !== 'free') return;
+      if (entry.item.state !== 'free' || seen(entry.item)) return;
       ctx.send({ t: 'grab', stall: stallId, slot: entry.item.slot });
       pressHold(ctx, 'grab', entry.item.slot);
     });
@@ -82,10 +98,9 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
         e.sig = sig;
         e.el.dataset.state = item.state;
         e.el.dataset.rarity = item.rarity;
-        e.el.classList.toggle('dim', item.state === 'outOfReach');
-        e.el.setAttribute('aria-disabled', String(item.state !== 'free'));
         e.note.textContent = NOTE[item.state] ?? '';
       }
+      paint(e);
       want.push(e.el);
     }
     // Reorder only on a real change: re-appending a pressed tile would drop its pointer capture.
@@ -97,7 +112,9 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
   const render = (v: StallView) => {
     stallId = v.stall;
     root.dataset.stall = String(v.stall); // which stall's view is open (e2e: walking on to a neighbour)
-    head.textContent = v.title;
+    name.textContent = v.title;
+    watched = v.watched === true;
+    setText(watchNote, watched ? 'The merchant is watching' : '');
     head.dataset.canopy = v.canopy;
     head.style.background = `var(--canopy-${v.canopy})`;
     sync(counter, v.counter);
@@ -120,6 +137,7 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
     update: render,
     tick(now) {
       for (const [slot, e] of entries) {
+        paint(e);
         const pct = holdPct(ctx, 'grab', slot, now);
         e.bar.hidden = pct === null;
         if (pct !== null) {

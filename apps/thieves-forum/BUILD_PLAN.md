@@ -1263,7 +1263,7 @@ Rules:
   - [x] Every §6.17 screen + jsdom tests + dev e2e
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF5-fix-3: long press on hold buttons no longer selects text (user-select/callout off controller-wide)
-  - [ ] TF5-fix-4: greyed GRAB and PICKPOCKET while watched, both banners, dev samples (E3)
+  - [x] TF5-fix-4: greyed GRAB and PICKPOCKET while watched, both banners, dev samples (E3)
 - **TF6**
   - [x] Title, lobby, HUD, hands-up, reveal card, podium, rules host + tests
   - [x] Merged to `thieves-forum` and pushed
@@ -1825,6 +1825,9 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF0-fix-5] decision: the pickpocket watched state reads only reach and the victim's front arc. An NPC's landed look needs no test of its own: it turns the whole body, so the arc covers it, and a test only NPCs can pass would tell a player from a shopper (E4).
 - [TF0-fix-5] finding (for TF17-fix-4 and the user): with the away glance at 3–5 s and a 1200 ms wind-up, his first look back lands 4.2–6.2 s after he leaves, but a restock trip lasts at most 4 s, so no look can land during one (only his front arc still catches). SPEC §6 says no earning method may be near-guaranteed; values left as briefed, the rerun report should measure it.
 - [TF0-fix-5] decision: tests that failed only on the old numbers now read them from the balance (`merchants/__tests__/{c4b,merchants}`, `pickpocket/__tests__/{c4,pickpocket}`, `disguise-events`); in `disguise-events` the grab's step may also hold a shopper's own `enter` event, and its pickpocket beat lasts `holdMs` + 400 ms so the hold still completes.
+- [TF5-fix-4] decision: the merchant banner sits inside the stall header, which is now sticky, because it then moves no tile, covers none, and stays in sight when the tiles scroll or the dialog is open.
+- [TF5-fix-4] decision: the watched PICKPOCKET is greyed with `aria-disabled` (the same `.btn` style) rather than `disabled`, because a thumb still down must get its pointerup or the button sticks.
+- [TF5-fix-4] decision: a press the host hasn't started is released (hold bit cleared) when the watched state arrives, because a refused press is spent (§8 `[TF0-fix-5]`).
 
 ## 9. Final handoff (and early setup)
 
