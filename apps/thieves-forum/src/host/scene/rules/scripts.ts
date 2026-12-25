@@ -144,6 +144,15 @@ function glance(
   return { steps, swoosh, windupEnd, lookEnd, end: outcome === 'clear' ? t : lookEnd };
 }
 
+/**
+ * The warning before he turns (SPEC §6.6, §11 #51): the glance's wind-up alone, aimed at the middle of
+ * his counter. The caller turns him at `windupEnd`: no look and no settle, as in the market.
+ */
+function turnWarning(actor: string, f: Facing4, from: Pt, counter: Pt, t0: number) {
+  const g = glance(actor, 'merchant', f, from, counter, 'clear', t0);
+  return { step: g.steps[0]!, swoosh: g.swoosh };
+}
+
 /** Label sizes are authored for the first 720 px box: scale them to this one. */
 const label = (l: LabelDef): LabelDef => ({ ...l, size: Math.round(l.size * UI_K) });
 
@@ -299,6 +308,15 @@ const denariiYou = path([
 ]);
 const denariiPurse = (t: number): string => (t < 1500 ? '12 d' : t < 4600 ? '8 d' : '20 d');
 const PACK = (t: number, p: Pt = denariiYou(t)): Pt => pt(p.x, p.y - 66);
+/** He turns back to a counter you are at, with his warning first (F1). */
+const DENARII_TURN = 8800;
+const denariiWarning = turnWarning(
+  'merchant',
+  'back',
+  denariiMerchant,
+  potsStage.at(0.5),
+  DENARII_TURN - balance.merchants.windupMs,
+);
 
 const denarii: RulesScript = {
   ...EMPTY,
@@ -315,7 +333,12 @@ const denarii: RulesScript = {
       pos: still(denariiMerchant.x, denariiMerchant.y),
       stall: { id: 'pots', depth: () => 0 },
       // His back is turned while the lamp goes: no grab starts while he sees you (§6.6, C5).
-      steps: [step(0, 'front', 'idle'), step(6400, 'back', 'idle'), step(8500, 'front', 'idle')],
+      steps: [
+        step(0, 'front', 'idle'),
+        step(6400, 'back', 'idle'),
+        denariiWarning.step,
+        step(DENARII_TURN, 'front', 'idle'),
+      ],
     },
     citizen('you', OUTFITS.you, {
       pos: denariiYou,
@@ -374,6 +397,7 @@ const denarii: RulesScript = {
             : PACK(t),
     },
   ],
+  fx: [denariiWarning.swoosh],
   coins: [
     { t: 1400, from: { actor: 'you' }, to: potsStage.unitPt(30, 62), ms: 600 },
     { t: 4300, from: { actor: 'shopper' }, to: { actor: 'you' }, ms: 650 },
@@ -454,6 +478,14 @@ const SWIPE_GRAB_MS = balance.grab.baseMs + 300;
 const SWIPE_AGAIN = 6100;
 const SWIPE_DONE = SWIPE_AGAIN + SWIPE_GRAB_MS;
 const SWIPE_BACK = 9200;
+/** The customer has left: he warns before he turns back to the thief (F1). */
+const swipeWarning = turnWarning(
+  'merchant',
+  'right',
+  merchantFoot(swipeStall),
+  spiceStage.at(0.5),
+  SWIPE_BACK - balance.merchants.windupMs,
+);
 /** Where he sees the thief: facing the counter, or a look landed (not the wind-up). */
 const swipeWatched = (t: number): boolean =>
   (t >= SWIPE_AT && t < SWIPE_TURN) ||
@@ -481,6 +513,7 @@ const swipe: RulesScript = {
         step(SWIPE_TURN, 'right', 'idle'),
         ...swipeGlance.steps,
         step(swipeGlance.end, 'right', 'idle'),
+        swipeWarning.step,
         step(SWIPE_BACK, 'front', 'idle'),
       ],
     },
@@ -507,11 +540,11 @@ const swipe: RulesScript = {
       pos: path([
         [0, BOX_W + 70, swipeCustomer.y],
         [1500, swipeCustomer.x, swipeCustomer.y],
-        [8800, swipeCustomer.x, swipeCustomer.y],
-        [10300, BOX_W + 70, swipeCustomer.y],
+        [7900, swipeCustomer.x, swipeCustomer.y],
+        [9400, BOX_W + 70, swipeCustomer.y],
       ]),
       alpha: edgeFade(SWIPE_LOOP),
-      steps: [step(0, 'left', 'walk'), step(1500, 'back', 'idle'), step(8800, 'right', 'walk')],
+      steps: [step(0, 'left', 'walk'), step(1500, 'back', 'idle'), step(7900, 'right', 'walk')],
     }),
   ],
   props: [
@@ -529,7 +562,7 @@ const swipe: RulesScript = {
             ),
     },
   ],
-  fx: [swipeGlance.swoosh],
+  fx: [swipeGlance.swoosh, swipeWarning.swoosh],
   labels: [
     label({
       text: 'WATCHING: NO GRAB',
@@ -586,30 +619,48 @@ const PICK_LOOP = 10600;
 const PICK_Y = 300;
 /** The thief arrives to find the shopper facing them: PICKPOCKET greyed until they turn (C5). */
 const PICK_AT = 1500;
-const PICK_AWAY = 3100;
-/** The thief holds PICKPOCKET and walks with the shopper (C4 D6), then the shopper turns: caught (D4). */
-const PICK_WALK_FROM = 3400;
-const PICK_WALK_TO = 5600;
-const PICK_DONE = PICK_WALK_FROM + balance.pickpocket.holdMs;
-const PICK_TURN = 7200;
+const PICK_AWAY = 2800;
+/** First hold, walking with the shopper (C4 D6), who stops to warn before turning (F3). */
+const PICK_FIRST = 3000;
+const PICK_WARN = 3600;
+const PICK_RELEASE = 4400;
+const pickGlance = glance(
+  'shopper',
+  'citizen',
+  'right',
+  pt(367, PICK_Y),
+  pt(243, PICK_Y),
+  'clear',
+  PICK_WARN,
+);
+/** The shopper found nothing and walks on; the second hold runs to the end. */
+const PICK_AGAIN = pickGlance.end;
+const PICK_STOP = PICK_AGAIN + 1600;
+const PICK_DONE = PICK_AGAIN + balance.pickpocket.holdMs;
 const pickShopper = path([
   [0, 196, PICK_Y],
   [PICK_AT, 302, PICK_Y],
-  [PICK_WALK_FROM, 302, PICK_Y],
-  [PICK_WALK_TO, 540, PICK_Y],
+  [PICK_FIRST, 302, PICK_Y],
+  [PICK_WARN, 367, PICK_Y],
+  [PICK_AGAIN, 367, PICK_Y],
+  [PICK_STOP, 540, PICK_Y],
 ]);
 const pickThief = path([
   [0, -45, PICK_Y],
   [PICK_AT, 178, PICK_Y],
-  [PICK_WALK_FROM, 178, PICK_Y],
-  [PICK_WALK_TO, 416, PICK_Y],
+  [PICK_FIRST, 178, PICK_Y],
+  [PICK_WARN, 243, PICK_Y],
+  [PICK_AGAIN, 243, PICK_Y],
+  [PICK_STOP, 416, PICK_Y],
 ]);
+const pickWalking = (t: number): boolean =>
+  (t >= PICK_FIRST && t < PICK_WARN) || (t >= PICK_AGAIN && t < PICK_STOP);
 
 const pickpocket: RulesScript = {
   ...EMPTY,
   id: 'pickpocket',
   loopMs: PICK_LOOP,
-  stillMs: 4500,
+  stillMs: 4100,
   actors: [
     citizen('shopper', OUTFITS.a, {
       pos: pickShopper,
@@ -619,10 +670,11 @@ const pickpocket: RulesScript = {
         // Turned to the thief: a start is refused (C5).
         step(PICK_AT, 'left', 'idle'),
         step(PICK_AWAY, 'right', 'idle'),
-        step(PICK_WALK_FROM, 'right', 'walk'),
-        step(PICK_WALK_TO, 'right', 'idle'),
-        // He turns to face the thief: that is a catch (D4).
-        step(PICK_TURN, 'left', 'idle'),
+        step(PICK_FIRST, 'right', 'walk'),
+        // Wind-up, look, and back: the thief let go in time.
+        ...pickGlance.steps,
+        step(PICK_AGAIN, 'right', 'walk'),
+        step(PICK_STOP, 'right', 'idle'),
       ],
     }),
     citizen('thief', OUTFITS.thief, {
@@ -631,13 +683,16 @@ const pickpocket: RulesScript = {
       steps: [
         step(0, 'right', 'walk'),
         step(PICK_AT, 'right', 'idle'),
-        step(PICK_WALK_FROM, 'right', 'walk'),
-        step(PICK_WALK_TO, 'right', 'pickpocket'),
+        step(PICK_FIRST, 'right', 'walk'),
+        step(PICK_WARN, 'right', 'pickpocket'),
+        step(PICK_RELEASE, 'right', 'idle'),
+        step(PICK_AGAIN, 'right', 'walk'),
+        step(PICK_STOP, 'right', 'pickpocket'),
         step(PICK_DONE, 'right', 'idle'),
       ],
     }),
   ],
-  fx: [{ t: PICK_TURN, kind: 'alertBang', at: { actor: 'shopper', attach: 'head-top' } }],
+  fx: [pickGlance.swoosh],
   coins: [{ t: PICK_DONE, from: { actor: 'shopper' }, to: { actor: 'thief' }, ms: 600 }],
   labels: [
     label({
@@ -651,32 +706,57 @@ const pickpocket: RulesScript = {
     label({
       text: 'WALK WITH THEM',
       at: pt(300, 110),
-      from: PICK_WALK_FROM,
-      to: PICK_WALK_TO,
+      from: PICK_FIRST,
+      to: PICK_WARN,
       size: 26,
       tone: 'travertine',
     }),
-    label({ text: '+6', at: pt(500, 130), from: 6300, to: 6900, size: 28, tone: 'gold' }),
     label({
-      text: 'FACES YOU = CAUGHT',
+      text: 'LET GO!',
       at: pt(300, 110),
-      from: PICK_TURN,
-      to: 10100,
-      size: 26,
+      from: PICK_WARN + 100,
+      to: pickGlance.lookEnd,
+      size: 28,
       tone: 'danger',
+    }),
+    label({
+      text: 'TRY AGAIN',
+      at: pt(300, 110),
+      from: PICK_AGAIN,
+      to: PICK_DONE,
+      size: 26,
+      tone: 'travertine',
+    }),
+    label({
+      text: '+6',
+      at: pt(500, 130),
+      from: PICK_DONE + 300,
+      to: PICK_DONE + 1200,
+      size: 28,
+      tone: 'gold',
     }),
   ],
   phone: {
     state: (t) => {
-      const walking = t < PICK_AT;
-      const watched = t >= PICK_AT + balance.pickpocket.watchedAfterMs && t < PICK_AWAY;
+      const approaching = t < PICK_AT;
+      // The real phone's notice delay; a wind-up doesn't grey it (§6.8).
+      const notice = balance.pickpocket.watchedAfterMs;
+      const watched =
+        (t >= PICK_AT + notice && t < PICK_AWAY) ||
+        (t >= pickGlance.windupEnd + notice && t < pickGlance.lookEnd);
       const shown = watched || (t >= PICK_AWAY && t < PICK_DONE + 500);
+      const holding = (t >= PICK_FIRST && t < PICK_RELEASE) || (t >= PICK_AGAIN && t < PICK_DONE);
+      const first = hold(
+        PICK_FIRST,
+        PICK_RELEASE,
+        (PICK_RELEASE - PICK_FIRST) / balance.pickpocket.holdMs,
+      );
       return ctl({
-        highlight: walking ? 'stick' : 'main',
-        stick: walking || (t >= PICK_WALK_FROM && t < PICK_WALK_TO) ? pt(0.8, 0) : NO_STICK,
-        press: walking ? 'stick' : t >= PICK_WALK_FROM && t < PICK_DONE ? 'main' : null,
+        highlight: approaching ? 'stick' : 'main',
+        stick: approaching || pickWalking(t) ? pt(0.8, 0) : NO_STICK,
+        press: approaching ? 'stick' : holding ? 'main' : null,
         main: shown ? 'PICKPOCKET' : '',
-        hold: hold(PICK_WALK_FROM, PICK_DONE, 1)(t),
+        hold: t < PICK_AGAIN ? first(t) : hold(PICK_AGAIN, PICK_DONE, 1)(t),
         watched,
       });
     },
@@ -708,6 +788,15 @@ const D_GRAB = 7300;
 // A quick grab: done before he turns back at 9000 (SPEC §6.19, #47).
 const D_GRABBED = D_GRAB + balance.grab.baseMs;
 const dPack = pt(D_YOU.x - 6, D_YOU.y - 66);
+/** He warns at the shelf, his last 1200 ms there; the grab's bar fills first (F1). */
+const D_BACK = 9000;
+const distractWarning = turnWarning(
+  'merchant',
+  'back',
+  dMerchant,
+  distractStage.at(0.5),
+  D_BACK - balance.merchants.windupMs,
+);
 
 const distract: RulesScript = {
   ...EMPTY,
@@ -730,16 +819,17 @@ const distract: RulesScript = {
             ? 0
             : t < D_SHELF + 600
               ? phase(t, D_SHELF, D_SHELF + 600)
-              : t < 9000
+              : t < D_BACK
                 ? 1
-                : 1 - phase(t, 9000, 9600),
+                : 1 - phase(t, D_BACK, D_BACK + 600),
       },
       steps: [
         step(0, 'front', 'idle'),
         step(D_SHELF, 'back', 'walk'),
         step(D_SHELF + 600, 'back', 'idle'),
-        step(9000, 'front', 'walk', { hold: 'wine-amphora' }),
-        step(9600, 'front', 'idle', { hold: null }),
+        distractWarning.step,
+        step(D_BACK, 'front', 'walk', { hold: 'wine-amphora' }),
+        step(D_BACK + 600, 'front', 'idle', { hold: null }),
       ],
     },
     citizen('shopper', OUTFITS.b, {
@@ -793,6 +883,7 @@ const distract: RulesScript = {
             ),
     },
   ],
+  fx: [distractWarning.swoosh],
   coins: [
     {
       t: 1380,

@@ -2,6 +2,7 @@
 // loop without a pop, and a phone panel that highlights exactly the controls the card declares.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { balance } from '../../../../content/balance';
 import { RULES_COPY } from '../../../../content/rules';
 import { EFFECT_FRAMES } from '../../../render/effectFrames';
 import { RULES_SCRIPTS } from '../scripts';
@@ -167,6 +168,36 @@ describe('scene scripts', () => {
     expect(state(1600).watched).toBe(false); // the notice delay
     expect(state(2500)).toMatchObject({ main: 'PICKPOCKET', press: null, watched: true });
     expect(state(4000)).toMatchObject({ press: 'main', watched: false });
+  });
+
+  // Every merchant turn that would show him someone at his counter winds up first (§6.6, §11 #51).
+  it.each([
+    ['denarii', 1, 8800],
+    ['swipe', 2, 9200],
+    ['distract', 4, 9000],
+  ] as const)('F1: %s warns before the merchant turns back, with no look', (_id, i, turn) => {
+    const s = RULES_SCRIPTS[i]!;
+    const steps = s.actors.find((a) => a.id === 'merchant')!.steps;
+    const at = steps.findIndex((x) => x.t === turn);
+    const warning = steps[at - 1]!;
+    expect(warning.t).toBe(turn - balance.merchants.windupMs);
+    expect(warning.clip).toMatch(/^glanceShoulder/);
+    expect(warning.view).toBe(steps[at - 2]!.view); // body still
+    expect(s.fx.some((c) => c.kind === 'glanceSwoosh' && c.t === warning.t)).toBe(true);
+  });
+
+  it('F3: the shopper winds up, the thief lets go, and only then do they look', () => {
+    const s = RULES_SCRIPTS[3]!;
+    const shopper = s.actors.find((a) => a.id === 'shopper')!;
+    const warn = shopper.steps.find((x) => x.clip!.startsWith('glanceShoulder'))!;
+    const look = shopper.steps.find((x) => x.clip === 'glanceStare')!;
+    expect(look.t - warn.t).toBe(balance.npcGlance.windupMs);
+    const letGo = s.labels.find((l) => l.text === 'LET GO!')!;
+    expect(letGo.from).toBeGreaterThan(warn.t);
+    expect(s.phone!.state(warn.t + 100).press).toBe('main');
+    for (let t = look.t; t < look.t + balance.npcGlance.lookMs; t += 50)
+      expect(s.phone!.state(t).press, `at ${t}`).toBeNull();
+    expect(s.phone!.state(s.coins[0]!.t - 50).press).toBe('main');
   });
 
   it('E3: the drawn phone says what the real phone says', () => {

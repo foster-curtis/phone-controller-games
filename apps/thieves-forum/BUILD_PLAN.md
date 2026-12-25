@@ -1418,7 +1418,7 @@ Rules:
   - [x] User re-approved C3 (redesign copy)
   - [x] TF15-fix-4: Distract card copy + scene for the Ask about rule (no safe grab, caught on turn-back; §11 #47)
   - [x] TF15-fix-5: How to play cards 3–4 for the no-start rule (E2, E3)
-  - [ ] TF15-fix-6: How to play cards 4–5 show the turn warning (F1, F3)
+  - [x] TF15-fix-6: How to play cards 4–5 show the turn warning (F1, F3)
 - **TF16**
   - [x] Walk-on joins, takeover, leave, waiting joins + tests
   - [x] Round transition + 3 rounds + podium + Play again
@@ -1976,6 +1976,9 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF19] finding (not fixed, `ui/podium.ts` and the stage are TF18's): `PodiumScene.setCelebrate(true)` runs on every TV render (10 Hz) and resets the burst timer, so fireworks burst about every 120 ms instead of 650 ms and confetti restarts each time; the stage also keeps bursting after Play again, unseen. Fix: return early from `setCelebrate` when nothing changed, and stop it when the podium leaves. Until then the sound is held to one per 600 ms (`FIREWORK_GAP_MS`) and only while the podium shows.
 - [TF19] finding (audio-kit, not edited): `MusicHost.stop(fadeMs)` ramps from Tone's look-ahead (0.1 s on) but stops the song `fadeMs` after the call, so an 800 ms fade is cut at about 12% level. Quiet, but listen for it at C6.
 - [TF18-fix-1] decision: the [TF19] `setCelebrate` finding is fixed in `scene/podium.ts`: it acts only on a change, and the stage stops the celebration once its canvas is off the page (any route off the podium), because `tvUi.ts` has no leave call. `FIREWORK_GAP_MS` and the sound callback are unchanged.
+- [TF15-fix-6] decision: card 4's scene follows the §6.19 outline: the first hold is let go on the shopper's wind-up, they look, turn back and walk on, and a second hold completes (was: a hold completes, then they turn with no tell and "FACES YOU = CAUGHT").
+- [TF15-fix-6] decision: cards 2 and 3 also turned a merchant onto a player at his counter with no tell, so both now warn first (card 3's customer leaves sooner to fit it).
+- [TF15-fix-6] decision: card 5 has no LET GO!: its bar fills during the warning, before he turns, which §6.6 allows.
 
 ## 9. Final handoff (and early setup)
 

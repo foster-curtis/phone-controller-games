@@ -42,7 +42,7 @@ export const RULES_COPY: readonly RulesCopy[] = [
   {
     id: 'pickpocket',
     title: 'Pickpocket',
-    body: "Get behind someone and hold PICKPOCKET, walking with them (greyed while they watch). If they or a shopper nearby face you, you're caught.",
+    body: 'Get behind someone and hold PICKPOCKET, walking with them (greyed while they watch). If they, or anyone nearby, start to turn, let go!',
     controls: ['stick', 'main'],
   },
   {

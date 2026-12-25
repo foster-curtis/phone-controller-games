@@ -81,7 +81,8 @@ test("the room's first Start opens How to play; Skip goes on to the round", asyn
   for (const p of [A, B]) await expect(p.page.locator('[data-screen=roundStart]')).toBeVisible();
 });
 
-// The C5 beats on cards 3 and 4 (SPEC §6.19): greyed with its banner, then live.
+// The C5 beats on cards 3 and 4 (SPEC §6.19): greyed with its banner, then live. And every turn
+// warning (F1, F3): cards 2 to 5.
 test('cards 3 and 4 show the watched phone; screenshots for review', async ({ browser }) => {
   mkdirSync(SHOTS, { recursive: true });
   const host = await openHdHost(browser);
@@ -89,8 +90,13 @@ test('cards 3 and 4 show the watched phone; screenshots for review', async ({ br
   const leader = await joinPhone(browser, host.code, 'Ada');
   await leader.page.locator('[data-action=howToPlay]').click();
   const tv = host.page.locator('.tv-rules');
-  const beats: Record<number, number[]> = { 2: [2000, 3900, 5200], 3: [2500, 4500] };
-  for (let i = 0; i < 4; i++) {
+  const beats: Record<number, number[]> = {
+    1: [8200],
+    2: [2000, 3900, 5200, 8600],
+    3: [2500, 4100, 5200, 9100],
+    4: [8300],
+  };
+  for (let i = 0; i < 5; i++) {
     await expect(tv).toHaveAttribute('data-card', String(i));
     await expect(sceneSlot(host.page).locator('canvas')).toBeVisible();
     await seekStill(host.page);
