@@ -1350,7 +1350,7 @@ Rules:
   - [x] TF17-fix-2: rerun the report on the §11 #47 rules and values, confirm no method > 70% (four still flagged, fixes proposed)
   - [ ] User approved C4 (applied values + rerun report)
   - [x] TF17-fix-3: rerun the report on the §11 #48 rules (grab +500 ms, random turn-back), bots can't know the turn-back, harness grab times from its content, pickpocket and Catch! drops explained; fees kept until C5
-  - [ ] TF17-fix-4: bots under the C5 rules, report rerun (E1, E2)
+  - [x] TF17-fix-4: bots under the C5 rules, report rerun (E1, E2)
 - **TF18**
   - [x] HUD, hands-up, reveal and podium sequences, title + fixtures + e2e (TF16 outfit wiring merged)
   - [x] Merged to `thieves-forum` and pushed
@@ -1845,6 +1845,12 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF15-fix-5] decision: card 3 and 4 copy is shorter than the §6.19 outline's draft, because the draft passes the 160-character limit (card 3) and four TV lines shrink the scene; the meaning is the same.
 - [TF15-fix-5] decision: card 3's scene is greyed while he faces the thief, then a first grab let go on a glance's wind-up (greyed again during the look), then a second that completes; card 4's starts with the shopper facing the thief (greyed after the notice delay) before they turn and walk. Banner strings are repeated in `scene/rules/types.ts` (the host can't import the controller); a test pins them to the controller's.
 - [TF15-fix-5] decision: other scenes the C5 rules or timings made wrong are fixed too: the merchant's back is turned while the item goes on cards 2 and 7 and as card 6 opens (no grab starts while he sees you), card 6's glance starts earlier so he still shouts before the thief bolts, and card 5's grab lasts `grab.baseMs`.
+- [TF17-fix-4] decision: bots read the stall view's `watched` (the phone's greyed GRAB) instead of guessing his front arc, so `arcErrDeg` is gone and no grab starts while he sees them; a refused press goes back to waiting. Pickpockets needed no change: a bot presses only behind the victim, outside its front arc. Everything else in the player model is unchanged, so before and after compare like with like.
+- [TF17-fix-4] decision: "low, middle, high" = skill 0.2, 0.5, 0.8 with the same bots and seeds 1–20; the script plays all three (`--no-c5` skips the extra two), and a method is judged against ~70% at each skill and over the three together, because the brief asks per skill. The before columns (`fourthReport.ts`) are a rerun of `228bafc` with the new read-only tallies; its skill 0.5 rows match the published fourth report. The "Since the third report" section is dropped for the new one.
+- [TF17-fix-4] decision: restock and commotion windows are measured on every trip, with or without a thief there (longest time a customer at three counter spots is neither in his front arc nor looked at, and which free items would fit), because bots use them too rarely to judge.
+- [TF17-fix-4] finding (for the user, nothing applied): by the bots, stealing did not get easier at C5 (three skills: counter 51 → 44%, back shelf 24 → 20%, Ask about 55 → 50%, pickpocket 46 → 44%). Glance catches fell a lot, but about 9 in 10 catches come from him or the victim turning round, with no warning, and longer holds give that more time. Grab base 1200 ms with a 2200 ms pickpocket is back at about the pre-C5 level (53 / 20 / 58 / 47%).
+- [TF17-fix-4] finding: the `[TF0-fix-5]` restock point holds: no look lands on any of 3580 trips, so a counter grab begun as he leaves is safe (it was before C5 too), but a player was at the counter for only 125 of them, and grabs begun while he was out succeed 8% of 13. Its back shelf now opens for less time than the shortest shelf grab takes. Proposed fix (tested, not applied): he doesn't set off while anyone browses his counter.
+- [TF17-fix-4] decision: no changeset: bots, report and script only, as TF17.
 
 ## 9. Final handoff (and early setup)
 

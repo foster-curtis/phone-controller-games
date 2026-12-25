@@ -1,5 +1,5 @@
-// Economy harness (SPEC §7 fee rule, §12.9; BUILD_PLAN TF17, TF17-fix-1): seeded bots play whole matches
-// headless under the C4 rules, at the balance sheet's round length (210 s), and the balance report is written to `docs/economy-report.md` (Markdown, with the report's JSON at
+// Economy harness (SPEC §7 fee rule, §12.9; BUILD_PLAN TF17, TF17-fix-1, TF17-fix-4): seeded bots play whole matches
+// headless under the C5 rules, at the balance sheet's round length (210 s), and the balance report is written to `docs/economy-report.md` (Markdown, with the report's JSON at
 // its end; `--json <path>` also writes the JSON on its own). A report, not a gate: it exits 0 whatever
 // the numbers say, and non-zero only on a bad argument or a crash.
 //
@@ -8,12 +8,14 @@
 // Options: --players N (2–8), --seeds N (matches; seeds --seed-from … +N−1, default 1), --rounds N
 // (default the balance sheet's 3), --skill a[,b…] (cycled over the players), --bots preset[,…]
 // (cycled; presets: balanced, thief, pickpocket, trader, watcher), --weights grab=3,tip=0,… (applied
-// over every bot's preset weights), --seconds N (round length), --out <md>, --json <path>.
+// over every bot's preset weights), --seconds N (round length), --out <md>, --json <path>, --no-c5 (skip
+// the before/after C5 sections, which play the same seeds at skills 0.2, 0.5 and 0.8 as well).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONTENT } from '../src/content';
 import { parseWeights, PRESET_WEIGHTS, type BotSpec } from '../src/host/sim/bots';
+import { buildC5, c5Markdown, SKILLS } from '../src/host/sim/bots/c5';
 import { runHarness } from '../src/host/sim/bots/harness';
 import { buildReport, reportMarkdown } from '../src/host/sim/bots/report';
 
@@ -58,13 +60,27 @@ async function main(): Promise<void> {
     };
   });
   const seeds = Array.from({ length: count }, (_, i) => from + i);
-  const run = runHarness({ players, seeds, rounds, bots, roundMs: seconds * 1000 });
+  const play = (skill?: number) =>
+    runHarness({
+      players,
+      seeds,
+      rounds,
+      bots: skill === undefined ? bots : bots.map((s) => ({ ...s, skill })),
+      roundMs: seconds * 1000,
+    });
+  const run = play();
   const report = buildReport(run);
+  // Before and after C5: the same seeds at each skill (the main run is reused where it has that skill).
+  const c5 = process.argv.includes('--no-c5')
+    ? null
+    : buildC5(
+        new Map(SKILLS.map((k) => [k, bots.every((s) => s.skill === k) ? run : play(k)] as const)),
+      );
   const command = `pnpm --filter @pcg/thieves-forum exec tsx scripts/economy.ts ${process.argv
     .slice(2)
     .join(' ')}`.trim();
-  const json = JSON.stringify(report, null, 2);
-  const md = `${reportMarkdown(report, command)}\n## Data (JSON)\n\n\`\`\`json\n${json}\n\`\`\`\n`;
+  const json = JSON.stringify(c5 ? { ...report, c5 } : report, null, 2);
+  const md = `${reportMarkdown(report, command, c5 ? c5Markdown(c5) : [])}\n## Data (JSON)\n\n\`\`\`json\n${json}\n\`\`\`\n`;
   const out = resolve(arg('out') ?? resolve(APP, 'docs/economy-report.md'));
   // Prettier keeps the committed report passing `format:check`; formatting is layout only.
   const prettier = await import('prettier');

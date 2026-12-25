@@ -1,18 +1,19 @@
-// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1, TF17-fix-2): one seeded policy per bot spec
+// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1–4): one seeded policy per bot spec
 // that plays a round through the same `PlayerInput` and `SimCommand`s as a phone (SPEC §12.5). It plays
-// the C4 rules (SPEC §6.6–§6.10, §11 #39–#47):
+// the C4 and C5 rules (SPEC §6.6–§6.10, §11 #39–#49):
 // - Stall grabs only in a window a player could see on the TV (§6.6, §6.7): the merchant serving
 //   another customer (counter and back shelf), his back turned at the shelf, out from behind the
-//   counter (commotion, restock, called away; back shelf open), or not facing the bot; never while he
-//   faces or attends it. It reads his facing with a skill-dependent error (some grabs land in his front
-//   arc and are caught at once) and lets go of a grab a reaction time after a glance wind-up starts
-//   (sometimes late). While he serves another customer or is out, it times grabs to his glance rhythm
-//   (2–4 s, §11 #47) once it has seen a glance. Given the merchant's dialog it may Ask about a
+//   counter (commotion, restock, called away; back shelf open), or not facing the bot. While
+//   he sees it GRAB is greyed on its phone (§6.17, §11 #49) and it waits: no misread of his facing. A
+//   press that races that state is refused and it tries again. It lets go of a grab a reaction time
+//   after a glance wind-up starts (sometimes late). While he serves another customer or is out, it times
+//   grabs to his glance rhythm (3–5 s, §11 #47, #49) once it has seen a glance. Given the merchant's dialog it may Ask about a
 //   back-shelf item, else it answers "Just browsing". During any Ask about fetch (its own or another
 //   customer's) it races his turn-back: only a counter grab it judges done before he turns (no safe
 //   grab, §11 #47), with a skill-dependent misjudgement of the time left.
 // - Pickpockets walk with the victim while holding (§6.8): the stick keeps the thief behind the victim
-//   within reach, matching the victim's velocity, and lets go on the victim's glance wind-up.
+//   within reach, matching the victim's velocity, and lets go on the victim's glance wind-up. It presses
+//   only behind the victim (the live button), so never on one who sees it (§11 #49).
 // - Coin tosses set up a pickpocket on the shopper who claims the coin (§6.9: coins attract shoppers,
 //   never merchants); with no claimant the bot picks its coin back up. Free bots pick up lying coins.
 // - It buys and sells (§6.4), acts on thefts it noticed (Tip guard or Catch!, §6.13) and runs from
@@ -28,7 +29,7 @@ import { pickableCoin, pickerOf } from '../distractions';
 import { atPawnbroker, economy, isShopper, pawnStall } from '../economy';
 import { ECONOMY_TUNING } from '../economy/tuning';
 import { dist } from '../geometry';
-import { attending, browsingStall, inFrontArc as merchantArc, servingOther } from '../merchants';
+import { attending, browsingStall, servingOther } from '../merchants';
 import { npcSpeedRange, playerSpeed } from '../movement';
 import { customerSpot, findPath, navGraph } from '../nav';
 import { pickpocket } from '../pickpocket';
@@ -82,8 +83,6 @@ type Task =
       beatUntil: Tick;
       /** Gives up waiting for a window at this tick. */
       patienceUntil: Tick;
-      /** How far off the bot's read of the merchant's front arc is this visit, degrees. */
-      arcErr: number;
       /** Asks about a shelf item if he comes to serve it. */
       askPlan: boolean;
       answered: boolean;
@@ -97,7 +96,7 @@ type Task =
       timeErr: number;
       /**
        * TF17-fix-3 (§11 #48): the Ask about turn-back it bets on this visit, ms after the fetch began.
-       * The real one is rolled per ask (0.5–3 s) and can't be known; this is a guess in that range.
+       * The real one is rolled per ask (0.9–3.4 s) and can't be known; this is a guess in that range.
        */
       askGuessMs: number;
       hold: HoldPhase;
@@ -357,19 +356,12 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
   }
 
   /**
-   * A window to grab in, as a player reads the TV: never while he shouts, glances, or deals with the
-   * bot; while he serves another customer, any time (his instant catch is off, §6.6); otherwise only
-   * when the bot thinks it is outside his front arc (read with this visit's error).
+   * A window to grab in: GRAB is live on the phone (`watched` is the stall view's: he sees the bot, §6.17,
+   * §11 #49), and on the TV he isn't shouting, glancing (a wind-up allows a start, but it would be let go
+   * of at once) or dealing with the bot.
    */
-  function window(m: Merchant, me: Character, arcErr: number): boolean {
-    if (m.shouting !== null || m.glance !== null || onMe(m, me)) return false;
-    // Turned back from an Ask about fetch, he watches the counter again (§11 #47): his arc decides.
-    const t = m.desk?.task;
-    const turnedBack = t?.k === 'fetch' && t.phase === 'bring' && t.until !== undefined;
-    if (servingOther(m, me.id) && !turnedBack) return true;
-    const arc = Math.max(0, b.merchants.frontArcDeg + arcErr);
-    return !merchantArc(m, me.x, me.y, arc);
-  }
+  const window = (m: Merchant, me: Character, watched: boolean): boolean =>
+    !watched && m.shouting === null && m.glance === null && !onMe(m, me);
 
   // ---- choosing a task ---------------------------------------------------------------------------
 
@@ -402,7 +394,6 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       until: w.tick + ticks(T.walkTimeoutMs),
       beatUntil: 0,
       patienceUntil: 0,
-      arcErr: (rng.next() * 2 - 1) * T.arcErrDeg * (1 - skill),
       askPlan: rng.next() < T.askChance,
       answered: false,
       askedAt: -1,
@@ -639,8 +630,10 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     if (tick < task.beatUntil) return 'wait';
     const view = stalls.view(w, task.stall, me.id, content);
     // Ask about window (§11 #47): no safe grab; only a counter item it judges done before he turns.
-    // His turn-back is random (0.5–3 s, §11 #48), so it bets on its guess for this visit (TF17-fix-3).
+    // His turn-back is random (0.9–3.4 s, §11 #48, #49), so it bets on its guess for this visit (TF17-fix-3).
+    const watched = view.watched === true;
     if (asking) {
+      if (watched) return tick >= task.patienceUntil ? 'leave' : 'wait';
       const react = T.askStartMs.max - (T.askStartMs.max - T.askStartMs.min) * skill;
       if (tick < task.askSeenAt + ticks(react)) return 'wait';
       const left = (task.askSeenAt - tick) * STEP_MS + task.askGuessMs - STEP_MS;
@@ -649,8 +642,8 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
       grabFrom(w, player, task, tiles, rng, cmds);
       return 'hold';
     }
-    if (!window(m, me, task.arcErr)) return tick >= task.patienceUntil ? 'leave' : 'wait';
-    // His glance rhythm while he serves another customer or is out (2–4 s, §11 #47): once it has seen
+    if (!window(m, me, watched)) return tick >= task.patienceUntil ? 'leave' : 'wait';
+    // His glance rhythm while he serves another customer or is out (3–5 s, §11 #47, #49): once it has seen
     // a glance this visit, only a grab it judges done before the next one's look lands.
     let fit: number = T.maxGrabMs;
     const serving = servingOther(m, me.id);
@@ -752,7 +745,11 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
           task.hold.releaseAt = tick + reactTicks(rng);
         const r = runHold(w, me, task.hold);
         hold = r.bit;
-        if (r.done) {
+        if (r.done && !task.hold.seen) {
+          // Refused (§11 #49: he turned to it as it pressed): its bar reset, so it looks again and waits.
+          task.phase = 'wait';
+          task.beatUntil = tick + ticks(between(rng, T.browseBeatMs));
+        } else if (r.done) {
           if (rng.next() < T.againChance && packOf(w, me).weight < b.match.packCapacity) {
             task.phase = 'wait';
             task.beatUntil = tick + ticks(between(rng, T.browseBeatMs));

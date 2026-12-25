@@ -2,7 +2,7 @@
 // D16 a method succeeding more than ~70% is flagged with a fix while risky and legal ones aren't; a bot
 // pickpocket hold walks with a moving victim to completion. TF17-fix-2 (§11 #47): the Ask about window
 // is booked as its own method, and the report judges the values. TF17-fix-3 (§11 #48): the report
-// compares with the third report, breaks down pickpocket and Catch!, and states the kept fees.
+// breaks down pickpocket and Catch!, and states the kept fees.
 import { rngStream } from '@pcg/game-kit';
 import { describe, expect, it } from 'vitest';
 import { harness, holdIn, phoneOf, UPPER_Y } from '../../pickpocket/__tests__/fixtures';
@@ -19,6 +19,17 @@ import {
   proposeFees,
   reportMarkdown,
 } from '../report';
+
+const trip = () => ({
+  trips: 0,
+  withPlayer: 0,
+  spots: 0,
+  unseenMs: 0,
+  outUnseenMs: 0,
+  looked: 0,
+  counter: { tiles: 0, fits: 0 },
+  shelf: { tiles: 0, fits: 0 },
+});
 
 /** A one-player run with the given method tallies (the rest zero), for the report's flags. */
 function runWith(tallies: Partial<Record<Method, Partial<MethodTally>>>): HarnessRun {
@@ -73,6 +84,10 @@ function runWith(tallies: Partial<Record<Method, Partial<MethodTally>>>): Harnes
           takes: { npc: 0, npcCoins: 0, player: 0, playerCoins: 0 },
           pocketPots: { n: 0, coins: 0, proRata: 0 },
           catches: { right: 0, late: 0, innocent: 0, npc: 0, lateMs: 0 },
+          spotted: {
+            grab: { warned: 0, unwarned: 0, other: 0 },
+            pickpocket: { warned: 0, unwarned: 0, other: 0 },
+          },
         },
       },
     ],
@@ -87,6 +102,7 @@ function runWith(tallies: Partial<Record<Method, Partial<MethodTally>>>): Harnes
           spot: { started: 0, escaped: 0, caught: 0 },
           alert: { started: 0, escaped: 0, caught: 0 },
         },
+        trips: { restock: trip(), commotion: trip() },
         series: [],
       },
     ],
@@ -201,20 +217,19 @@ describe('TF17-fix-2: the Ask about window and the second-report comparison (SPE
     expect(methodOf(merchant(npcFetch), thief, item, CONTENT)).toBe('counter:serving');
   });
 
-  it('says whether the applied §7 values still fit the rule, and that the user kept them (§11 #48)', () => {
+  it('says whether the applied §7 values still fit the rule, and advises keeping them (§11 #48)', () => {
     expect(feeVerdict(proposeFees(17, 20, 10))).toMatch(/still fit/);
     expect(feeVerdict(proposeFees(13.7, 20, 10))).toMatch(/would now propose tip fee 4 d/);
     expect(feeVerdict(proposeFees(6.9, 9, 10))).toContain(KEPT_NOTE);
-    expect(KEPT_NOTE).toMatch(/5 d.*6 d.*4–10 d.*C5/);
+    expect(KEPT_NOTE).toMatch(/keep.*5 d.*6 d.*4–10 d/);
   });
 
-  it('the Markdown compares every method with the third report and breaks down pickpocket and Catch!', () => {
+  it('the Markdown compares the fees with the fourth report and breaks down pickpocket and Catch!', () => {
     const md = reportMarkdown(
       buildReport(runWith({ askWindow: { attempts: 20, success: 12, gained: 120 } })),
       'test',
     );
-    expect(md).toContain('## Since the third report');
-    expect(md).toMatch(/Ask about window grab\*\* \| 91% \| \*\*60%\*\*/);
+    expect(md).toMatch(/Tip-off fee \| 5 d \| 2 d/);
     expect(md).toContain('## Pickpocketing and Catch!, looked into');
     expect(md).toMatch(/Pots booked to it \(count, coins\) \| 119, 1084 d \| 152, 1035 d/);
     expect(md).toContain(KEPT_NOTE);

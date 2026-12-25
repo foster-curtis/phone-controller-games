@@ -1,5 +1,5 @@
-// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1, TF17-fix-2, TF17-fix-3). Not §7 values: these model how
-// a person plays (reaction times, how well they read the merchant's facing, how often they notice a
+// Economy-harness bot tuning (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1–4). Not §7 values: these model how
+// a person plays (reaction times, how well they read the merchant's rhythm, how often they notice a
 // theft on the TV, how long they take to tap), so the report shows them as its inputs. Bots never run
 // in a real match (SPEC §6.1).
 
@@ -15,7 +15,8 @@ export const BOT_TUNING = {
   replanMove: 0.6,
   /**
    * Reaction to a glance wind-up aimed at the bot's steal, ms: `max − (max − min) × skill`, plus a
-   * uniform jitter of ± `reactJitterMs`. Wind-ups are 700 ms (balance), so skill 0.5 mostly lets go.
+   * uniform jitter of ± `reactJitterMs`. Wind-ups are 1200 ms (balance, SPEC §11 #49),
+   * so skill 0.5 nearly always lets go in time.
    */
   reactMs: { min: 250, max: 950 },
   reactJitterMs: 150,
@@ -25,12 +26,6 @@ export const BOT_TUNING = {
   browseBeatMs: [500, 1800] as const,
   /** How long a thief waits at a counter for a window before giving up, ms (C4 rules, §6.6). */
   patienceMs: [8000, 20_000] as const,
-  /**
-   * Reading the merchant's facing on the TV (SPEC §6.6 front arc): the bot judges "he's facing me" with
-   * an arc off by up to ± `arcErrDeg` × (1 − skill), drawn once per visit, so an unskilled thief now and
-   * then grabs inside his real arc (caught at once) or passes up a safe window.
-   */
-  arcErrDeg: 40,
   /** Chance per visit that a thief who gets the merchant's dialog asks about a back-shelf item. */
   askChance: 0.6,
   /** Grabs longer than this are skipped (too exposed), ms. */
@@ -41,7 +36,7 @@ export const BOT_TUNING = {
    */
   timeErr: 0.4,
   /**
-   * The Ask about turn-back is rolled per ask in 0.5–3 s (TF17-fix-3, SPEC §11 #48) and nobody can know
+   * The Ask about turn-back is rolled per ask in 0.9–3.4 s (TF17-fix-3, SPEC §11 #48, #49) and nobody can know
    * it: each counter visit the bot bets he turns back at a fraction of that range drawn uniformly in
    * `min` … `max − skillCut × skill` (a skilled player bets more cautiously), and starts only a counter
    * grab that its bet says finishes first. `timeErr` no longer applies to it.
