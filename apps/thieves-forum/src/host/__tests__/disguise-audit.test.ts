@@ -210,11 +210,8 @@ describe('disguise audit: a whole round with 8 players', () => {
     expect([...a.browsePoses].filter((p) => !p.startsWith('glance'))).toEqual(['browse']);
   });
 
-  // KNOWN LEAK (BUILD_PLAN §8 [TF21]): `poseFor` (sim/movement.ts) has no case for a GRAB hold, so the
-  // thief drops from `browse` to `idle` for exactly as long as they hold (SPEC §6.6 "browsing and
-  // stealing look identical", §6.11). `it.fails` passes while it's broken: once it's fixed this test
-  // goes red, and `.fails` comes off.
-  it.fails('a GRAB hold looks like browsing', () => {
+  // Step by step against a twin that only browses: `sim/__tests__/grab-look.test.ts`.
+  it('a GRAB hold looks like browsing', () => {
     expect([...a.grabPoses]).toEqual(['browse']);
   });
 });

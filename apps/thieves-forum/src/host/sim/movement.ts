@@ -112,11 +112,30 @@ export const POSE_OVERRIDES: ((c: Character) => PoseId | null)[] = [];
  */
 export const TURN_HOOKS: ((ctx: StepContext, c: Character) => void)[] = [];
 
-function poseFor(c: Character, speed: number): PoseId {
+/** Where a customer at a counter faces (the same heading the merchants step gives a browsing player). */
+const FACE_COUNTER = -Math.PI / 2;
+
+/**
+ * A character holding GRAB that would be browsing if it weren't: at a counter with its stick still, the
+ * rule a browsing player is held to (`autoBrowse` in merchants/). With the stick on (a press while
+ * walking, which breaks the hold on the next step) it isn't, and it walks on like anyone (SPEC §6.6,
+ * §6.11: browsing and stealing look identical; TF2-fix-5).
+ */
+function grabbing(ctx: StepContext, c: Character): boolean {
+  const a = c.activity;
+  if (a.k !== 'holding' || c.browseAt == null || c.control.k === 'npc') return false;
+  const h = ctx.world.holds.find((x) => x.id === a.hold);
+  if (h?.target.k !== 'item') return false;
+  const move = ctx.inputs.get(c.control.playerId)?.move;
+  return !move || (move.x === 0 && move.y === 0);
+}
+
+function poseFor(c: Character, speed: number, grab: boolean): PoseId {
   for (const o of POSE_OVERRIDES) {
     const p = o(c);
     if (p !== null) return p;
   }
+  if (grab) return 'browse';
   switch (c.activity.k) {
     case 'browsing':
       return 'browse';
@@ -145,13 +164,16 @@ export function stepMovement(ctx: StepContext): void {
     // The stocks slots sit inside the stocks blocker; catches pins their occupants (TF9 hook).
     if (c.activity.k !== 'stocks') collide(layout, c, !offMapAllowed(c));
     let speed = Math.sqrt(c.vx * c.vx + c.vy * c.vy);
+    const grab = grabbing(ctx, c);
+    // It came to a stop with the hold already on: it turns to the counter as a browser does.
+    if (grab && c.pose !== 'browse') c.facing = FACE_COUNTER;
     if (speed > TUNING.idleSpeed * 2) c.facing = Math.atan2(c.vy, c.vx);
     if (c.control.k === 'npc') {
       for (const hook of TURN_HOOKS) hook(ctx, c);
       speed = Math.sqrt(c.vx * c.vx + c.vy * c.vy); // a hook may have stopped it
     }
     c.gait = gaitFor(speed, b);
-    c.pose = poseFor(c, speed);
+    c.pose = poseFor(c, speed, grab);
   }
   for (const m of world.merchants) {
     m.x += m.vx * DT;
