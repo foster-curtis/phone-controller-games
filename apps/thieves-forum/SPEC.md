@@ -836,6 +836,9 @@ interface RoundStart {
   (lane centers, alley and passage mouths, entries, stall customer spots) plus steering gets NPCs around;
   guards follow the same graph on a patrol loop (upper lane → alley → lower lane → end passage). **Line of
   sight** is a segment test against the blocker rectangles; a view cone is range + half-angle + LOS.
+  Every place a body can stand has a route, touching a stall included; `nav.findRoute` is `findPath` that
+  returns null when there is none (TF2-fix-5). Two bodies passing in an alley turn aside and squeeze past
+  each other in `separation` (`TUNING.alley`), players, NPCs and guards alike.
 - **Holds (§3, §6.7, §6.8):** a hold is host state `{ id, kind, actor, target, startTick, endTick }`.
   GRAB starts when a `grab {stall, slot}` command arrives while the actor's `hold` bit is set; PICKPOCKET
   starts when the `hold` bit rises while the host's context for that phone is PICKPOCKET (the host picks

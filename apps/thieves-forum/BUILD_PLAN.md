@@ -1332,6 +1332,7 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF2-fix-3: `alleys`, `npc` and `sim` tests no longer time out under load, same assertions
   - [x] TF2-fix-4: every headless sim test file with a test over about 1 s has a 30 s limit, same assertions
+  - [x] TF2-fix-5: a GRAB hold looks like browsing; a route from any place a body can stand; nobody held up in an alley over 8 s
 - **TF3**
   - [x] Latency simulator + host hold machine + tests
   - [x] Phone estimator + catch grace + hot hands + tests
@@ -2035,6 +2036,14 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF21] finding, small (owner: TF8): standing at the ends of a counter, a bot's character is drawn from behind for about 25% of its browsing and an NPC's under 1% (NPCs face the counter's middle, so side on), and players are sometimes seen from the front (2%, NPCs never). Four probe rounds, bots only: how people stand may differ.
 - [TF21] finding, for the economy: shoppers pay a player more than they carry (`Math.max(0, purse − price)`). 5359 d of the 21353 d players earned by selling in the soak (25%) came from nowhere. A declared source in the soak, not a violation.
 - [TF21] finding, results: soak of 102 rounds (34 matches, seeds 1–34, 1.34 M steps): 0 exceptions, crowd always in its band (−3 to 0 of planned), 11 stuck and 2 money violations (all above), 2702 holds of which 454 let go and 144 gone silent mid-hold, none outliving its release. Bench: mean 0.226 ms, p99 1.27 ms, at load 0.9 on 4 cores. `tf21-full.spec.ts`: 3 of 3 runs passed, 3.8 min each.
+- [TF2-fix-5] decision: a GRAB hold is drawn as what the same character would be drawn as without it, `browse` with the stick still at a counter and the ordinary walk otherwise (`grabbing` in `sim/movement.ts`), including the turn to the counter when it stops with the hold already on. `sim/__tests__/grab-look.test.ts` plays each case beside a twin who only browses and compares every step. Left as it is: a press with the stick on brakes for the one step its hold lasts (about a pixel, gait one step early).
+- [TF2-fix-5] checked for the same gap: a refused or spent press, an open dialog and the Ask about wait all stay `browse`; a PICKPOCKET hold shows its reach, standing or walking, as the spec and TF14-fix-3 decided; a browser walking off shows one `idle` step, as an NPC does.
+- [TF2-fix-5] decision: `findPath` plans from the nearest point clear of the padding when the body or goal touches a blocker, so every place a body can stand has a route (test: about 1700 places × 5 goals both ways). A goal nobody can stand at ends beside it. The graph gains two nodes behind the stocks, a strip no lane point saw. `avoid` is dropped when nothing else leads there.
+- [TF2-fix-5] contract+: `sim/nav` `findRoute` (`findPath`, or null when there is no route) and `NavGraph.radius`; `TUNING.alley.squeeze`/`squeezeGap`. SPEC §12.3 updated.
+- [TF2-fix-5] decision: two characters or guards passing in an alley (from position and velocity, so players and NPCs alike) turn aside and squeeze past in `stepSeparation`, because 1.25 tiles is too narrow for two bodies of 0.7 and they pushed against each other for as long as both walked. NPCs still go one way at a time. It reaches marches too: 7 of 883 now end with a jump over 1.5 tiles (was 98 of 851).
+- [TF2-fix-5] decision: a shopper waiting at an alley for something inside that same alley forgets the errand when its patience runs out (it waited again and again), and standing from before the wait counts toward its 7 s cap.
+- [TF2-fix-5] decision: `scripts/soak.ts` counts a coin the pickpocket victim picks up or drops in the very step of the theft; it reported that as money from nowhere (seed 30 round 1). No limit was moved.
+- [TF2-fix-5] results: soak of 102 rounds (seeds 1–34): 1 violation (was 13), a march (seed 31 round 2, guard still 17.1 s; TF9). Longest stand 7.07 s, longest push in place 4.03 s. The long-ago loot bug (TF9) didn't come up with these seeds but is not fixed here. Crowd over 10 seeded rounds, before → after: NPCs 31.38 → 31.36, visits per round 181.7 → 185.0 (per stall within 1.1), walking speed 1.342 → 1.345 tiles/s. Bench mean 0.194 → 0.187 ms. `scripts/crowd.ts --seed 1` exits 1 before and after (live count under its band).
 
 ## 9. Final handoff (and early setup)
 
