@@ -9,7 +9,7 @@
 // carry an item forward, nod), and the `aim` page runs the over-the-shoulder glance at a target
 // that circles each merchant and citizen, with the directional swoosh arc. TF1-fix-5 (D12) adds the
 // `coin` page: citizens walk to the side of a coin, look down at it and bend to pick it up, always in
-// the side view, as the scene draws it.
+// the side view, as the scene draws it. TF20 moves the `effects` and `confetti` pages to effects.ts.
 import { balance, itemsOf, ITEMS, SHOP_IDS, type Outfit, type ShopId } from '../../content';
 import type { Vec2 } from '../../content/types';
 import { theme } from '../../shared/theme';
@@ -30,7 +30,6 @@ import type { RigSprite } from '../render/rig';
 import { itemFrame } from '../render/stall';
 import { guardTints, merchantTints } from '../render/tones';
 import {
-  EFFECT_KINDS,
   FACINGS,
   type Facing4,
   type GlanceOutcome,
@@ -40,6 +39,7 @@ import {
   type ViewId,
 } from '../render/types';
 import type { RenderWorld } from '../render/world';
+import { confettiPage, effectsPage } from './effects';
 
 export const PAGES = [
   'citizen',
@@ -157,7 +157,7 @@ function rigPage(rigId: RigId) {
 }
 
 /** A shop's stock split by default placement (counter / back shelf), 4 spots each. */
-function stockOf(shop: ShopId): { counter: (string | null)[]; shelf: (string | null)[] } {
+export function stockOf(shop: ShopId): { counter: (string | null)[]; shelf: (string | null)[] } {
   const items = itemsOf(shop);
   return {
     counter: items
@@ -288,52 +288,6 @@ function itemsPage(kit: PageKit) {
     placePiece(p, 1700, mapY + 120 + i * 200, i === 0 ? 0.9 : 3);
     addPiece(p, kit.world.layers.world);
   }
-}
-
-function effectsPage(kit: PageKit) {
-  const kinds = EFFECT_KINDS;
-  const cols = 7;
-  kinds.forEach((kind, i) => {
-    const x = 140 + (i % cols) * 260;
-    const y = 220 + Math.floor(i / cols) * 300;
-    kit.label(kind, x, y + 90, 16);
-    const fire = () =>
-      kit.world.fx.spawn(
-        kind,
-        { x, y },
-        kind === 'playerRing' ? { tint: theme.players.cobalt.fill.num } : {},
-      );
-    fire();
-    let t = 0;
-    kit.tick((dt) => {
-      t += dt;
-      if (t > 2200) {
-        t = 0;
-        fire();
-      }
-    });
-  });
-  // The coin toss: a citizen throws, the coin arcs, lands flat and glints (ART_NOTES).
-  const thrower = kit.world.rig('citizen', { view: 'side', outfit: randomOutfit(), clip: 'throw' });
-  const tx = 200;
-  const ty = 960;
-  thrower.setPosition(tx, ty);
-  kit.label('coin toss', tx + 200, ty + 10, 16);
-  let t = 0;
-  let thrown = false;
-  kit.tick((dt) => {
-    t += dt;
-    if (!thrown && t > 380) {
-      thrown = true;
-      const hand = thrower.attach('hand') ?? { x: tx, y: ty - 60 };
-      kit.world.fx.coinArc(hand, { x: tx + 380, y: ty - 4 });
-    }
-    if (t > 2600) {
-      t = 0;
-      thrown = false;
-      thrower.play('throw', { restart: true, fadeMs: 0 });
-    }
-  });
 }
 
 /**
@@ -601,30 +555,6 @@ function stocksPage(kit: PageKit) {
     t = 0;
     for (const s of occupied) s.setOccupant(randomOutfit());
   });
-}
-
-/** Confetti (SPEC §6.14; user C1 note 9): single pieces bursting and fluttering down. */
-function confettiPage(kit: PageKit) {
-  const spots = [
-    { x: 480, y: 380 },
-    { x: 960, y: 300 },
-    { x: 1440, y: 380 },
-  ];
-  spots.forEach((at, i) => {
-    let t = 2400 - i * 700;
-    kit.tick((dt) => {
-      t += dt;
-      if (t < 2400) return;
-      t = 0;
-      kit.world.fx.spawn('confetti', at);
-    });
-  });
-  kit.label(
-    'confetti: single pieces, burst up, sway, spin and flip as they fall',
-    CANVAS_W / 2,
-    90,
-    20,
-  );
 }
 
 export const PAGE_BUILDERS: Record<Exclude<PageId, 'stress'>, (kit: PageKit) => void> = {

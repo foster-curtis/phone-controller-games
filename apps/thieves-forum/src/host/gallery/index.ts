@@ -8,6 +8,7 @@ import { theme } from '../../shared/theme';
 import { ATLASES, MANIFEST } from '../render/assets';
 import { pickAtlasScale, preloadAtlases } from '../render/atlas';
 import { CANVAS_H, CANVAS_W } from '../render/camera';
+import type { EffectKind } from '../render/types';
 import { RenderWorld } from '../render/world';
 import { PAGE_BUILDERS, PAGES, type PageId, type PageKit } from './pages';
 import { runStress } from './stress';
@@ -19,6 +20,10 @@ export interface GalleryProbe {
   missing: string[];
   atlasScale: 1 | 2;
   rigs: number;
+  /** Effect kinds spawned so far (TF20 e2e). */
+  effects: EffectKind[];
+  /** Stops the page's own clock and advances it by `ms`, so a shot lands on an exact moment (e2e). */
+  step(ms: number): void;
   /** Stress page only. */
   fps?: number;
   parts?: number;
@@ -37,10 +42,15 @@ function readPage(): PageId {
 
 const scale = pickAtlasScale();
 
+/** Longest single advance under `step`, ms (about a frame). */
+const STEP_MS = 16;
+
 class GalleryScene extends Phaser.Scene {
   private world!: RenderWorld;
   private ticks: ((dt: number, t: number) => void)[] = [];
   private t = 0;
+  /** Set once `step` has taken over the clock. */
+  private stepping = false;
   private fpsText: Phaser.GameObjects.Text | null = null;
   private stress: ReturnType<typeof runStress> | null = null;
 
@@ -59,6 +69,15 @@ class GalleryScene extends Phaser.Scene {
     this.stress = null;
     this.fpsText = null;
     this.world = new RenderWorld(this, scale);
+    this.stepping = false;
+    const seen = new Set<EffectKind>();
+    const fx = this.world.fx;
+    const spawn = fx.spawn.bind(fx);
+    fx.spawn = (kind, at, opts) => {
+      seen.add(kind);
+      if (window.__pcgGallery) window.__pcgGallery.effects = [...seen];
+      spawn(kind, at, opts);
+    };
     const kit: PageKit = {
       world: this.world,
       label: (text, x, y, size = 14) => {
@@ -94,11 +113,19 @@ class GalleryScene extends Phaser.Scene {
       missing: [...this.world.lib.missing],
       atlasScale: scale,
       rigs: this.world.rigs.size,
+      effects: [...seen],
+      step: (ms) => {
+        this.stepping = true;
+        for (let left = ms; left > 0; left -= STEP_MS) this.advance(Math.min(STEP_MS, left));
+      },
     };
   }
 
   override update(_time: number, delta: number) {
-    const dt = Math.min(delta, 100);
+    if (!this.stepping) this.advance(Math.min(delta, 100));
+  }
+
+  private advance(dt: number) {
     this.t += dt;
     for (const fn of this.ticks) fn(dt, this.t);
     this.world.update(dt);

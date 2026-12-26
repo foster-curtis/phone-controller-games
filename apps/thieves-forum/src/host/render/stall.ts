@@ -23,6 +23,10 @@ export const STALL_W = 104;
 export const STALL_H = 96;
 /** The y-sort line: the counter's front edge. */
 export const STALL_SORT_Y = 87;
+/** The closed shade's drawn top and height, and where it must reach: the counter's foot (stall units). */
+const SHADE_TOP = 18;
+const SHADE_H = 66;
+const SHADE_BOTTOM = 87.5;
 /** Item spots (centers, stall units) from the art notes and the open-stall references. */
 export const COUNTER_SPOTS: readonly [number, number][] = [
   [16, 64.5],
@@ -78,6 +82,9 @@ export class StallSprite implements StallInstance {
     this.back = piece('stall-back');
     this.counter = piece('stall-counter');
     this.shade = piece('stall-closed-shade');
+    // The drawn shade stops 3 units short of the counter's foot, which left a lit strip along it.
+    const k = (SHADE_BOTTOM - SHADE_TOP) / SHADE_H;
+    placePiece(this.shade, 0, SHADE_TOP * (1 - k) * this.u, this.u, 0, 1, k);
     this.frame = piece('stall-frame');
     tintPiece(this.frame, { canopy: theme.canopy[shop].num });
     this.shelfItems = make();

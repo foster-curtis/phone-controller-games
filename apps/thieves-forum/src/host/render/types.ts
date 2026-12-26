@@ -430,7 +430,8 @@ export interface EffectOptions {
   mirror?: boolean;
   /**
    * Screen direction, radians (0 = right, y down; TF1-fix-3): `glanceSwoosh` draws its arc from
-   * `at` (the head) toward it. Without it the swoosh is the plain one-piece pop.
+   * `at` (the head) toward it. Without it the swoosh is the plain one-piece pop. TF20: `speedLines`
+   * takes the direction of travel and trails the other way.
    */
   angle?: number;
 }
@@ -438,7 +439,10 @@ export interface EffectOptions {
 export interface EffectSpawner {
   /** A one-shot effect at a screen point (overlay layer, or ground for rings and the flat coin). */
   spawn(kind: EffectKind, at: Vec2, opts?: EffectOptions): void;
-  /** Coin toss: arc from `from` to `to` (screen px), flipping, then the flat coin and a glint. */
+  /**
+   * The pot of a catch: a shower of coins from the thief to the catcher (head points, screen px), then
+   * a glint where they land (TF20; the coin toss draws its own arc in `scene/coinToss.ts`).
+   */
   coinArc(from: Vec2, to: Vec2, ms?: number): void;
   /** Effects alive now. */
   readonly active: number;

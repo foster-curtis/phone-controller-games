@@ -1,7 +1,7 @@
 // Round-end confetti (SPEC §6.14, §6.15; TF1-fix-1, user C1 note 9): the six delivered pieces, one
 // frame each (`effects/confetti/piece-<n>.svg`), burst up and out, then fall like paper: drag caps
 // the fall, each piece sways side to side, spins and flips (a squash on its own axis). Phaser-free,
-// so tests step it headless; effects.ts draws the flakes. Choreography polish is TF20's.
+// so tests step it headless; effects.ts draws the flakes. TF20: more, larger pieces thrown wider.
 import type { FrameKey } from './types';
 
 export const CONFETTI_FRAMES = [
@@ -13,16 +13,16 @@ export const CONFETTI_FRAMES = [
   'confetti/piece-6',
 ] as const satisfies readonly FrameKey[];
 
-/** Build tuning (TF20 may retune). TF1 drew the whole six-piece sheet once at scale 1. */
+/** Build tuning (retuned at TF20 to read from the couch). TF1 drew the whole six-piece sheet once at scale 1. */
 export const CONFETTI = {
   /** Pieces per burst (TF1: 6, the one sheet). */
-  count: 40,
+  count: 64,
   /** Piece scale on top of the character scale (TF1: 1). */
-  scale: 0.6,
+  scale: 0.95,
   /** Lifetime, ms. */
-  ms: 3200,
+  ms: 3600,
   /** Burst speed, px/s: up and out. */
-  speed: [160, 420] as const,
+  speed: [220, 820] as const,
   /** Spread of the burst around straight up, radians each way. */
   spread: 1.2,
   /** Gravity, px/s². */
