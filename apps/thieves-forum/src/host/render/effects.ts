@@ -67,6 +67,7 @@ interface Live {
   part?: Part;
 }
 
+const FIREWORK_PARTS: ReadonlySet<Part['k']> = new Set(['ring', 'spark', 'flash']);
 const OUTLINED: ReadonlySet<EffectKind> = new Set(['glanceSwoosh', 'speedLines', 'glint']);
 /** Where the ink copies sit around the white art, px. */
 const INK_OFFSETS: readonly Vec2[] = [
@@ -151,7 +152,9 @@ export class Effects implements EffectSpawner {
 
   private add(kind: EffectKind, at: Vec2, opts: EffectOptions, part?: Part, age = 0) {
     const k = EFFECT_FRAMES[kind];
-    const layer = k.ground ? this.layers.ground : this.layers.overlay;
+    // Fireworks burst behind the podium's characters, never across a face.
+    const behind = k.ground || (part !== undefined && FIREWORK_PARTS.has(part.k));
+    const layer = behind ? this.layers.ground : this.layers.overlay;
     const frame = part?.k === 'flake' ? part.flake.frame : k.frame;
     const piece = this.lib.piece(frame);
     if (kind === 'playerRing' && opts.tint !== undefined) tintPiece(piece, { player: opts.tint });

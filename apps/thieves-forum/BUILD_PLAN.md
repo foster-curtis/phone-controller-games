@@ -1998,7 +1998,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF20] decision: speed lines follow only guards on alert during a round. A citizen who jogs gets none, because §6.11 allows no effect that marks a player; in the `rush` phase everyone running gets them. `scene/effects/runners.ts`, tested.
 - [TF20] decision: the shower is always 8 coins, because a count that followed the pot would show the room how full the bag was.
 - [TF20] decision: the closed-stall shade is stretched 5% down to the counter's foot, because the drawn one stops 3 units short and left a lit strip.
-- [TF20] decision: a firework is the delivered burst, a smaller one of the other color inside it and falling glints, all inside the old 1200 ms; the 650 ms between bursts and its sound (TF18-fix-1) are unchanged.
+- [TF20] decision: a firework is the delivered burst, a smaller one of the other color inside it and falling glints, all inside the old 1200 ms and drawn behind the characters, because the podium sets one off right over 2nd place; the 650 ms between bursts and its sound (TF18-fix-1) are unchanged.
 - [TF20] decision: the gallery's `effects` page shows the market effects on paving, each alone and in use, and `confetti` the reveal and podium ones; `__pcgGallery.step(ms)` stops the page's clock for exact screenshots. No page was added, so the TF1 spec's page list stands.
 - [TF20] finding: `scripts/bench.ts` times the sim only, and TF20 changes no sim file, so it can't show a rendering cost; the gallery's `stress` page doesn't play effects either.
 
