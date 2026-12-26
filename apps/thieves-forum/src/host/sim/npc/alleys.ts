@@ -7,7 +7,7 @@
 import type { Rng } from '@pcg/game-kit';
 import type { Rect, Vec2 } from '../../../content/types';
 import { segmentHitsRect } from '../geometry';
-import { clearPath, findPath, navGraph, type NavGraph } from '../nav';
+import { findPath, findRoute, navGraph, type NavGraph } from '../nav';
 import type { StepContext } from '../systems';
 import { TUNING } from '../tuning';
 import type { Character, World } from '../types';
@@ -95,10 +95,8 @@ function goRound(ctx: StepContext, c: Character, ai: number, path: Vec2[]): bool
   const tail = nav.leg === 'exit' && path.length >= 2 ? path.slice(-1) : [];
   const end = path[path.length - 1 - tail.length]!;
   const g = graphOf(ctx);
-  const p = findPath(g, c, end, r);
-  // findPath falls back to [end]; that's only a real way round if the straight line is open.
-  if (p.length === 1 && (segmentHitsRect(c.x, c.y, end.x, end.y, r) || !clearPath(g, c, end)))
-    return false;
+  const p = findRoute(g, c, end, r);
+  if (!p) return false;
   nav.path = [...p, ...tail];
   nav.avoid = ai;
   nav.moment = 'alleyReroute';

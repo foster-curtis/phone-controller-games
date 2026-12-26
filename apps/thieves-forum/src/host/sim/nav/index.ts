@@ -5,7 +5,7 @@
 // guards (TF9) build their view cones on it. Everything is derived from `LayoutDef`, never constants
 // (BUILD_PLAN §3 "Layout is config"), and cached per layout.
 import type { LayoutDef, Rect, StallId, Vec2 } from '../../../content/types';
-import { dist, inflate, segmentHitsRect } from '../geometry';
+import { dist, inflate, inRect, rectDist, segmentHitsRect } from '../geometry';
 
 export interface NavGraph {
   layout: LayoutDef;
@@ -14,6 +14,8 @@ export interface NavGraph {
   edges: { to: number; d: number }[][];
   /** Blockers grown by the walking clearance. */
   padded: Rect[];
+  /** The body radius the graph is for (a body can touch a blocker, inside its padding). */
+  radius: number;
   /** Where a body's centre may be (walkable bounding box shrunk by the body radius). */
   bounds: { x0: number; y0: number; x1: number; y1: number };
 }
@@ -115,7 +117,12 @@ export function navGraph(layout: LayoutDef, radius: number): NavGraph {
   for (const e of layout.entries) nodes.push({ x: e.at.x, y: e.at.y });
   for (const s of layout.stalls)
     nodes.push({ x: (s.customer.x0 + s.customer.x1) / 2, y: s.customer.y + 0.6 });
-  const g: NavGraph = { layout, nodes, edges: nodes.map(() => []), padded, bounds };
+  // Behind the stocks, a strip no lane point sees (TF2-fix-5): its two far corners.
+  const st = layout.stocks.rect;
+  const behind = (st.y + st.h + pad + bounds.y1) / 2;
+  nodes.push({ x: (st.x - pad + bounds.x0) / 2, y: behind });
+  nodes.push({ x: st.x + st.w + pad + 0.3, y: behind });
+  const g: NavGraph = { layout, nodes, edges: nodes.map(() => []), padded, radius, bounds };
   for (let i = 0; i < nodes.length; i++)
     for (let j = i + 1; j < nodes.length; j++) {
       const a = nodes[i]!;
@@ -129,13 +136,73 @@ export function navGraph(layout: LayoutDef, radius: number): NavGraph {
   return g;
 }
 
+/** How far past a padded edge a freed point is put (a touching segment counts as a hit), tiles. */
+const CLEAR = 0.01;
+
+/** `p` when no padded blocker holds it, else the nearest point beside them that none does. */
+function freed(g: NavGraph, p: Vec2): Vec2 {
+  const y = Math.min(Math.max(p.y, g.bounds.y0), g.bounds.y1);
+  const isFree = (q: Vec2) => !g.padded.some((r) => inRect(q.x, q.y, r));
+  if (isFree({ x: p.x, y })) return y === p.y ? p : { x: p.x, y };
+  // The nearest free point lies straight out of a blocker or in a corner between two.
+  const xs = [p.x];
+  const ys = [y];
+  for (const r of g.padded) {
+    xs.push(r.x - CLEAR, r.x + r.w + CLEAR);
+    ys.push(r.y - CLEAR, r.y + r.h + CLEAR);
+  }
+  const { x0, y0, x1, y1 } = g.bounds;
+  let best = p;
+  let bd = Infinity;
+  for (const qx of xs) {
+    if (qx !== p.x && (qx < x0 || qx > x1)) continue;
+    for (const qy of ys) {
+      const d = dist(p.x, p.y, qx, qy);
+      if (d >= bd || qy < y0 || qy > y1 || !isFree({ x: qx, y: qy })) continue;
+      bd = d;
+      best = { x: qx, y: qy };
+    }
+  }
+  return best;
+}
+
+/** Whether a body can stand at `p`: it may touch a blocker, not overlap it. */
+function standable(g: NavGraph, p: Vec2): boolean {
+  if (p.y < g.bounds.y0 - 1e-6 || p.y > g.bounds.y1 + 1e-6) return false;
+  return !g.layout.blockers.some((r) => rectDist(p.x, p.y, r) < g.radius - 1e-6);
+}
+
 /**
  * Waypoints from `from` to `to` (the goal last; `from` excluded). A clear straight line is one
  * waypoint; otherwise Dijkstra over the graph from every node `from` can see to every node that can
- * see `to`. Returns [to] when no route exists (collision keeps the body out of blockers). `avoid`
- * (TF2-fix-1, additive) is an area the route must not cross, such as a busy alley.
+ * see `to`. `avoid` (TF2-fix-1, additive) is an area the route must not cross, such as a busy alley; it
+ * is ignored when nothing else leads there (`findRoute` says so instead).
+ *
+ * TF2-fix-5: a body or goal touching a blocker (a customer pressed to a counter) is inside the
+ * clearance, where nothing sees it, so the route is planned from the nearest point clear of it. Every
+ * place a body can stand has a route; for a goal nobody can stand at (inside a stall) it ends at the
+ * nearest place one can, instead of pushing into the wall.
  */
 export function findPath(g: NavGraph, from: Vec2, to: Vec2, avoid?: Rect): Vec2[] {
+  return (
+    (avoid && findRoute(g, from, to, avoid)) ?? findRoute(g, from, to) ?? [{ x: to.x, y: to.y }]
+  );
+}
+
+/** `findPath`, or null when no route exists (that keeps out of `avoid`). TF2-fix-5, additive. */
+export function findRoute(g: NavGraph, from: Vec2, to: Vec2, avoid?: Rect): Vec2[] | null {
+  const a = freed(g, from);
+  const b = freed(g, to);
+  const path = route(g, a, b, avoid);
+  if (!path) return null;
+  // The freed points themselves are left out when the body or goal only touches the blocker: the line
+  // to it stays within that touch of a clear one. A body deeper in steps out first.
+  if (b !== to && standable(g, to)) path[path.length - 1] = { x: to.x, y: to.y };
+  if (a !== from && !standable(g, from)) path.unshift({ x: a.x, y: a.y });
+  return path;
+}
+
+function route(g: NavGraph, from: Vec2, to: Vec2, avoid?: Rect): Vec2[] | null {
   const open = (a: Vec2, b: Vec2) =>
     clearPath(g, a, b) && !(avoid && segmentHitsRect(a.x, a.y, b.x, b.y, avoid));
   if (open(from, to)) return [{ x: to.x, y: to.y }];
@@ -174,7 +241,7 @@ export function findPath(g: NavGraph, from: Vec2, to: Vec2, avoid?: Rect): Vec2[
       }
     }
   }
-  if (bestEnd < 0) return [{ x: to.x, y: to.y }];
+  if (bestEnd < 0) return null;
   const path: Vec2[] = [{ x: to.x, y: to.y }];
   for (let i = bestEnd; i >= 0; i = prev[i]!) path.push({ ...g.nodes[i]! });
   return path.reverse();
