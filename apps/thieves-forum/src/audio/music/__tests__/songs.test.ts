@@ -57,6 +57,17 @@ describe('song list', () => {
       const kept = fake.nodes.filter((n) => !n.disposed && n.kind !== 'Buffer');
       expect(kept.map((n) => n.kind)).toEqual([]);
       expect(fake.events.size).toBe(0);
+      // Unlike Tone's oscillators, noise and loops, a disposed buffer source is never stopped for us.
+      expect(fake.of('ToneBufferSource').filter((n) => n.running)).toEqual([]);
+    },
+  );
+
+  it.each(songs.map((s) => [s.id, s] as const))(
+    "%s clears the last song's clock before it schedules anything (TF19-fix-1)",
+    (_id, song) => {
+      const fake = createFakeTone();
+      song.create(fake.ctx);
+      expect(fake.stops).toEqual([{ at: 0, scheduled: 0 }]);
     },
   );
 

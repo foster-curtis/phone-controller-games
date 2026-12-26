@@ -30,6 +30,8 @@ export class FakeNode {
   readonly playbackRate = new FakeParam();
   readonly detune = new FakeParam();
   disposed = false;
+  /** Started and not told to stop. */
+  running = false;
   constructor(
     readonly kind: string,
     readonly args: readonly unknown[],
@@ -39,6 +41,12 @@ export class FakeNode {
     return this;
   }
   start(): this {
+    this.running = true;
+    return this;
+  }
+  stop(): this {
+    if (this.disposed) throw new Error(`${this.kind} stopped after dispose`);
+    this.running = false;
     return this;
   }
   private hit(note: string, time: number): this {
@@ -77,6 +85,8 @@ export function createFakeTone() {
   const loops: { cb: (time: number) => void; interval: unknown; node: FakeNode }[] = [];
   const events = new Map<number, { at: number; cb: (time: number) => void }>();
   let nextId = 1;
+  /** Transport stops, and how many loops and events were on it by then. */
+  const stops: { at: number; scheduled: number }[] = [];
   const make = (kind: string, args: readonly unknown[]): FakeNode => {
     const n = new FakeNode(kind, args);
     nodes.push(n);
@@ -102,6 +112,7 @@ export function createFakeTone() {
         return nextId++;
       },
       clear: (id: number) => void events.delete(id),
+      stop: (at: number) => void stops.push({ at, scheduled: loops.length + events.size }),
     }),
   };
   const output = new FakeNode('Output', []);
@@ -113,6 +124,7 @@ export function createFakeTone() {
     output,
     nodes,
     loops,
+    stops,
     events,
     of: (kind: string) => nodes.filter((n) => n.kind === kind),
     /** Fires the bar loops ('1m') at `time`. */

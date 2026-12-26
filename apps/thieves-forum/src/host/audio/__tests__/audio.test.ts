@@ -2,7 +2,7 @@
 // director, ducking, and silence before the first gesture. Fakes only; no Web Audio.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Song } from '@pcg/audio-kit';
+import type { AudioEngine, MusicHost, Song } from '@pcg/audio-kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bank } from '../../../audio/sounds';
 import { forumLobby, forumPodium, forumRound } from '../../../audio/music';
@@ -354,6 +354,119 @@ describe('createSfx', () => {
     await vi.advanceTimersByTimeAsync(0);
     sfx.play('roundBell');
     expect(recent(sfx).map((r) => r.id)).toEqual(['guard_whistle', 'round_bell']);
+  });
+});
+
+describe('a broken engine and music host (TF19-fix-1)', () => {
+  /** Every method throws, and so does reading `unlocked`. */
+  const broken = <T extends object>(calls: string[]) =>
+    new Proxy({} as T, {
+      get: (_t, name) => {
+        if (name === 'unlocked') throw new Error('unlocked');
+        return () => {
+          calls.push(String(name));
+          throw new Error(String(name));
+        };
+      },
+    });
+  const VIEWS = [
+    { phase: 'lobby' },
+    { phase: 'rules' },
+    { phase: 'roundStart' },
+    { phase: 'play' },
+    { phase: 'handsUp' },
+    { phase: 'reveal' },
+    { phase: 'transition' },
+    { phase: 'podium', step: 0 },
+    { phase: 'podium', step: 3 },
+  ] as TvView[];
+
+  afterEach(() => void vi.restoreAllMocks());
+
+  it('never throws into the host, keeps going, and logs each kind once', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const engineCalls: string[] = [];
+    const musicCalls: string[] = [];
+    const sfx = createSfx({
+      engine: broken<AudioEngine>(engineCalls),
+      music: broken<MusicHost>(musicCalls),
+    });
+    installUnlock({ addEventListener: (_t, fn) => fn(), removeEventListener() {} }, sfx);
+    expect(sfx.unlocked).toBe(false);
+    for (let match = 0; match < 3; match++)
+      for (const view of VIEWS) {
+        sfx.show(view);
+        for (const cue of SFX_CUES) sfx.play(cue, { pan: 0.5, duck: true });
+        sfx.setPaused(true);
+        sfx.setPaused(false);
+        // The fades and the one-shots run on timers: those can't throw either.
+        vi.advanceTimersByTime(10_000);
+      }
+    // It went on trying: a song for every change of scene, a cue every time.
+    expect(musicCalls.filter((c) => c === 'play').length).toBe(9);
+    expect(engineCalls.filter((c) => c === 'play').length).toBeGreaterThan(
+      3 * VIEWS.length * SFX_CUES.length,
+    );
+    const kinds = log.mock.calls.map(([text]) => String(text));
+    expect(new Set(kinds).size).toBe(kinds.length);
+    expect(kinds.map((k) => /\((.*)\)/.exec(k)?.[1]).sort()).toEqual([
+      'music intensity',
+      'music level',
+      'music play',
+      'music stop',
+      'pause',
+      'play',
+      'unlock',
+      'unlocked',
+    ]);
+  });
+
+  it('a duck that throws still leaves its sound played', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const engine = {
+      play: () => true,
+      duck: () => {
+        throw new Error('duck');
+      },
+      unlocked: true,
+      paused: false,
+    } as unknown as AudioEngine;
+    const music = {
+      stop() {},
+      setIntensity() {},
+      setLevel() {},
+      play() {},
+    } as unknown as MusicHost;
+    const sfx = createSfx({ engine, music });
+    sfx.play('thiefShout');
+    sfx.play('thiefShout');
+    expect(sfx.state().recent.map((r) => r.id)).toEqual(['thief_shout', 'thief_shout']);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when a song fails to build, which the music host keeps to itself', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const play = vi.fn((song: Song) => {
+      try {
+        song.create({} as Parameters<Song['create']>[0]); // no Tone in it: throws
+      } catch {
+        // as the kit's host does
+      }
+    });
+    const music = {
+      stop() {},
+      setIntensity() {},
+      setLevel() {},
+      play,
+    } as unknown as MusicHost;
+    const sfx = createSfx({ engine: { play: () => false } as unknown as AudioEngine, music });
+    for (const phase of ['play', 'reveal', 'play'] as const) {
+      sfx.show({ phase } as TvView);
+      vi.advanceTimersByTime(5000);
+    }
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]![0]).toContain('song forum-round');
   });
 });
 

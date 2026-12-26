@@ -202,6 +202,8 @@ export function createCrowd(
       );
     },
     dispose() {
+      // Disposing a looped buffer only unplugs it, and it would run on unheard: one more crowd every round.
+      for (const v of voices) v.buzz.stop();
       for (const node of owned.splice(0).reverse()) node.dispose();
     },
   };

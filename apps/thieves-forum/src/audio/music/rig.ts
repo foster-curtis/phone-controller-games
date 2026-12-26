@@ -64,6 +64,11 @@ export function createRig({ tone, output }: SongContext, roomSeconds = 1.6): Rig
     return node;
   };
   const rate = tone.getContext().sampleRate;
+  // The kit stops the Transport again before every start, and in Tone a second stop erases the first: the
+  // last song's clock then counts as having run on until now, and if one of its bar lines falls since Tone
+  // last looked, it is played on this song's bars, too early, and the real first bar throws. Stopped since
+  // time 0, it has nothing left to play.
+  tone.getTransport().stop(0);
 
   const room = own(
     new tone.Convolver(tone.ToneAudioBuffer.fromArray(renderRoom(rate, roomSeconds))),

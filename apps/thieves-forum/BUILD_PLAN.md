@@ -1450,6 +1450,7 @@ Rules:
   - [x] `createSfx()` on the kit; one-shot scheduler; music director, ducking, pause; old engine deleted
   - [x] Fanfare and firework triggers; debug hook + e2e
   - [x] Merged to `thieves-forum` and pushed
+  - [x] TF19-fix-1: audio errors can't reach the match; restarted songs no longer throw on Tone's clock or leave crowd voices running; multi-round audio e2e + restart leak check
   - [ ] User tuned the bank in the sound lab and pushed it (C6 part 1)
   - [ ] User approved C6 (audio mix on TV speakers, part 2)
 - **TF20**
@@ -2001,6 +2002,11 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF20] decision: a firework is the delivered burst, a smaller one of the other color inside it and falling glints, all inside the old 1200 ms and drawn behind the characters, because the podium sets one off right over 2nd place; the 650 ms between bursts and its sound (TF18-fix-1) are unchanged.
 - [TF20] decision: the gallery's `effects` page shows the market effects on paving, each alone and in use, and `confetti` the reveal and podium ones; `__pcgGallery.step(ms)` stops the page's clock for exact screenshots. No page was added, so the TF1 spec's page list stands.
 - [TF20] finding: `scripts/bench.ts` times the sim only, and TF20 changes no sim file, so it can't show a rendering cost; the gallery's `stress` page doesn't play effects either.
+- [TF19-fix-1] finding: Catch That Monkey!'s freeze (Tone's `Sequence.start(0)` after a stop threw into the host's effect loop, 5e2c9ee) can't happen here: every song start builds new loops, and the kit's music host catches what a song throws while starting. Three rounds, Play again and two more rounds passed with sound on before any fix.
+- [TF19-fix-1] finding, worked around (root cause in audio-kit, not edited): a restarted song could still throw, on Tone's own clock, so the match went on but the song's first bar doubled up. `MusicHost.start()` tears down again before every song, and in Tone 15 a second `Transport.stop()` erases the first (`TickSource.stop`), so the old song counts as having run on through the silence; a bar line of its that falls since Tone's last tick is played on the new song's loops. `createRig` calls `Transport.stop(0)` before it schedules anything, which clears that history. The kit's fix would be to skip `transport.stop()` in `teardown()` when nothing is playing; other games on the kit can hit this.
+- [TF19-fix-1] finding, fixed: the crowd's 12 looped voices were never stopped, because Tone's `ToneBufferSource.dispose()` only unplugs its source; each lobby and round song left 12 running unheard. `crowd.ts` stops them on dispose.
+- [TF19-fix-1] decision: `createSfx` guards each engine and music host call by itself (`src/host/audio/guard.ts`; one `console.error` per kind) although the kit promises not to throw, because `main.ts` calls it inside the sim step and before the TV renders. A song that fails to build is logged too: the kit's music host swallows that silently. A Tone callback that throws later runs on Tone's own clock, outside the host's loop.
+- [TF19-fix-1] decision: the restart check drives `createSfx` on `/?ui=lobby`, a page without the game, and counts nodes, endless sources and Transport events after each song (0, 1 and 0: Tone keeps one constant source of its own for good), so no debug hook was needed.
 
 ## 9. Final handoff (and early setup)
 

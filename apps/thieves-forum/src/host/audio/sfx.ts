@@ -1,12 +1,17 @@
 // Forum audio on the shared kit (SPEC §6.20, §12.8): the `Sfx` the TV plays through, over
 // `@pcg/audio-kit`'s engine and music host, with the one-shot scheduler and the music director. TV only;
 // phones use `noopSfx`. Everything is silent until the first gesture, and Tone.js loads only after it; if
-// that fails the effects still play. No cue exists for a grab, a pickpocket or a tip payout (SPEC §6.11).
+// that fails the effects still play. No engine or music failure gets out of here (guard.ts). No cue exists for
+// a grab, a pickpocket or a tip payout (SPEC §6.11).
 import {
   createAudioEngine,
   createMusicHost,
+  type AudioEngine,
   type AudioEngineOptions,
+  type MusicHost,
   type MusicHostOptions,
+  type MusicLevel,
+  type Song,
 } from '@pcg/audio-kit';
 import { bank, type CueId } from '../../audio/sounds';
 import { balance } from '../../content/balance';
@@ -15,6 +20,7 @@ import type { TvView } from '../ui/types';
 import { createOneShots } from './ambience';
 import { PODIUM_FIRST_STEP } from './cues';
 import { createDirector, type TvPhase } from './director';
+import { createFailures } from './guard';
 
 /** Bank id per cue, and how long it ducks the crowd, one-shots and music (SPEC §6.20). */
 export const CUES: Readonly<Record<SfxCue, { id: CueId; duckMs?: number }>> = {
@@ -73,19 +79,54 @@ export interface CreateSfxOptions
   extends Pick<AudioEngineOptions, 'createContext' | 'storage'>, MusicHostOptions {
   /** Sound variation only: never sim state, so not seeded. */
   rng?: () => number;
+  /** Tests only: stand-ins for the kit's engine and music host. */
+  engine?: AudioEngine;
+  music?: MusicHost;
 }
 
 export function createSfx({
   rng = Math.random,
   loadTone,
+  engine,
+  music,
   ...engineOptions
 }: CreateSfxOptions = {}): ForumSfx {
-  const engine = createAudioEngine({ bank, storageKey: STORAGE_KEY, ...engineOptions });
-  const music = createMusicHost(engine, loadTone ? { loadTone } : {});
+  const { guard, report } = createFailures();
+  const kit = engine ?? createAudioEngine({ bank, storageKey: STORAGE_KEY, ...engineOptions });
+  const host = music ?? createMusicHost(kit, loadTone ? { loadTone } : {});
+  /** The music host drops a song that fails to build without a word, so say so on its way through. */
+  const reported = (song: Song): Song => ({
+    ...song,
+    create(ctx) {
+      try {
+        return song.create(ctx);
+      } catch (e) {
+        report(`song ${song.id}`, e);
+        throw e;
+      }
+    },
+  });
+  // Guarded one call at a time, so whatever follows a failed one still happens: a dead song doesn't take the
+  // effects with it, and the director still knows which phase it is in.
+  const playSound = guard('play', (...a: Parameters<AudioEngine['play']>) => kit.play(...a), false);
+  const duckMusic = guard('duck', (db: number, ms: number) => kit.duck(db, ms), undefined);
+  const safeMusic = {
+    play: guard<Parameters<MusicHost['play']>, void>(
+      'music play',
+      (song, opts) => host.play(reported(song), opts),
+      undefined,
+    ),
+    stop: guard('music stop', (ms?: number) => host.stop(ms), undefined),
+    setIntensity: guard('music intensity', (n: number) => host.setIntensity(n), undefined),
+    setLevel: guard('music level', (l: MusicLevel) => host.setLevel(l), undefined),
+  };
+  const pauseSound = guard('pause', (on: boolean) => kit.setPaused(on), undefined);
+  const isUnlocked = guard('unlocked', () => kit.unlocked, false);
+
   const recent: AudioState['recent'] = [];
-  const start = (id: CueId, opts: Parameters<typeof engine.play>[1], duckMs = 0): void => {
-    if (!engine.play(id, opts)) return;
-    if (duckMs > 0) engine.duck(DUCK_DB, duckMs);
+  const start = (id: CueId, opts: Parameters<AudioEngine['play']>[1], duckMs = 0): void => {
+    if (!playSound(id, opts)) return;
+    if (duckMs > 0) duckMusic(DUCK_DB, duckMs);
     recent.push({ id, ducked: duckMs > 0 });
     if (recent.length > RECENT_MAX) recent.shift();
   };
@@ -94,7 +135,7 @@ export function createSfx({
     gapMs: balance.ambience.oneShotMs,
     rng,
   });
-  const director = createDirector({ music, oneShots });
+  const director = createDirector({ music: safeMusic, oneShots });
 
   return {
     play(cue, { duck, ...opts } = {}) {
@@ -104,19 +145,19 @@ export function createSfx({
     scene: (name) => director.show(SCENE_PHASE[name]),
     show: (view) =>
       director.show(view.phase, view.phase === 'podium' && view.step >= PODIUM_FIRST_STEP),
-    unlock: () => engine.unlock(),
+    unlock: guard('unlock', () => kit.unlock(), undefined),
     get unlocked() {
-      return engine.unlocked;
+      return isUnlocked();
     },
     setPaused(paused) {
-      engine.setPaused(paused);
+      pauseSound(paused);
       oneShots.setPaused(paused);
     },
     state: () => ({
-      unlocked: engine.unlocked,
-      song: music.playing ? (director.song?.id ?? null) : null,
-      intensity: music.intensity,
-      paused: engine.paused,
+      unlocked: isUnlocked(),
+      song: host.playing ? (director.song?.id ?? null) : null,
+      intensity: host.intensity,
+      paused: kit.paused,
       recent: recent.map((r) => ({ ...r })),
     }),
   };
