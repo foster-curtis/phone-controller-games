@@ -112,3 +112,29 @@ export async function joinPhone(browser: Browser, code: string, name: string): P
 export function screen(page: Page, kind: 'join' | 'connected') {
   return page.locator(`[data-screen=${kind}]`);
 }
+
+// ---- TF12 (additive) ----
+
+/** Calls a host debug hook by name (`window.__pcg[name](...args)`, `?debug=1`) and returns its value. */
+export function pcg<T = unknown>(page: Page, name: string, ...args: unknown[]): Promise<T> {
+  return page.evaluate(
+    ([n, a]) => {
+      const api = (window as unknown as { __pcg: Record<string, (...x: unknown[]) => unknown> })
+        .__pcg;
+      return api[n as string]!(...(a as unknown[]));
+    },
+    [name, args] as const,
+  ) as Promise<T>;
+}
+
+// ---- TF12-fix-2 (additive) ----
+
+/**
+ * The room's first Start opens How to play (SPEC §6.19): waits for the leader's rules screen and taps
+ * Skip, which goes on to the round.
+ */
+export async function skipRules(leader: Page): Promise<void> {
+  const rules = leader.locator('[data-screen=rules]');
+  await expect(rules).toBeVisible();
+  await rules.locator('[data-action=skip]').click();
+}

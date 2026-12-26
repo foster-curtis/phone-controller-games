@@ -128,6 +128,11 @@ export interface PlayOptions {
   delayMs?: number;
   /** Sequences: multiply every step's `at` (e.g. live countdown ms / `nominalMs`). Default 1. */
   timeScale?: number;
+  /**
+   * Stereo position of the whole cue, −1 (left) to 1 (right), clamped. Default 0 (center), which is
+   * also what plays where the browser has no `StereoPannerNode`.
+   */
+  pan?: number;
 }
 
 export interface AudioEngine {

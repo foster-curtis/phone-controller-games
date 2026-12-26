@@ -47,6 +47,13 @@ export class FakeGain extends FakeNode {
   }
 }
 
+export class FakeStereoPanner extends FakeNode {
+  readonly pan = new FakeParam(0);
+  constructor() {
+    super('panner');
+  }
+}
+
 export class FakeCompressor extends FakeNode {
   readonly threshold = new FakeParam(-24);
   readonly knee = new FakeParam(30);
@@ -118,6 +125,7 @@ export class FakeAudioContext {
   readonly sources: FakeSource[] = [];
   readonly gains: FakeGain[] = [];
   readonly buffers: FakeBuffer[] = [];
+  readonly panners: FakeStereoPanner[] = [];
   compressor: FakeCompressor | null = null;
   resumeCalls = 0;
   suspendCalls = 0;
@@ -131,6 +139,11 @@ export class FakeAudioContext {
     const g = new FakeGain();
     this.gains.push(g);
     return g;
+  }
+  createStereoPanner(): FakeStereoPanner {
+    const p = new FakeStereoPanner();
+    this.panners.push(p);
+    return p;
   }
   createDynamicsCompressor(): FakeCompressor {
     this.compressor = new FakeCompressor();
