@@ -1,9 +1,12 @@
 // Navigation and line of sight from the layout (SPEC §6.3, §12.3).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTENT } from '../../../../content';
 import { clearPath, findPath, findRoute, lineOfSight, navGraph } from '..';
 import { pushOutOfRect, rectDist } from '../../geometry';
 import type { Vec2 } from '../../../../content/types';
+
+// Some 1700 places to and from each goal take seconds on a loaded machine; nothing here is timed.
+vi.setConfig({ testTimeout: 30_000 });
 
 const layout = CONTENT.layout;
 const g = navGraph(layout, CONTENT.balance.movement.bodyRadius);
