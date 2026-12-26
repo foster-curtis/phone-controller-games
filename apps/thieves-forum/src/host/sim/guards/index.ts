@@ -4,15 +4,16 @@
 // locked-in collect for a landed tip, the march to the stocks, and escalation (activations → a
 // reinforcement through the top gate, capped). Guards never grab NPCs and never react to browsing.
 // Frozen at TF0 (BUILD_PLAN §3): the exported names and signatures; the bodies are TF9's.
-import type { Balance, LaneId, Vec2 } from '../../../content/types';
+import type { Balance, LaneId, Rect, Vec2 } from '../../../content/types';
 import { catches, lockIn } from '../catches';
-import { dist } from '../geometry';
+import { dist, inRect } from '../geometry';
 import { gaitFor } from '../movement';
-import { findPath, navGraph } from '../nav';
+import { findPath, lineOfSight, navGraph } from '../nav';
 import type { GuardView } from '../snapshot';
 import type { StepContext } from '../systems';
 import type {
   ActivationCause,
+  Body,
   Character,
   EntityId,
   Guard,
@@ -413,11 +414,67 @@ export function stocksFront(ctx: StepContext, slot: number): Vec2 {
   return { x: p.x, y: s.rect.y - GUARD_TUNING.stocksFront };
 }
 
+/** One march (outside `World`; it lasts seconds): when it began and who walks in front. */
+interface March {
+  start: Tick;
+  thiefLeads: boolean;
+}
+const marches = new WeakMap<Character, March>();
+
+/** From the first alley to the last, with the stalls between them: what a march goes round. */
+function alleyBand(ctx: StepContext): Rect {
+  const rs = ctx.content.layout.alleys.map((a) => a.rect);
+  const x = Math.min(...rs.map((r) => r.x));
+  const y = Math.min(...rs.map((r) => r.y));
+  const w = Math.max(...rs.map((r) => r.x + r.w)) - x;
+  return { x, y, w, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
+}
+
+/**
+ * The first's next point on the way to the stocks, and how far the whole way is (tiles). A march takes
+ * the end passages: two marches and a patrol jam at an alley's mouth, and as alleys slow guards the way
+ * round takes about as long. Caught in an alley, they walk out of it.
+ */
+function wayTo(ctx: StepContext, a: Body, to: Vec2): { next: Vec2; length: number } {
+  const { layout } = ctx.content;
+  const inAlley = layout.alleys.some((x) => inRect(a.x, a.y, x.rect));
+  const path = findPath(navGraph(layout, a.r), a, to, inAlley ? undefined : alleyBand(ctx));
+  let at: Vec2 = a;
+  let length = 0;
+  for (const p of path) {
+    length += dist(at.x, at.y, p.x, p.y);
+    at = p;
+  }
+  return { next: path[0] ?? to, length };
+}
+
+/**
+ * Whoever is nearer the stocks goes first: a guard who caught the thief from behind walks them ahead of
+ * him, because where only one fits, in an alley or behind the stocks, he can't get past to lead and the
+ * two would push against each other (SPEC §6.13; TF9-fix-2).
+ */
+function beginMarch(ctx: StepContext, g: Guard, thief: Character, front: Vec2): March {
+  const thiefLeads = wayTo(ctx, thief, front).length < wayTo(ctx, g, front).length;
+  const march: March = { start: ctx.world.tick, thiefLeads };
+  marches.set(thief, march);
+  return march;
+}
+
+/** Sets `a` walking at `next`, without overshooting it in one step. */
+function walkAt(a: Body, next: Vec2, speed: number): void {
+  const l = dist(a.x, a.y, next.x, next.y);
+  const s = l < 1e-9 ? 0 : Math.min(speed, l / DT) / l;
+  a.vx = (next.x - a.x) * s;
+  a.vy = (next.y - a.y) * s;
+}
+
 function stepMarch(ctx: StepContext, g: Guard, m: Extract<GuardMode, { k: 'march' }>): void {
   const { world, content } = ctx;
   const b = content.balance;
+  const T = GUARD_TUNING;
   const thief = charOf(world, m.thief);
   if (!thief) return backToPatrol(ctx, g);
+  const front = stocksFront(ctx, m.slot);
   const act = thief.activity;
   if (act.k === 'caught') {
     stand(g, 'catch');
@@ -425,49 +482,48 @@ function stepMarch(ctx: StepContext, g: Guard, m: Extract<GuardMode, { k: 'march
     thief.vy = 0;
     if (world.tick < act.until) return;
     thief.activity = { k: 'marched', guard: g.id };
-    marchStarted.set(thief, world.tick);
+    beginMarch(ctx, g, thief, front);
   }
   if (thief.activity.k !== 'marched') return backToPatrol(ctx, g);
-  const front = stocksFront(ctx, m.slot);
-  const since = marchStarted.get(thief) ?? world.tick;
-  const timedOut = world.tick - since >= ctx.ticks(GUARD_TUNING.marchMaxMs);
-  const thiefThere = dist(thief.x, thief.y, front.x, front.y) <= GUARD_TUNING.arrive * 2;
+  const march = marches.get(thief) ?? beginMarch(ctx, g, thief, front);
+  const timedOut = world.tick - march.start >= ctx.ticks(T.marchMaxMs);
+  const thiefThere = dist(thief.x, thief.y, front.x, front.y) <= T.arrive * 2;
   if (thiefThere || timedOut) {
     lockIn(ctx, thief.id, m.slot);
     stand(g, 'patrol');
     backToPatrol(ctx, g);
     return;
   }
-  // The guard leads beside the stocks; the thief walks a step behind him. The march has its own
-  // brisker speed (TF9-fix-1), and the gait follows it so the walk cycle keeps pace with the feet.
-  const lead = { x: front.x + GUARD_TUNING.marchGap, y: front.y };
-  if (steer(ctx, g, lead, b.guards.escortSpeed, GUARD_TUNING.arrive)) stand(g, 'march');
+  // The one in front heads for the stocks (a guard for the spot beside them) and waits if the other
+  // falls behind, so the two stay together.
+  const [first, second]: [Body, Body] = march.thiefLeads ? [thief, g] : [g, thief];
+  const goal = march.thiefLeads ? front : { x: front.x + T.marchGap, y: front.y };
+  const apart = dist(g.x, g.y, thief.x, thief.y);
+  const arrived = dist(first.x, first.y, goal.x, goal.y) <= T.arrive * 2;
+  for (const a of [first, second]) {
+    a.vx = 0;
+    a.vy = 0;
+  }
+  // The march has its own brisker speed (TF9-fix-1), and the gait follows it so the walk cycle keeps
+  // pace with the feet. The second walks a little faster, to keep up.
+  const speed = b.guards.escortSpeed;
+  if (!arrived && apart <= T.marchWait) walkAt(first, wayTo(ctx, first, goal).next, speed);
+  if (second === thief && arrived) walkAt(thief, wayTo(ctx, thief, front).next, speed * 1.1);
+  else if (apart > T.marchGap + 0.05) {
+    // Straight after the first unless a stall's corner is between them (a planned route would start back
+    // at the alley's mouth).
+    const next = lineOfSight(content.layout, first, second)
+      ? first
+      : findPath(navGraph(content.layout, second.r), second, first)[0]!;
+    walkAt(second, next, speed * 1.1);
+  }
+  if (g.vx === 0 && g.vy === 0) stand(g, 'march');
   else {
-    g.gait = gaitFor(b.guards.escortSpeed, b);
+    g.facing = Math.atan2(g.vy, g.vx);
+    g.gait = gaitFor(speed, b);
     g.pose = 'march';
   }
-  const tx = thief.x;
-  const ty = thief.y;
-  const goal = dist(g.x, g.y, lead.x, lead.y) <= GUARD_TUNING.arrive * 2 ? front : g;
-  const d = dist(tx, ty, goal.x, goal.y);
-  const want = goal === front ? 0 : GUARD_TUNING.marchGap;
-  if (d <= want + 0.05) {
-    thief.vx = 0;
-    thief.vy = 0;
-  } else {
-    const path = findPath(navGraph(content.layout, thief.r), thief, goal);
-    const next = path[0] ?? goal;
-    const nx = next.x - tx;
-    const ny = next.y - ty;
-    const l = Math.sqrt(nx * nx + ny * ny) || 1;
-    const speed = b.guards.escortSpeed * 1.1;
-    thief.vx = (nx / l) * speed;
-    thief.vy = (ny / l) * speed;
-  }
 }
-
-/** Tick each march started (outside `World`; a march lasts seconds). */
-const marchStarted = new WeakMap<Character, Tick>();
 
 export function step(ctx: StepContext): void {
   const { world } = ctx;
