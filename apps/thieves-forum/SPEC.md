@@ -341,8 +341,8 @@ Values roughly track real-world worth. **Rarity:** rare = about one per stall pe
 | NPC (victim's glance or facing you, or a bystander) | No pot; guard called (alert) | Only if the guard then catches you |
 
 - **The item being stolen always goes back on the counter,** whoever makes the catch. Catchers earn coins, never loot.
-- **Caught (any catch):** red starburst "!" over the thief; the pot flies to the catcher as coins (to the guard for a guard catch). Phone: red **CAUGHT!** banner with the pot lost.
-- **Stocks:** the guard marches the thief to the stocks in the lower-left; they stand there for **20 s** with a countdown above them, controls disabled. Phone: "IN THE STOCKS" with a countdown ring. On release they keep their outfit (§6.11).
+- **Caught (any catch):** red starburst "!" over the thief; the pot flies to the catcher as coins (to the guard for a guard catch), the same shower for any pot, an empty one included. Phone: red **CAUGHT!** banner with the pot lost.
+- **Stocks:** the guard marches the thief to the stocks in the lower-left (whoever is nearer them walks in front, and they go round by the end passages, not the alleys); they stand there for **20 s** with a countdown above them, controls disabled. Phone: "IN THE STOCKS" with a countdown ring. On release they keep their outfit (§6.11).
 - **A thief can't be caught again** while in the stocks or for **3 s** after release.
 
 ### 6.14 End of round

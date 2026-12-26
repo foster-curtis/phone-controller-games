@@ -9,6 +9,7 @@ import { roundStart } from '../../__tests__/helpers';
 import { attachLedger } from '../../catches';
 import { STEP_MS } from '../../types';
 import { createSim } from '../../world';
+import { inRect } from '../../geometry';
 import { GUARD_TUNING, spawnPatrolGuard } from '../index';
 import { fakeLedger, place } from './fixtures';
 
@@ -88,6 +89,7 @@ function follow(guardAt: Vec2, thiefAt: Vec2) {
   let start = -1;
   let walked = 0;
   let apart = 0;
+  let alleySteps = 0;
   let at = { x: thief.x, y: thief.y };
   for (let i = 0; i < 60 * 40; i++) {
     sim.step();
@@ -98,10 +100,11 @@ function follow(guardAt: Vec2, thiefAt: Vec2) {
       const x = CONTENT.layout.stocks.slots[slot]!.x;
       const y = CONTENT.layout.stocks.rect.y - GUARD_TUNING.stocksFront;
       const jump = Math.hypot(at.x - x, at.y - y);
-      return { s: ((w.tick - start) * STEP_MS) / 1000, walked, jump, apart };
+      return { s: ((w.tick - start) * STEP_MS) / 1000, walked, jump, apart, alleySteps };
     }
     if (start >= 0) {
       walked += Math.hypot(thief.x - at.x, thief.y - at.y);
+      if (CONTENT.layout.alleys.some((a) => inRect(thief.x, thief.y, a.rect))) alleySteps++;
       apart = Math.max(apart, Math.hypot(thief.x - g.x, thief.y - g.y));
     }
     at = { x: thief.x, y: thief.y };
@@ -126,5 +129,11 @@ describe('the march walks all the way (SPEC §6.13; TF9-fix-2)', () => {
     expect(m.walked / m.s).toBeGreaterThan(b.guards.escortSpeed * 0.7);
     // Together all the way.
     expect(m.apart).toBeLessThan(GUARD_TUNING.marchGap * 2.5);
+  });
+
+  it('goes round by an end passage, not through an alley', () => {
+    const m = follow({ x: 20.8, y: 15 }, { x: 20, y: 15 });
+    expect(m.alleySteps).toBe(0);
+    expect(m.jump).toBeLessThanOrEqual(GUARD_TUNING.arrive * 2 + 0.05);
   });
 });

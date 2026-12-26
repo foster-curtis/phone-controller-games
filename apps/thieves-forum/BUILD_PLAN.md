@@ -1375,6 +1375,7 @@ Rules:
   - [x] Activations, reinforcements, cap + tests
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF9-fix-1: escort march 1.5× faster (`guards.escortSpeed`) + test
+  - [x] TF9-fix-2: a catch takes back only fresh loot; marches walk to the stocks; coin shower on an empty pot
 - **TF10**
   - [x] Match state machine + transition tests
   - [x] Ledger (by side) + payout tests
@@ -2044,6 +2045,14 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF2-fix-5] decision: a shopper waiting at an alley for something inside that same alley forgets the errand when its patience runs out (it waited again and again), and standing from before the wait counts toward its 7 s cap.
 - [TF2-fix-5] decision: `scripts/soak.ts` counts a coin the pickpocket victim picks up or drops in the very step of the theft; it reported that as money from nowhere (seed 30 round 1). No limit was moved.
 - [TF2-fix-5] results: soak of 102 rounds (seeds 1–34): 1 violation (was 13), a march (seed 31 round 2, guard still 17.1 s; TF9). Longest stand 7.07 s, longest push in place 4.03 s. The long-ago loot bug (TF9) didn't come up with these seeds but is not fixed here. Crowd over 10 seeded rounds, before → after: NPCs 31.38 → 31.36, visits per round 181.7 → 185.0 (per stall within 1.0), walking speed 1.342 → 1.345 tiles/s. Bench mean 0.194 → 0.187 ms. `scripts/crowd.ts --seed 1` exits 1 before and after (live count under its band).
+- [TF9-fix-2] decision: a catch checks its 300 ms loot grace against the end of the grab itself, kept beside the remembered grab (`Steal.endedAt` in `sim/catches`), because `Character.holdEndedAt` moves on with every later hold. Whether the catch is right still uses `holdEndedAt` (SPEC §6.13). The soak's seeds no longer reach the bug, so `catches.test.ts` replays it.
+- [TF9-fix-2] decision: whoever is nearer the stocks when the march starts walks in front, the other a step behind, and the first waits when they are over 1.6 tiles apart, because where only one fits (an alley, behind the stocks) a guard behind the thief can't get past to lead: they pushed against each other (soak seed 31 round 2).
+- [TF9-fix-2] decision: a march goes round by the end passages and uses an alley only to leave it when the catch was made there, because marches, patrols and collecting guards jammed at the alleys' upper mouths; as alleys slow guards to 60%, the way round takes about as long.
+- [TF9-fix-2] decision: the give-up (`GUARD_TUNING.marchMaxMs`) goes from 20 to 30 s, because the longest honest walk takes about 21 s. The soak reads the limit from there.
+- [TF9-fix-2] decision: `coinArc` plays for a pot of 0 too, always the same 8 coins; no money moves and the phones still say 0. `scene/__tests__/shower.test.ts`.
+- [TF9-fix-2] finding: marches are a little shorter than before. Median 11.5 s in TF21's soak, 10.7 s after TF2-fix-5, 10.0 s now (mean 11.8 → 10.6 → 9.8), all seeds 1–34. That is time no longer lost pushing; slowing the escort to win it back would undo TF9-fix-1's 1.5×, so it was left.
+- [TF9-fix-2] finding, not fixed: two guards can still meet head-on in an end passage. 1 march in 1814 (seeds 1–68) jumped, 12.8 tiles (seed 57 round 1, from tick 2522: a collecting guard against a marching one at the left passage's top).
+- [TF9-fix-2] results: soak of 102 rounds (seeds 1–34) exits 0 with no violations; 0 of 913 marches jump (98 of 851 in TF21, 7 of 875 after TF2-fix-5); longest march 20.5 s.
 
 ## 9. Final handoff (and early setup)
 
