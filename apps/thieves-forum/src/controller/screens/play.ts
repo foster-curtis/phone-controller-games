@@ -4,15 +4,20 @@
 // Sheets (stall view, dialog, the merchant's reply, sell, pawn, pack) open over it and keep the
 // joystick; the tip-off screen freezes it. The top banner belongs to the app shell.
 // Never imports host code.
-import {
-  createHoldButton,
-  createJoystick,
-  type HoldButton,
-  type Joystick,
-} from '@pcg/controller-kit';
+import { createJoystick, type Joystick } from '@pcg/controller-kit';
 import type { Screen } from '../../shared/messages';
 import type { Ctx, View } from '../ctx';
-import { dropSeenPress, expireHold, holdPct, hostHolds, pressHold, releaseHold } from '../holds';
+import {
+  createPress,
+  dropSeenPress,
+  expireHold,
+  holdPct,
+  hostHolds,
+  pressHold,
+  releaseHold,
+  releasePress,
+  syncChildren,
+} from '../holds';
 import { outfitCard } from '../outfit';
 import { MAIN_LABEL } from '../state';
 import { btn, el, money, secs, setText } from '../ui';
@@ -49,8 +54,8 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
     class: 'btn primary coin-edge main',
     'data-role': 'main',
   });
-  const mainHb: HoldButton = createHoldButton(main, (down) => {
-    if (!down) return releaseHold(ctx);
+  const mainHb = createPress(main, (down) => {
+    if (!down) return releasePress(ctx, 'pickpocket');
     if (st.mainWatched) return; // greyed: the victim sees you (SPEC §6.17)
     if (st.main === 'pickpocket') pressHold(ctx, 'pickpocket');
     else if (st.main === 'pickUp')
@@ -74,7 +79,7 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
     'data-role': 'catch',
     text: 'Catch!',
   });
-  const catchHb = createHoldButton(catchBtn, (down) => ctx.controls.catchBit(down));
+  const catchHb = createPress(catchBtn, (down) => ctx.controls.catchBit(down));
   // Overlaid above the coin, so showing it moves nothing under the thumb.
   const watchNote = el('p', {
     class: 'watch-banner main-watch',
@@ -124,9 +129,8 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
     const kids = [stallPane?.el, dialogEl, replyEl, sellEl, pawnEl?.el, packEl, tipEl?.el].filter(
       (n): n is HTMLElement => !!n,
     );
-    const have = [...layer.children];
-    if (kids.length !== have.length || kids.some((n, i) => n !== have[i]))
-      layer.replaceChildren(...kids);
+    // The stall pane stays put as sheets come and go over it: a thumb may be on one of its tiles.
+    syncChildren(layer, kids, stallPane?.el);
   };
   const drop = (n: HTMLElement | null) => n?.remove();
 
@@ -136,8 +140,7 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
       if (stallPane) stallPane.update(st.stall);
       else stallPane = createStallPane(ctx, st.stall);
     } else if (stallPane) {
-      releaseHold(ctx);
-      stallPane.destroy();
+      stallPane.destroy(); // ends a live grab; a PICKPOCKET press is the main button's
       stallPane = null;
     }
 
@@ -221,8 +224,8 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
     // A hold the host is timing is never greyed or replaced by the watched state (SPEC §6.17).
     const watched = st.mainWatched && !hostHolds(ctx, 'pickpocket');
     const m = st.mainWatched ? 'pickpocket' : st.main;
-    main.disabled = m === null;
     // aria, not `disabled`: a thumb still down must get its pointerup (same greyed style).
+    main.disabled = m === null && !mainHb.isDown();
     main.setAttribute('aria-disabled', String(m === null || watched));
     setText(watchNote, watched ? 'They\u2019re watching you' : '');
     main.dataset.main = m ?? 'none';
@@ -232,7 +235,8 @@ export function playView(ctx: Ctx, _first: Extract<Screen, { s: 'play' }>): View
     toss.dataset.cooldown = String(secs(cool));
     setText(toss, cool > 0 ? `Toss coin ${secs(cool)}` : 'Toss coin');
     tipBtn.disabled = !st.tipOk || st.tip !== null;
-    (catchBtn as HTMLButtonElement).disabled = !st.catchOk;
+    catchBtn.disabled = !st.catchOk && !catchHb.isDown();
+    catchBtn.setAttribute('aria-disabled', String(!st.catchOk));
   };
 
   const outfitNow = () => {

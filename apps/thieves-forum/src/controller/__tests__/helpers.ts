@@ -75,7 +75,11 @@ export function mountApp(
 }
 
 /** A pointer event jsdom delivers to the kit's hold buttons (they only read `pointerId`). */
-export function pointer(el: Element, type: 'pointerdown' | 'pointerup', id = 1): void {
+export function pointer(
+  el: Element,
+  type: 'pointerdown' | 'pointerup' | 'pointercancel' | 'lostpointercapture',
+  id = 1,
+): void {
   const e = new Event(type, { bubbles: true, cancelable: true });
   Object.assign(e, { pointerId: id });
   el.dispatchEvent(e);

@@ -1,12 +1,82 @@
 // Hold plumbing for the phone (SPEC §3, §6.7, §6.8, §12.3): a press sets the `hold` input bit and starts
 // the injected `HoldEstimator` bar; the host times the real hold from the bit and corrects the bar with
 // `holdStart` / `holdEnd`. The bar never reads 100% before `holdEnd complete`.
-// Never imports host code.
+// Letting go always registers (TF5-fix-5): every hold control is a `createPress`, and rows that hold one
+// change through `syncChildren`. Never imports host code.
+import { createHoldButton, type HoldButton } from '@pcg/controller-kit';
 import type { HoldKind } from '../shared/hold';
 import type { Ctx } from './ctx';
 
 /** How long a completed bar stays full before it clears, ms. */
 export const COMPLETE_SHOW_MS = 500;
+
+export interface Press extends HoldButton {
+  /** Ends the press now, thumb still down: its control is going away. */
+  drop(): void;
+}
+
+/**
+ * The kit's hold button, with a release nothing on the page can swallow. The kit hears only a `pointerup`
+ * or `pointercancel` on the element itself, and its `destroy()` never reports a live press (BUILD_PLAN §8
+ * [TF5-fix-5]). Here a pointer going up anywhere or losing its capture ends the press, and so does `destroy()`.
+ */
+export function createPress(el: HTMLElement, onChange: (down: boolean) => void): Press {
+  const ids = new Set<number>();
+  const hb = createHoldButton(el, onChange);
+  const down = (e: PointerEvent) => void ids.add(e.pointerId);
+  const up = (e: Event) => {
+    const p = e as PointerEvent;
+    if (ids.delete(p.pointerId)) hb.release(p);
+  };
+  const ENDS = ['pointerup', 'pointercancel', 'lostpointercapture'];
+  el.addEventListener('pointerdown', down);
+  // On the window: a removed element's lost capture is reported on the document.
+  for (const t of ENDS) window.addEventListener(t, up, true);
+  const drop = () => {
+    for (const pointerId of [...ids]) {
+      ids.delete(pointerId);
+      hb.release({ pointerId } as PointerEvent);
+    }
+  };
+  return {
+    isDown: hb.isDown,
+    press(e) {
+      hb.press(e);
+      ids.add(e.pointerId);
+    },
+    release: up,
+    drop,
+    destroy() {
+      drop();
+      hb.destroy();
+      el.removeEventListener('pointerdown', down);
+      for (const t of ENDS) window.removeEventListener(t, up, true);
+    },
+  };
+}
+
+/**
+ * Makes `want` the children of `parent`, touching only what changed and never `pinned`: an element taken
+ * out and put back loses its pointer capture, and with it the thumb's release.
+ */
+export function syncChildren(
+  parent: HTMLElement,
+  want: readonly HTMLElement[],
+  pinned: HTMLElement | null = null,
+): void {
+  const keep = new Set<Element>(want);
+  for (const n of [...parent.children]) if (!keep.has(n)) n.remove();
+  const fill = (part: readonly HTMLElement[], from: Element | null) => {
+    let at = from;
+    for (const n of part)
+      if (n === at) at = at.nextElementSibling;
+      else parent.insertBefore(n, at);
+  };
+  const i = pinned?.parentElement === parent ? want.indexOf(pinned) : -1;
+  if (i < 0) return fill(want, parent.firstElementChild);
+  fill(want.slice(0, i), parent.firstElementChild);
+  fill(want.slice(i + 1), pinned!.nextElementSibling);
+}
 
 export function pressHold(ctx: Ctx, kind: HoldKind, slot?: number): void {
   if (ctx.state.press) return;
@@ -20,6 +90,12 @@ export function releaseHold(ctx: Ctx): void {
   ctx.state.press = null;
   ctx.estimator.release(ctx.now());
   ctx.controls.hold(false);
+}
+
+/** The control for `kind` (and tile `slot`) was let go: ends the live press only if it is that one. */
+export function releasePress(ctx: Ctx, kind: HoldKind, slot?: number): void {
+  const p = ctx.state.press;
+  if (p && p.kind === kind && p.slot === slot) releaseHold(ctx);
 }
 
 /** True while the host is timing this hold (or showing it complete): the watched state leaves it alone. */

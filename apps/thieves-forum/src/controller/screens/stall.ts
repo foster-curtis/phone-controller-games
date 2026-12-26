@@ -1,12 +1,20 @@
 // Stall view (SPEC §6.7, §6.17): private, over the play screen with the joystick still live. Canopy
 // header, "Counter · hold to grab" and dimmed "Back shelf · out of reach" tile rows, rarity borders,
 // "Too heavy" / "Taken", a hold bar per tile from the injected HoldEstimator. Tiles update in place
-// (keyed by slot) so a held tile keeps its pointer while the host changes other tiles.
+// (keyed by slot) so a held tile keeps its pointer while the host changes other tiles; a held tile that
+// goes away ends its press (TF5-fix-5).
 // Never imports host code.
-import { createHoldButton, type HoldButton } from '@pcg/controller-kit';
 import type { StallView, StallViewItem } from '../../shared/viewer/types';
 import type { Ctx } from '../ctx';
-import { holdPct, hostHolds, pressHold, releaseHold } from '../holds';
+import {
+  createPress,
+  holdPct,
+  hostHolds,
+  pressHold,
+  releasePress,
+  syncChildren,
+  type Press,
+} from '../holds';
 import { el, itemIcon, money, setText } from '../ui';
 
 interface Entry {
@@ -14,8 +22,10 @@ interface Entry {
   bar: HTMLElement;
   fill: HTMLElement;
   note: HTMLElement;
-  hb: HoldButton;
+  hb: Press;
   item: StallViewItem;
+  /** The row it was last put in. */
+  row: HTMLElement | null;
   sig: string;
 }
 
@@ -77,9 +87,10 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
       note,
       bar,
     );
-    const entry: Entry = { el: tile, bar, fill, note, item, sig: '', hb: null as never };
-    entry.hb = createHoldButton(tile, (down) => {
-      if (!down) return releaseHold(ctx);
+    const entry: Entry = { el: tile, bar, fill, note, item, row: null, sig: '', hb: null as never };
+    entry.hb = createPress(tile, (down) => {
+      if (!down) return releasePress(ctx, 'grab', entry.item.slot);
+      if (ctx.state.press) return; // another finger's hold is on: one at a time
       if (entry.item.state !== 'free' || seen(entry.item)) return;
       ctx.send({ t: 'grab', stall: stallId, slot: entry.item.slot });
       pressHold(ctx, 'grab', entry.item.slot);
@@ -89,10 +100,14 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
 
   const sync = (row: HTMLElement, items: StallViewItem[]) => {
     const want: HTMLElement[] = [];
+    let held: HTMLElement | null = null;
     for (const item of items) {
       let e = entries.get(item.slot);
       if (!e) entries.set(item.slot, (e = make(item)));
       e.item = item;
+      if (e.row !== row) e.hb.drop(); // changing rows takes it out of the page
+      e.row = row;
+      if (e.hb.isDown() && (!held || ctx.state.press?.slot === item.slot)) held = e.el;
       const sig = `${item.state}|${item.rarity}|${item.price}|${item.name}`;
       if (sig !== e.sig) {
         e.sig = sig;
@@ -103,13 +118,17 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
       paint(e);
       want.push(e.el);
     }
-    // Reorder only on a real change: re-appending a pressed tile would drop its pointer capture.
-    const have = [...row.children];
-    if (want.length !== have.length || want.some((n, i) => n !== have[i]))
-      row.replaceChildren(...want);
+    syncChildren(row, want, held);
+  };
+
+  const discard = (slot: number, e: Entry) => {
+    e.hb.destroy(); // first: it ends a live press
+    e.el.remove();
+    entries.delete(slot);
   };
 
   const render = (v: StallView) => {
+    if (v.stall !== stallId) for (const [slot, e] of entries) discard(slot, e); // another stall's tiles
     stallId = v.stall;
     root.dataset.stall = String(v.stall); // which stall's view is open (e2e: walking on to a neighbour)
     name.textContent = v.title;
@@ -117,15 +136,10 @@ export function createStallPane(ctx: Ctx, first: StallView): StallPane {
     setText(watchNote, watched ? 'The merchant is watching' : '');
     head.dataset.canopy = v.canopy;
     head.style.background = `var(--canopy-${v.canopy})`;
+    const live = new Set([...v.counter, ...v.shelf].map((i) => i.slot));
+    for (const [slot, e] of entries) if (!live.has(slot)) discard(slot, e);
     sync(counter, v.counter);
     sync(shelf, v.shelf);
-    const live = new Set([...v.counter, ...v.shelf].map((i) => i.slot));
-    for (const [slot, e] of entries)
-      if (!live.has(slot)) {
-        e.hb.destroy();
-        e.el.remove();
-        entries.delete(slot);
-      }
     const out = v.shelf.length > 0 && v.shelf.every((i) => i.state === 'outOfReach');
     shelf.classList.toggle('dim', out);
     shelfLabel.textContent = out ? 'Back shelf · out of reach' : 'Back shelf';
