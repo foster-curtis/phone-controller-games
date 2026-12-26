@@ -4,7 +4,7 @@
 // what the next step does to a live grab. E3 the stall view's `watched` follows it, tile states don't,
 // and the view is re-sent on the step it changes. The start refusal itself is the hold machine's (TF14).
 import { rngStream } from '@pcg/game-kit';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTENT } from '../../../../content';
 import { stalls, THEFT_HOOKS } from '../../stalls';
 import type { Merchant, SimEvent, World } from '../../types';
@@ -22,6 +22,10 @@ import {
   waiting,
   type Rig,
 } from './fixtures';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
 
 const mb = CONTENT.balance.merchants;
 const ticks = (ms: number) => Math.round(ms / (1000 / 60));

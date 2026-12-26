@@ -1,12 +1,16 @@
 // Economy harness (SPEC §12.9, BUILD_PLAN TF17): the same seed and config give an identical report;
 // bots play through phone input (they start steal holds and move money); the §7 fee rule's arithmetic;
 // grab times come from the content the harness runs (TF17-fix-3).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTENT } from '../../../../content';
 import type { Content } from '../../../../content/types';
 import { BOT_POLICIES, PRESET_WEIGHTS, parseWeights, type BotSpec } from '../index';
 import { runHarness, type HarnessConfig } from '../harness';
 import { buildReport, gini, percentiles, proposeFees, reportMarkdown } from '../report';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
 
 const bots: BotSpec[] = ['balanced', 'thief', 'pickpocket', 'watcher'].map((id) => ({
   id,

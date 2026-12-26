@@ -1331,6 +1331,7 @@ Rules:
   - [x] `crowd` and `bench` scripts (bench numbers logged in §8)
   - [x] Merged to `thieves-forum` and pushed
   - [x] TF2-fix-3: `alleys`, `npc` and `sim` tests no longer time out under load, same assertions
+  - [x] TF2-fix-4: every headless sim test file with a test over about 1 s has a 30 s limit, same assertions
 - **TF3**
   - [x] Latency simulator + host hold machine + tests
   - [x] Phone estimator + catch grace + hot hands + tests
@@ -2020,6 +2021,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF19-fix-1] decision: `createSfx` guards each engine and music host call by itself (`src/host/audio/guard.ts`; one `console.error` per kind) although the kit promises not to throw, because `main.ts` calls it inside the sim step and before the TV renders. A song that fails to build is logged too: the kit's music host swallows that silently. A Tone callback that throws later runs on Tone's own clock, outside the host's loop.
 - [TF19-fix-1] decision: the restart check drives `createSfx` on `/?ui=lobby`, a page without the game, and counts nodes, endless sources and Transport events after each song (0, 1 and 0: Tone keeps one constant source of its own for good), so no debug hook was needed.
 - [TF18-fix-2] decision: the podium's confetti bursts once from between the winners, 60 px under their feet, instead of from the top of the screen, because a piece climbs at most about 210 px and so stays below the banner (however long the names) and the winners' names and totals. It passes over the winners' characters and may pass over 2nd, 3rd and the 4th+ row. Fireworks are unchanged and still go off behind the banner's text.
+- [TF2-fix-4] decision: `merchants/{c4,turn,c5}`, `bots/{c5,followUp,harness}`, `economy`, `lifecycle` and `movement` tests get the file-level 30 s limit of TF2-fix-3; per-test limits stay, and `pickpocket/turn-warning` keeps its own 60 s. No assertion, seed or simulated length changed.
 
 ## 9. Final handoff (and early setup)
 

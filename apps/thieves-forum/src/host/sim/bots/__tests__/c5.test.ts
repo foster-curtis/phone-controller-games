@@ -1,7 +1,7 @@
 // Economy harness under the C5 rules (BUILD_PLAN TF17-fix-4; SPEC §6.6–§6.8, §11 #49): E2 bots see the
 // greyed GRAB and never start a steal while seen; E1 a glance wind-up is let go of in time.
 import { rngStream } from '@pcg/game-kit';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTENT } from '../../../../content';
 import { createBotPolicy } from '../brain';
 import { runHarness, SPOTS } from '../harness';
@@ -10,6 +10,10 @@ import { BOT_TUNING } from '../tuning';
 import { createSim } from '../../world';
 import { stalls } from '../../stalls';
 import { STEP_MS, type PlayerInput, type SimCommand } from '../../types';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
 
 const thief = (skill: number) => ({ id: 'thief', skill, weights: PRESET_WEIGHTS.thief! });
 

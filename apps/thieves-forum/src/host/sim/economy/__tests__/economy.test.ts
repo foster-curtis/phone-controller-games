@@ -3,7 +3,7 @@
 // their wish list, rate kept from spawn), "Too heavy" for buys and grabs, NPC purchases, and no TV trace
 // of any of it beyond a stall's stock change.
 import { rngStream } from '@pcg/game-kit';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONTENT, item } from '../../../../content';
 import { createLedger } from '../../ledger';
 import type { Ledger, Side } from '../../ledger/types';
@@ -15,6 +15,10 @@ import { roundStart } from '../../__tests__/helpers';
 import type { Character, SimEvent } from '../../types';
 import { createSim } from '../../world';
 import { atPawnbroker, economy, isLucky, lowRoll, sellBuyer } from '../index';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
 
 const b = CONTENT.balance;
 const ticks = (ms: number) => Math.round(ms / (1000 / 60));

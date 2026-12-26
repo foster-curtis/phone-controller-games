@@ -29,6 +29,10 @@ import {
   type Rig,
 } from './fixtures';
 
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
+
 const b = CONTENT.balance;
 const mb = b.merchants;
 const ticks = (ms: number) => Math.round(ms / (1000 / 60));

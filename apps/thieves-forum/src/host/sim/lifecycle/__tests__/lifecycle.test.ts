@@ -2,7 +2,7 @@
 // arrival, hand-off, NPC budget), disconnect takeover (hold cancelled, keeps moving, still robbable,
 // never walks off), reconnect, leave (walks off, full removal), the round-transition rush, and the
 // close-call events the match stats need.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTENT } from '../../../../content';
 import type { EntryId } from '../../../../content/types';
 import { quietSim, roundStart, stickDriver } from '../../__tests__/helpers';
@@ -14,6 +14,10 @@ import type { Character, PlayerInput, SimCommand, SimEvent } from '../../types';
 import { SIM_HZ } from '../../types';
 import { createSim, type Sim } from '../../world';
 import { beginRush, lifecycleOf, LIFECYCLE_TUNING as T, pickWalkOnEntry, step } from '../index';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
 
 const b = CONTENT.balance;
 const L = CONTENT.layout;

@@ -3,7 +3,7 @@
 // policy, hold on when the bar fills first; F2 no restock trip starts with a player at the counter; the
 // report's first section.
 import { rngStream } from '@pcg/game-kit';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Hold, World } from '../../types';
 import { createBotPolicy } from '../brain';
 import { C5_REPORT } from '../c5Report';
@@ -19,6 +19,10 @@ import {
 import { runHarness, SPOTS, WINDUPS, type HarnessRun } from '../harness';
 import { PRESET_WEIGHTS } from '../index';
 import { createSim } from '../../world';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
 
 const only = (k: 'grab' | 'pickpocket', holdsOn?: boolean) => ({
   id: k,

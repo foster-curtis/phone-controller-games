@@ -1,7 +1,7 @@
 // Player movement and shared outfits (SPEC §6.10 gaits and player movement, §6.11, §12.3 disguise
 // invariants): jog beats every NPC, the walk band sits inside the NPC speed range, one gait rule, one
 // outfit function and pool for everybody.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTENT } from '../../../content';
 import { gaitFor, npcSpeedRange, playerSpeed } from '../movement';
 import { npc } from '../npc';
@@ -9,6 +9,10 @@ import { TUNING } from '../tuning';
 import { SIM_HZ } from '../types';
 import { createSim } from '../world';
 import { quietSim, roundStart } from './helpers';
+
+// These tests simulate up to whole rounds, seconds each on an idle machine and several times that on a
+// loaded one. Nothing they check depends on wall-clock time, so Vitest's 5 s limit is raised (TF2-fix-4).
+vi.setConfig({ testTimeout: 30_000 });
 
 const b = CONTENT.balance;
 
