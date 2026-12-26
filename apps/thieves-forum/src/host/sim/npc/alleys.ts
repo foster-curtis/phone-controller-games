@@ -162,13 +162,21 @@ export function alleyWaitStep(ctx: StepContext, c: Character, rng: Rng): void {
     nav.path = [...findPath(graphOf(ctx), c, held[0]!), ...held.slice(1)];
     return;
   }
-  if (ctx.world.tick >= nav.alleyUntil) {
+  // Its patience counts any standing from before the wait too (C1 "never frozen", TF2-fix-5).
+  const still = nav.still > ctx.ticks(TUNING.npc.maxStillMs);
+  if (ctx.world.tick >= nav.alleyUntil || still) {
     const ai = nav.alley;
     nav.alley = -1;
     nav.held = [];
-    if (!goRound(ctx, c, ai, held)) {
-      nav.path = held;
-      nav.moment = 'none';
+    if (goRound(ctx, c, ai, held)) return;
+    nav.path = held;
+    nav.moment = 'none';
+    const end = held[held.length - 1]!;
+    if (inside(r, end.x, end.y)) {
+      // Where it was going is in the alley itself, so there is no way round and it would only wait
+      // again: it forgets the errand and shops on (TF2-fix-5).
+      nav.path = [];
+      nav.coin = null;
     }
     return;
   }

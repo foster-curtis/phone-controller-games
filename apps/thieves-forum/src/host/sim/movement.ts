@@ -201,7 +201,22 @@ export function rebuildSpatial(world: World): void {
   for (const g of world.guards) h.insert(g.id, g.x, g.y, g.r);
 }
 
-/** Step 12: soft separation between characters and guards (they never hard-block, SPEC §5). */
+/**
+ * Whether `a` and `o` are passing in an alley: one walks along it and the other the opposite way, or
+ * not at all. True until they part, so nobody is shoved once level. From position and velocity alone, so
+ * everyone is treated alike (SPEC §6.11).
+ */
+function passingInAlley(layout: LayoutDef, a: Body, o: Body): boolean {
+  const { moving } = TUNING.alley;
+  if (a.vy * o.vy > 0 || (Math.abs(a.vy) < moving && Math.abs(o.vy) < moving)) return false;
+  return layout.alleys.some(({ rect: r }) => inRect(a.x, a.y, r) && inRect(o.x, o.y, r));
+}
+
+/**
+ * Step 12: soft separation between characters and guards (they never hard-block, SPEC §5). An alley is
+ * too narrow for two abreast, so a pair meeting in one would push against each other for as long as both
+ * walk: they turn aside and squeeze past instead (TF2-fix-5).
+ */
 export function stepSeparation(ctx: StepContext): void {
   const { world, content } = ctx;
   rebuildSpatial(world);
@@ -216,7 +231,7 @@ export function stepSeparation(ctx: StepContext): void {
       const o = byId.get(id)!;
       let dx = o.x - a.x;
       let dy = o.y - a.y;
-      const rr = a.r + o.r;
+      let rr = a.r + o.r;
       const d2 = dx * dx + dy * dy;
       if (d2 >= rr * rr) continue;
       let d = Math.sqrt(d2);
@@ -225,6 +240,18 @@ export function stepSeparation(ctx: StepContext): void {
         dx = 1;
         dy = 0;
         d = 1;
+      }
+      if (d2 > 1e-12 && passingInAlley(content.layout, a, o)) {
+        const { squeeze, squeezeGap } = TUNING.alley;
+        const side = dx < 0 ? -1 : 1; // `o` to this side of `a`; face to face, the later id goes right
+        const across = Math.min(1, Math.abs(dx) / squeezeGap);
+        if (across < 1) {
+          a.x -= side * squeeze * DT;
+          o.x += side * squeeze * DT;
+        }
+        // The further aside, the closer they may pass (gradually, so nobody is shoved).
+        rr += (squeezeGap - rr) * across;
+        if (d2 >= rr * rr) continue;
       }
       const push = ((rr - Math.sqrt(d2)) * SEPARATION_STIFFNESS) / 2;
       a.x -= (dx / d) * push;

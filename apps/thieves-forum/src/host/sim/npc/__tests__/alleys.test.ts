@@ -91,6 +91,33 @@ describe('alleys go one way at a time (TF2-fix-1)', () => {
     expect(entered).toBeGreaterThan(downOut);
   });
 
+  it('never waits over 8 s, even for something in the busy alley itself (TF2-fix-5)', () => {
+    tuning.reroute = 0;
+    const sim = quietSim(5, 1);
+    // A player stands in the alley for good; the shopper turned back toward a point inside it.
+    const player = sim.world.characters.find((c) => c.control.k === 'player')!;
+    player.x = CX;
+    player.y = 24;
+    const up = place(
+      npc.spawn(sim.context(), 'lowerLeft'),
+      { x: CX, y: 28 },
+      { x: CX, y: R.y + R.h - 1 },
+    );
+    up.npc.nav!.leg = 'back';
+    let still = 0;
+    let longest = 0;
+    let waited = false;
+    for (let t = 0; t < 30 * SIM_HZ; t++) {
+      const was = { x: up.x, y: up.y };
+      sim.step();
+      if (up.npc.nav!.moment === 'alleyWait') waited = true;
+      still = Math.hypot(up.x - was.x, up.y - was.y) < 0.002 ? still + 1 : 0;
+      longest = Math.max(longest, still);
+    }
+    expect(waited).toBe(true);
+    expect(longest / SIM_HZ).toBeLessThan(8);
+  });
+
   it('counts an oncoming player exactly like an oncoming NPC', () => {
     tuning.reroute = 0;
     const sim = quietSim(5, 1);
@@ -138,5 +165,46 @@ describe('alleys go one way at a time (TF2-fix-1)', () => {
     expect(rerouted + waited).toBeGreaterThan(10);
     expect(share).toBeGreaterThan(reroute - 0.2);
     expect(share).toBeLessThan(Math.min(1, reroute + 0.1));
+  });
+});
+
+describe('meeting head-on in an alley (TF2-fix-5)', () => {
+  /** Two players walk at each other down the middle of an alley; `standing`: the second stands still. */
+  function pass(standing: boolean, x = CX) {
+    const sim = quietSim(5, 2);
+    const [a, o] = sim.world.characters as [Character, Character];
+    Object.assign(a, { x, y: R.y + 1 });
+    Object.assign(o, { x, y: R.y + R.h - 1 });
+    const go = (y: number): PlayerInput => ({ move: { x: 0, y }, hold: false, catch: false });
+    const inputs = new Map([
+      ['p1', go(0.6)],
+      ['p2', go(standing ? 0 : -0.6)],
+    ]);
+    let closest = Infinity;
+    let jump = 0;
+    for (let t = 1; t <= 8 * SIM_HZ; t++) {
+      const was = [a.x, a.y, o.x, o.y] as const;
+      sim.step(inputs);
+      closest = Math.min(closest, Math.hypot(a.x - o.x, a.y - o.y));
+      jump = Math.max(
+        jump,
+        Math.hypot(a.x - was[0], a.y - was[1]),
+        Math.hypot(o.x - was[2], o.y - was[3]),
+      );
+      if (a.y > R.y + R.h && (standing || o.y < R.y)) return { s: t / SIM_HZ, closest, jump };
+    }
+    return { s: Infinity, closest, jump };
+  }
+
+  it('they turn aside and squeeze past at about walking pace, without jumping', () => {
+    const alone = (R.h - 1) / 1.35;
+    for (const standing of [false, true])
+      for (const x of [CX, CX - 0.2, CX + 0.1]) {
+        const { s, closest, jump } = pass(standing, x);
+        expect(s).toBeLessThan(alone + 2);
+        // Shoulder to shoulder, never through each other; no step faster than a jog.
+        expect(closest).toBeGreaterThan(0.35);
+        expect(jump * SIM_HZ).toBeLessThan(CONTENT.balance.movement.jog);
+      }
   });
 });

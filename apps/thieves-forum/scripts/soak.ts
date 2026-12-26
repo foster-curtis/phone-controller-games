@@ -30,6 +30,7 @@ import { fakeHostClient } from '../src/host/net/__tests__/fakeClient';
 import { createBotPolicy } from '../src/host/sim/bots/brain';
 import { PRESET_WEIGHTS } from '../src/host/sim/bots/spec';
 import type { BotPolicy } from '../src/host/sim/bots/types';
+import { coinValue } from '../src/host/sim/distractions';
 import type { PhoneEvent, SimEvent } from '../src/host/sim/events';
 import { GUARD_TUNING } from '../src/host/sim/guards/tuning';
 import { pushOutOfRect } from '../src/host/sim/geometry';
@@ -242,6 +243,8 @@ export function playMatch(
   const money = new Map<string, { purse: number; pack: number }>();
   /** Purses of the shoppers at the end of the last step. */
   const npcPurse = new Map<EntityId, number>();
+  /** What each coin on the ground was worth at the end of the last step. */
+  const coinWorth = new Map<number, number>();
   /** Completed grabs whose item a catch may still take back (value, tick). */
   const recent = new Map<string, { value: number; tick: number }>();
   /** Where each marched thief was last step. */
@@ -307,7 +310,14 @@ export function playMatch(
         if (h.result === 'complete' && h.target.k === 'pocket') {
           const v = h.target.victim;
           const c = w.characters.find((x) => x.id === v);
-          if (c?.control.k === 'npc') fromNpcs += (npcPurse.get(v) ?? 0) - c.npc.purse;
+          if (c?.control.k !== 'npc') continue;
+          fromNpcs += (npcPurse.get(v) ?? 0) - c.npc.purse;
+          // A coin it picked up or dropped in this same step isn't the thief's.
+          for (const e of events) {
+            if (e.ch !== 'tv') continue;
+            if (e.e === 'coinPicked' && e.by === v) fromNpcs += coinWorth.get(e.coin) ?? 0;
+            if (e.e === 'coinDropped' && e.by === v) fromNpcs -= B.coins.dropValue;
+          }
         }
       if (taken !== robbed + fromNpcs)
         bad('money', `pickpockets got ${taken}, victims lost ${robbed} + ${fromNpcs}`);
@@ -317,6 +327,8 @@ export function playMatch(
         bad('money', `character ${c.id} purse ${c.npc.purse}`);
       npcPurse.set(c.id, c.npc.purse);
     }
+    coinWorth.clear();
+    for (const c of w.coins) coinWorth.set(c.id, coinValue(CONTENT, c));
     for (const side of ledger.sides()) {
       const a = ledger.account(side)!;
       const now = { purse: a.purse, pack: packValue(a.pack) };

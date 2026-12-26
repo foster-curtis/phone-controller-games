@@ -130,6 +130,10 @@ export const TUNING = {
     waitOut: 0.8,
     /** The longest wait before going round anyway, ms (well under `npc.maxStillMs`). */
     waitMs: 4000,
+    /** Two meeting head-on inside one (a player or a guard; NPCs don't) turn aside and squeeze past
+     *  (TF2-fix-5): sideways this fast each (tiles/s), until their centres are this far apart across. */
+    squeeze: 1.2,
+    squeezeGap: 0.45,
   },
   churn: {
     /** After the stream-in, a missing NPC is replaced after a random delay in this range, ms. */
