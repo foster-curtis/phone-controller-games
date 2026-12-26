@@ -1464,8 +1464,8 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [ ] User approved C7 (art gallery on a TV)
 - **TF21**
-  - [x] Soak script + disguise audit + 8-phone full-match e2e (the soak exits 1 on the bugs in §8 [TF21])
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Soak script + disguise audit + 8-phone full-match e2e (the soak found the bugs in §8 [TF21]; it exits 0 since TF2-fix-5 and TF9-fix-2)
+  - [x] Merged to `thieves-forum` and pushed
 - [ ] Full gate green (`pnpm check:affected && pnpm e2e:affected`)
 - [ ] Final handoff printed
 
