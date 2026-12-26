@@ -155,6 +155,46 @@ describe('the stolen item goes back on the counter (SPEC §6.13)', () => {
     expect(tvEvents(h)).toContainEqual({ ch: 'tv', e: 'stallChanged', stall: 1 });
   });
 
+  it('loot from an older grab stays with the thief, whatever hold ended since (TF9-fix-2)', () => {
+    // The soak's repro: a stolen lamp, then a cancelled pickpocket 27 s later and a catch right after.
+    for (const [ago, back] of [
+      [GRACE, true],
+      [GRACE + 1, false],
+      [1608, false],
+    ] as const) {
+      const h = harness(2);
+      const { target } = faceOff(h);
+      const w = h.sim.world;
+      const stall = w.stalls.find((s) => s.id === 1)!;
+      stall.slots = [
+        { slot: 0, row: 'counter', item: 'oil-lamp', heldBy: 2, forward: false, restockAt: null },
+      ];
+      const hold: Hold = {
+        id: 1,
+        kind: 'grab',
+        actor: 2,
+        target: { k: 'item', stall: 1, slot: 0, fromShelf: false },
+        startTick: w.tick,
+        endTick: w.tick + 30,
+        result: null,
+      };
+      w.holds.push(hold);
+      h.run(step);
+      hold.result = 'complete';
+      target.holdEndedAt = w.tick;
+      stall.slots[0]!.item = null;
+      h.run(step);
+      w.holds.length = 0;
+      h.run(step, ago - 1);
+      // Any later hold refreshes `holdEndedAt`, so the catch itself is right either way.
+      target.holdEndedAt = w.tick;
+      catches.inPerson(h.ctx(), 1);
+      expect(tvEvents(h)).toContainEqual({ ch: 'tv', e: 'grabAttempt', by: 1, at: 2, right: true });
+      expect(stall.slots[0]!.item).toBe(back ? 'oil-lamp' : null);
+      expect(h.ledger.calls.some((c) => c.op === 'removeItem')).toBe(back);
+    }
+  });
+
   it('a catch mid-hold ends it as caught (the item never left)', () => {
     const h = harness(2);
     const { target } = faceOff(h);

@@ -12,7 +12,7 @@ import { holds } from '../holds';
 import { chargeWrongGrab, settleCatch, type CatchBy, type Settlement } from '../ledger';
 import type { Side } from '../ledger/types';
 import type { StepContext } from '../systems';
-import type { Character, EntityId, Hold, PlayerId, World } from '../types';
+import type { Character, EntityId, Hold, PlayerId, Tick, World } from '../types';
 import { ledgerOf } from './ledger';
 import type { CatchesApi, CatchKind } from './types';
 
@@ -25,6 +25,11 @@ export { attachLedger, ledgerOf } from './ledger';
 interface Steal {
   hold: Hold;
   item: ItemId | null;
+  /**
+   * The step the hold ended, or null while it runs. Its own, because `Character.holdEndedAt` moves on
+   * with every later hold (a pickpocket long after the grab, BUILD_PLAN §8 [TF9-fix-2]).
+   */
+  endedAt: Tick | null;
 }
 const steals = new WeakMap<World, Map<EntityId, Steal>>();
 function stealsOf(world: World): Map<EntityId, Steal> {
@@ -39,13 +44,15 @@ function stealsOf(world: World): Map<EntityId, Steal> {
 /** Records live GRAB holds (with the item still on the slot) so a catch can put the item back. */
 function trackSteals(world: World): void {
   const m = stealsOf(world);
+  for (const s of m.values())
+    if (s.endedAt === null && s.hold.result !== null) s.endedAt = world.tick;
   for (const h of world.holds) {
     if (h.target.k !== 'item') continue;
     const known = m.get(h.actor);
     if (known && known.hold === h) continue;
     const t = h.target;
     const slot = world.stalls.find((s) => s.id === t.stall)?.slots.find((x) => x.slot === t.slot);
-    m.set(h.actor, { hold: h, item: slot?.item ?? null });
+    m.set(h.actor, { hold: h, item: slot?.item ?? null, endedAt: null });
   }
 }
 
@@ -89,7 +96,7 @@ export function touched(ctx: StepContext, catcher: Character): Character | null 
 
 /**
  * Puts the item being stolen back on the counter (SPEC §6.13): a live hold ends as `caught` (the item
- * never left), and a grab that completed inside the grace window gives its item back.
+ * never left), and a grab that itself completed inside the grace window gives its item back.
  */
 function returnLoot(ctx: StepContext, thief: Character): void {
   const w = ctx.world;
@@ -97,7 +104,8 @@ function returnLoot(ctx: StepContext, thief: Character): void {
   const s = stealsOf(w).get(thief.id);
   if (!s || s.hold.result !== 'complete' || s.item === null || s.hold.target.k !== 'item') return;
   const graceTicks = ctx.ticks(ctx.content.balance.catch.graceMs);
-  if (w.tick - thief.holdEndedAt > graceTicks) return;
+  // A guard's catch runs before this step's `trackSteals`: no end noted yet means it ended just now.
+  if (s.endedAt !== null && w.tick - s.endedAt > graceTicks) return;
   const t = s.hold.target;
   const stall = w.stalls.find((x) => x.id === t.stall);
   const slot =
