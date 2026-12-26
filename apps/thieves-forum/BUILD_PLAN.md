@@ -1445,6 +1445,7 @@ Rules:
   - [x] Merged to `thieves-forum` and pushed
   - [x] User approved C5 (full 3-round match, 4+ players) (with notes, 2026-12-25; fixed by the C5 fix wave)
   - [x] TF18-fix-1: podium fireworks every 650 ms and confetti once; the celebration stops when the podium leaves
+  - [x] TF18-fix-2: podium confetti never crosses the winner banner or a winner’s name
 - **TF19**
   - [x] TF0-fix-4: SPEC §6.20, §9, §11, §12 record the ZzFX + Tone.js decision
   - [x] TF19a: stereo pan in `@pcg/audio-kit` + tests, merged and pushed
@@ -2018,6 +2019,7 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF19-fix-1] finding, fixed: the crowd's 12 looped voices were never stopped, because Tone's `ToneBufferSource.dispose()` only unplugs its source; each lobby and round song left 12 running unheard. `crowd.ts` stops them on dispose.
 - [TF19-fix-1] decision: `createSfx` guards each engine and music host call by itself (`src/host/audio/guard.ts`; one `console.error` per kind) although the kit promises not to throw, because `main.ts` calls it inside the sim step and before the TV renders. A song that fails to build is logged too: the kit's music host swallows that silently. A Tone callback that throws later runs on Tone's own clock, outside the host's loop.
 - [TF19-fix-1] decision: the restart check drives `createSfx` on `/?ui=lobby`, a page without the game, and counts nodes, endless sources and Transport events after each song (0, 1 and 0: Tone keeps one constant source of its own for good), so no debug hook was needed.
+- [TF18-fix-2] decision: the podium's confetti bursts once from between the winners, 60 px under their feet, instead of from the top of the screen, because a piece climbs at most about 210 px and so stays below the banner (however long the names) and the winners' names and totals. It passes over the winners' characters and may pass over 2nd, 3rd and the 4th+ row. Fireworks are unchanged and still go off behind the banner's text.
 
 ## 9. Final handoff (and early setup)
 

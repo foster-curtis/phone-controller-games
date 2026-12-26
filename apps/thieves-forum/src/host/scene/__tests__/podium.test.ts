@@ -1,10 +1,12 @@
 // The winner's celebration on the podium stage (SPEC §6.15): it starts once, bursts every 650 ms however
 // often the TV asks for it, and stops when the podium leaves. Phaser and the renderer are stubbed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONFETTI, confettiBurst, stepFlake } from '../../render/confetti';
 import { createPodiumStage, FIREWORK_SOUND, type PodiumStage } from '../podium';
 
 const stub = vi.hoisted(() => ({
   spawned: [] as string[],
+  confettiAt: [] as { x: number; y: number }[],
   canvas: { dataset: {}, style: {}, isConnected: true },
   scene: null as null | { create(): void; update(time: number, delta: number): void },
 }));
@@ -23,10 +25,34 @@ vi.mock('phaser', () => ({
     destroy() {}
   },
 }));
-vi.mock('../../render/atlas', () => ({ pickAtlasScale: () => 1 }));
+vi.mock('../../render/atlas', () => ({
+  pickAtlasScale: () => 1,
+  addPiece() {},
+  placePiece() {},
+  setPieceAlpha() {},
+  destroyPiece() {},
+}));
 vi.mock('../../render/world', () => ({
   RenderWorld: class {
-    fx = { spawn: (name: string) => stub.spawned.push(name) };
+    fx = {
+      spawn: (name: string, at: { x: number; y: number }) => {
+        stub.spawned.push(name);
+        if (name === 'confetti') stub.confettiAt.push(at);
+      },
+    };
+    // Enough of the rig kit for the winners to stand.
+    rig = () => ({
+      clip: 'idle',
+      setPosition() {},
+      play() {},
+      setAlpha() {},
+      update() {},
+      attach: () => null,
+      destroy() {},
+    });
+    rigs = new Set();
+    lib = { piece: () => ({}) };
+    layers = {};
     update() {}
   },
 }));
@@ -52,6 +78,7 @@ beforeEach(() => {
   now = 0;
   bursts = [];
   stub.spawned = [];
+  stub.confettiAt = [];
   stub.canvas.isConnected = true;
   FIREWORK_SOUND.burst = () => bursts.push(now);
 });
@@ -59,7 +86,25 @@ afterEach(() => {
   FIREWORK_SOUND.burst = null;
 });
 
-const make = (reducedMotion = false) => createPodiumStage({} as HTMLElement, { reducedMotion });
+/** Where the DOM podium stands the winners, frame px (measured from the `?ui=podium` fixtures). */
+const WINNER_FOOT_Y = 445;
+/** The lowest a winner's name or total strip reaches, below the banner's text (measured likewise). */
+const TEXT_BOTTOM_Y = 235;
+
+const winner = (key: string, x: number) => ({
+  key,
+  place: 1,
+  outfit: null,
+  foot: { x, y: WINNER_FOOT_Y },
+  scale: 1.5,
+  crown: true,
+});
+
+const make = (reducedMotion = false, winners = [winner('Marcus', 815)]) => {
+  const stage = createPodiumStage({} as HTMLElement, { reducedMotion });
+  stage.set(winners);
+  return stage;
+};
 
 describe('podium celebration (SPEC §6.15)', () => {
   it('starts once and bursts every 650 ms while asked on every render', async () => {
@@ -78,6 +123,24 @@ describe('podium celebration (SPEC §6.15)', () => {
     await run(stage, 100);
     expect(bursts).toEqual([0, 650, 3700]);
     expect(confetti()).toBe(2);
+  });
+
+  it('keeps every confetti piece below the banner and the winners’ names (TF18-fix-2)', async () => {
+    await run(make(false, [winner('Marcus', 735), winner('Livia', 895)]), 100);
+    const [at] = stub.confettiAt;
+    expect(at!.x).toBe(815);
+    /** Half a piece, with room to spare. */
+    const half = 30;
+    let i = 0;
+    const rand = () => ((i += 1) * 0.618034) % 1;
+    let highest = Infinity;
+    for (const flake of confettiBurst(at!, 500, rand)) {
+      while (flake.age < CONFETTI.ms) {
+        stepFlake(flake, 1000 / 60);
+        highest = Math.min(highest, flake.y - half);
+      }
+    }
+    expect(highest).toBeGreaterThan(TEXT_BOTTOM_Y);
   });
 
   it('stays still when motion is reduced', async () => {

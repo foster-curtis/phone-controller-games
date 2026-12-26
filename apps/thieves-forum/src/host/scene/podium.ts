@@ -79,6 +79,11 @@ const FIREWORK_SPOTS: readonly Vec2[] = [
   { x: 1240, y: 400 },
 ];
 const FIREWORK_EVERY_MS = 650;
+/**
+ * The confetti bursts from this far under the winners' feet (TF18-fix-2): a piece climbs at most about
+ * 210 px (render/confetti.ts), so it stays below the banner and the winners' names and totals.
+ */
+const CONFETTI_BELOW_FEET_PX = 60;
 const RISE_MS = 600;
 const RISE_PX = 70;
 
@@ -127,10 +132,19 @@ class PodiumScene extends Phaser.Scene {
   /** Acts only on a change: the TV asks again on every render (10 Hz). */
   setCelebrate(on: boolean) {
     const next = on && !this.still;
-    if (next === this.celebrating) return;
+    // No winner standing yet: nothing to celebrate (the next render asks again).
+    if (next === this.celebrating || (next && !this.wanted.some((c) => c.crown))) return;
     this.celebrating = next;
     this.spark = 0;
-    if (this.celebrating) this.world.fx.spawn('confetti', { x: CANVAS_W / 2, y: 120 });
+    if (this.celebrating) this.world.fx.spawn('confetti', this.confettiOrigin());
+  }
+
+  /** Between the winners, under their feet; they are set before the celebration is asked for. */
+  private confettiOrigin(): Vec2 {
+    const feet = this.wanted.filter((c) => c.crown).map((c) => c.foot);
+    const x = feet.reduce((sum, f) => sum + f.x, 0) / feet.length;
+    const y = Math.max(...feet.map((f) => f.y));
+    return { x, y: y + CONFETTI_BELOW_FEET_PX };
   }
 
   probe(): PodiumProbeEntry[] {
