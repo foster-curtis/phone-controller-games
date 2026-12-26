@@ -23,6 +23,11 @@ export interface BotSpec {
   /** 0 (slow, careless) .. 1 (quick, sharp-eyed). */
   skill: number;
   weights: StrategyWeights;
+  /**
+   * TF17-fix-5 (SPEC §6.6, §6.8, §11 #51): on a warning it holds on when its bar fills before he turns or
+   * looks, else lets go. Unset: it lets go at every warning it sees.
+   */
+  holdsOn?: boolean;
 }
 
 const w = (

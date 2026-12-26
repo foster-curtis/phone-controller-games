@@ -1,18 +1,20 @@
-// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1–4): one seeded policy per bot spec
+// Economy-harness bot brain (SPEC §12.9, BUILD_PLAN TF17, TF17-fix-1–5): one seeded policy per bot spec
 // that plays a round through the same `PlayerInput` and `SimCommand`s as a phone (SPEC §12.5). It plays
-// the C4 and C5 rules (SPEC §6.6–§6.10, §11 #39–#49):
+// the C4 and C5 rules and the C5 follow-up's (SPEC §6.6–§6.10, §11 #39–#49, #51, #52):
 // - Stall grabs only in a window a player could see on the TV (§6.6, §6.7): the merchant serving
 //   another customer (counter and back shelf), his back turned at the shelf, out from behind the
 //   counter (commotion, restock, called away; back shelf open), or not facing the bot. While
 //   he sees it GRAB is greyed on its phone (§6.17, §11 #49) and it waits: no misread of his facing. A
 //   press that races that state is refused and it tries again. It lets go of a grab a reaction time
-//   after a glance wind-up starts (sometimes late). While he serves another customer or is out, it times
+//   after a wind-up starts (sometimes late), his glance's or his warning before he turns (§11 #51); a
+//   `holdsOn` bot holds on instead when its bar fills before the warning ends. While he serves another customer or is out, it times
 //   grabs to his glance rhythm (3–5 s, §11 #47, #49) once it has seen a glance. Given the merchant's dialog it may Ask about a
 //   back-shelf item, else it answers "Just browsing". During any Ask about fetch (its own or another
 //   customer's) it races his turn-back: only a counter grab it judges done before he turns (no safe
 //   grab, §11 #47), with a skill-dependent misjudgement of the time left.
 // - Pickpockets walk with the victim while holding (§6.8): the stick keeps the thief behind the victim
-//   within reach, matching the victim's velocity, and lets go on the victim's glance wind-up. It presses
+//   within reach, matching the victim's velocity, and answers a wind-up the same way: the victim's glance
+//   or warning before it turns, or a bystander's (§11 #51). It presses
 //   only behind the victim (the live button), so never on one who sees it (§11 #49).
 // - Coin tosses set up a pickpocket on the shopper who claims the coin (§6.9: coins attract shoppers,
 //   never merchants); with no claimant the bot picks its coin back up. Free bots pick up lying coins.
@@ -554,6 +556,20 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
     return best;
   }
 
+  /**
+   * Reads a warning mid-hold (a glance's wind-up, or the same one before a turn, SPEC §6.6, §6.8, §11 #51),
+   * which ends at `until`: lets go a reaction time later. A bot that `holdsOn` doesn't when its bar, on its
+   * phone, fills first; the warning always lasts the same, so the call is taken as exact (the ceiling).
+   */
+  function onWarning(w: World, me: Character, h: HoldPhase, until: Tick, rng: Rng): void {
+    if (h.releaseAt !== null) return;
+    if (spec.holdsOn) {
+      const live = activeHold(w, me);
+      if (!live || live.endTick <= until) return;
+    }
+    h.releaseAt = w.tick + reactTicks(rng);
+  }
+
   // ---- running a task ----------------------------------------------------------------------------
 
   /** Shared hold bookkeeping; returns the `hold` bit and whether the hold is over. */
@@ -739,10 +755,9 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
           if (r === 'leave') done();
           break;
         }
-        // hold: let go a reaction time after his wind-up starts (a look catches every grab at his
-        // stall, §6.6). An Ask about turn-back gives no warning (§11 #47): nothing to react to.
-        if (task.hold.releaseAt === null && m?.glance?.stage === 'windup')
-          task.hold.releaseAt = tick + reactTicks(rng);
+        // hold: a wind-up is his glance or his warning before any turn, an Ask about turn-back included
+        // (§6.6, §11 #51); both catch every grab he then sees at his stall.
+        if (m?.glance?.stage === 'windup') onWarning(w, me, task.hold, m.glance.until, rng);
         const r = runHold(w, me, task.hold);
         hold = r.bit;
         if (r.done && !task.hold.seen) {
@@ -789,10 +804,13 @@ export function createBotPolicy(spec: BotSpec, content: Content = CONTENT): BotP
               : follow(me, v, rng, goal);
           break;
         }
-        // hold: walk with the victim (C4, §6.8); let go on its glance wind-up aimed at the bot.
-        const g = v?.npc.glance;
-        if (task.hold.releaseAt === null && g?.stage === 'windup' && g.at === me.id)
-          task.hold.releaseAt = tick + reactTicks(rng);
+        // hold: walk with the victim (C4, §6.8); the wind-up to answer is the victim's (its look turns it
+        // round, whoever it is for) or a bystander's aimed at the bot (§11 #51), the soonest first.
+        let until = Infinity;
+        for (const { id, npc } of w.characters)
+          if (npc.glance?.stage === 'windup' && (npc.glance.at === me.id || id === task.victim))
+            until = Math.min(until, npc.glance.until);
+        if (until < Infinity) onWarning(w, me, task.hold, until, rng);
         const r = runHold(w, me, task.hold);
         hold = r.bit;
         if (v && hold && !r.done) move = follow(me, v, rng);

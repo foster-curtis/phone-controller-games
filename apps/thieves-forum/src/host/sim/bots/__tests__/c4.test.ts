@@ -20,17 +20,6 @@ import {
   reportMarkdown,
 } from '../report';
 
-const trip = () => ({
-  trips: 0,
-  withPlayer: 0,
-  spots: 0,
-  unseenMs: 0,
-  outUnseenMs: 0,
-  looked: 0,
-  counter: { tiles: 0, fits: 0 },
-  shelf: { tiles: 0, fits: 0 },
-});
-
 /** A one-player run with the given method tallies (the rest zero), for the report's flags. */
 function runWith(tallies: Partial<Record<Method, Partial<MethodTally>>>): HarnessRun {
   const methods = Object.fromEntries(
@@ -85,8 +74,8 @@ function runWith(tallies: Partial<Record<Method, Partial<MethodTally>>>): Harnes
           pocketPots: { n: 0, coins: 0, proRata: 0 },
           catches: { right: 0, late: 0, innocent: 0, npc: 0, lateMs: 0 },
           spotted: {
-            grab: { warned: 0, unwarned: 0, other: 0 },
-            pickpocket: { warned: 0, unwarned: 0, other: 0 },
+            grab: { warned: 0, spent: 0, coin: 0, unwarned: 0, other: 0 },
+            pickpocket: { warned: 0, spent: 0, coin: 0, unwarned: 0, other: 0 },
           },
         },
       },
@@ -102,7 +91,19 @@ function runWith(tallies: Partial<Record<Method, Partial<MethodTally>>>): Harnes
           spot: { started: 0, escaped: 0, caught: 0 },
           alert: { started: 0, escaped: 0, caught: 0 },
         },
-        trips: { restock: trip(), commotion: trip() },
+        windups: {
+          glance: 0,
+          glanceBack: 0,
+          turn: 0,
+          turnTrip: 0,
+          shopperGlance: 0,
+          shopperTurn: 0,
+          bystander: 0,
+        },
+        trips: {
+          restock: { trips: 0, withPlayer: 0 },
+          commotion: { trips: 0, withPlayer: 0 },
+        },
         series: [],
       },
     ],
@@ -223,10 +224,10 @@ describe('TF17-fix-2: the Ask about window and the second-report comparison (SPE
     expect(feeVerdict(proposeFees(17, 20, 10, b))).toMatch(/still fit/);
     expect(feeVerdict(proposeFees(13.7, 20, 10, b))).toMatch(/would now propose tip fee 4 d/);
     expect(feeVerdict(proposeFees(6.9, 9, 10, b))).toContain(KEPT_NOTE);
-    expect(KEPT_NOTE).toMatch(/keep.*5 d.*6 d.*4–10 d/);
+    expect(KEPT_NOTE).toMatch(/keep.*3 d.*6 d.*4–10 d/);
   });
 
-  it('the Markdown compares the fees with the fourth report and breaks down pickpocket and Catch!', () => {
+  it('the Markdown compares the fees with the C5 report and breaks down pickpocket and Catch!', () => {
     const md = reportMarkdown(
       buildReport(runWith({ askWindow: { attempts: 20, success: 12, gained: 120 } })),
       'test',

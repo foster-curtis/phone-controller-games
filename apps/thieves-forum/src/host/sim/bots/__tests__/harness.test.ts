@@ -80,6 +80,8 @@ describe('report math', () => {
     expect(f.wrongGrab.proposed).toBe(14); // + round(12 × 0.2)
     expect(f.pickpocket.proposed).toEqual([10, 24]); // 8–20 × 12 / 10
     expect(proposeFees(0, 0, 0).tipFee.proposed).toBe(1);
+    // F5 (TF17-fix-5): "a bit higher" stays +20% on the 3 d sheet, whose own margin is +100%.
+    expect(proposeFees(40, 50, 10).wrongGrab.proposed).toBe(14);
   });
 
   it('computes percentiles and Gini', () => {

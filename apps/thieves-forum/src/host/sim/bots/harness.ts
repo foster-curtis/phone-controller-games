@@ -6,8 +6,9 @@
 // risk/reward principle, §11 #45): every attempt is also booked by earning method (the window a grab
 // started in, the kind of pickpocket victim, tip-offs, Catch!, coin pick-ups, legal sales) with its
 // outcome and coins, read from the world just before the step that starts each hold (TF17-fix-2: the
-// Ask about window replaces the retired safe grab, SPEC §11 #47). TF17-fix-4 (C5, §11 #49): catches with
-// and without a glance warning, and how long each restock trip and commotion leaves his stall unseen. Pure and
+// Ask about window replaces the retired safe grab, SPEC §11 #47). TF17-fix-4 and TF17-fix-5 (C5 and its
+// follow-up, §11 #49, #51, #52): catches with and without a warning, the wind-ups the TV shows, and who
+// was at the counter when a merchant set off on a trip. Pure and
 // deterministic: the same config gives the same `HarnessRun` (no clock, all randomness from seeded
 // streams).
 import { rngStream } from '@pcg/game-kit';
@@ -18,9 +19,8 @@ import { attachLedger } from '../catches';
 import { startingGuards } from '../guards';
 import { pickableCoin } from '../distractions';
 import { createLedger, roundHauls } from '../ledger';
-import { attending, browsingStall, inFrontArc, servingOther } from '../merchants';
-import { customerSpot } from '../nav';
-import { stalls, THEFT_HOOKS } from '../stalls';
+import { attending, browsingStall, inFrontArc, notYetSeen, servingOther } from '../merchants';
+import { THEFT_HOOKS } from '../stalls';
 import type {
   ActivationCause,
   Character,
@@ -36,7 +36,6 @@ import { STEP_MS } from '../types';
 import { createSim } from '../world';
 import { createBotPolicy } from './brain';
 import type { BotSpec } from './spec';
-import { BOT_TUNING } from './tuning';
 import type { BotPolicy } from './types';
 
 /** Where a player's coins came from or went (SPEC §6.4 sources and sinks). */
@@ -156,40 +155,47 @@ export interface RoundDetail {
    * shopper (in the way, or a wrong suspicion).
    */
   catches: { right: number; late: number; innocent: number; npc: number; lateMs: number };
-  /**
-   * TF17-fix-4: holds caught, by what caught them: `warned`, the merchant or victim had a glance on
-   * (wind-up or look) just before; `unwarned`, he or it turned round or a bystander noticed, with no
-   * wind-up to react to; `other`, a guard or a player took the thief mid-hold.
-   */
-  spotted: Record<'grab' | 'pickpocket', { warned: number; unwarned: number; other: number }>;
+  /** TF17-fix-4, TF17-fix-5: holds caught, by the warning they had. */
+  spotted: Record<'grab' | 'pickpocket', Record<Spot, number>>;
 }
 
-/** Merchant trips whose windows the report measures (TF17-fix-4, SPEC §6.6). */
+/**
+ * What a caught hold had to go on (TF17-fix-5, SPEC §6.6, §6.8, §11 #51): `warned`, its catcher gave a
+ * wind-up while it ran; `spent`, the merchant's warning before that turn (or the glance or shout that
+ * stood for it) had ended shortly before the grab began; `coin`, a victim that turned to a coin it was picking up (it never glances
+ * then); `unwarned`, any other shout; `other`, a guard or a player took the thief mid-hold.
+ */
+export const SPOTS = ['warned', 'spent', 'coin', 'unwarned', 'other'] as const;
+export type Spot = (typeof SPOTS)[number];
+/** `spent`: a grab begun at most this long after the merchant's warning, ms. */
+const SPENT_MS = 8000;
+
+/**
+ * Wind-ups on the TV (TF17-fix-5): a merchant's glance at a customer, his glance back at his stall
+ * while out, his warning before he turns (at his counter or shelf; on a trip out); a shopper's glance
+ * at a pickpocket, its warning before it turns to one, a bystander's.
+ */
+export const WINDUPS = [
+  'glance',
+  'glanceBack',
+  'turn',
+  'turnTrip',
+  'shopperGlance',
+  'shopperTurn',
+  'bystander',
+] as const;
+export type Windup = (typeof WINDUPS)[number];
+
+/** Merchant trips the report counts (SPEC §6.6). */
 export const TRIPS = ['restock', 'commotion'] as const;
 export type Trip = (typeof TRIPS)[number];
 
-/**
- * One kind of trip, measured whether or not a thief was there: for a customer at each of three spots
- * along the counter, the longest unbroken time he neither faces them nor looks back. `counter` and
- * `shelf` count the free tiles × spots, and the ones a grab started `TRIP_REACT_MS` into that time would
- * finish (the shelf only while he is out from behind his counter).
- */
+/** One kind of trip, whether or not a thief was there. */
 export interface TripTally {
   trips: number;
-  /** Trips he set off on with a player at his counter: the ones that can be used from the start. */
+  /** Trips he set off on with a player at his counter. */
   withPlayer: number;
-  /** Sums over trips × spots, ms. */
-  spots: number;
-  unseenMs: number;
-  outUnseenMs: number;
-  /** Trips during which a look back landed. */
-  looked: number;
-  counter: { tiles: number; fits: number };
-  shelf: { tiles: number; fits: number };
 }
-
-/** A middling player's delay from seeing him go to starting a grab, ms. */
-export const TRIP_REACT_MS = (BOT_TUNING.askStartMs.min + BOT_TUNING.askStartMs.max) / 2;
 
 export interface RoundStats {
   seed: number;
@@ -199,7 +205,8 @@ export interface RoundStats {
   attempts: number;
   catches: Record<Catcher, number>;
   chases: Record<'spot' | 'alert', { started: number; escaped: number; caught: number }>;
-  /** TF17-fix-4: the restock and commotion windows. */
+  /** TF17-fix-5: wind-ups shown on the TV. */
+  windups: Record<Windup, number>;
   trips: Record<Trip, TripTally>;
   /** Every `sampleMs` of play: [seconds, activations so far, guards on the map]. */
   series: [number, number, number][];
@@ -254,7 +261,9 @@ export function methodOf(w: World, actor: Character, target: HoldTarget, content
   if (target.fromShelf) return serving ? 'shelf:serving' : `shelf:${away}`;
   if (serving) return 'counter:serving';
   const arc = content.balance.merchants.frontArcDeg;
-  if (attending(m) === actor.id || inFrontArc(m, actor.x, actor.y, arc)) return 'counter:faced';
+  // Facing the thief but still to warn him (out on a trip, §11 #51) he doesn't see him: not a misread.
+  const faces = attending(m) === actor.id || inFrontArc(m, actor.x, actor.y, arc);
+  if (faces && !notYetSeen(m, actor.id)) return 'counter:faced';
   if (reason !== null) return `counter:${away}`;
   return m.spot === 'shelf' ? 'counter:backTurned' : 'counter:notFacing';
 }
@@ -262,87 +271,90 @@ export function methodOf(w: World, actor: Character, target: HoldTarget, content
 const zeroCatches = (): Record<Catcher, number> =>
   Object.fromEntries(CATCHERS.map((a) => [a, 0])) as Record<Catcher, number>;
 
-const zeroTrip = (): TripTally => ({
-  trips: 0,
-  withPlayer: 0,
-  spots: 0,
-  unseenMs: 0,
-  outUnseenMs: 0,
-  looked: 0,
-  counter: { tiles: 0, fits: 0 },
-  shelf: { tiles: 0, fits: 0 },
-});
+const zeroSpots = (): Record<Spot, number> =>
+  Object.fromEntries(SPOTS.map((k) => [k, 0])) as Record<Spot, number>;
 
-const TRIP_SPOTS = [0, 1, 2] as const;
-
-/** Watches every merchant's restock trips and commotions (read only; it changes nothing in the sim). */
-function tripProbe(content: Content, tallies: Record<Trip, TripTally>) {
-  type Span = { now: number; best: number };
-  type Live = {
-    kind: Trip;
-    looked: boolean;
-    all: Span[];
-    out: Span[];
-    counter: number[];
-    shelf: number[];
-  };
-  const live = new Map<EntityId, Live>();
-  const arc = content.balance.merchants.frontArcDeg;
-  const span = (x: Span, on: boolean) => {
-    x.now = on ? x.now + STEP_MS : 0;
-    x.best = Math.max(x.best, x.now);
-  };
-  const close = (id: EntityId, l: Live) => {
-    live.delete(id);
-    const t = tallies[l.kind];
-    t.trips++;
-    if (l.looked) t.looked++;
-    for (const i of TRIP_SPOTS) {
-      t.spots++;
-      t.unseenMs += l.all[i]!.best;
-      t.outUnseenMs += l.out[i]!.best;
-      t.counter.tiles += l.counter.length;
-      t.counter.fits += l.counter.filter((ms) => ms + TRIP_REACT_MS <= l.all[i]!.best).length;
-      t.shelf.tiles += l.shelf.length;
-      t.shelf.fits += l.shelf.filter((ms) => ms + TRIP_REACT_MS <= l.out[i]!.best).length;
-    }
-  };
+/** Counts every merchant's restock trips and commotions (read only; it changes nothing in the sim). */
+function tripProbe(tallies: Record<Trip, TripTally>) {
+  const live = new Map<EntityId, Trip>();
   return (w: World): void => {
     for (const m of w.merchants) {
       const t = m.desk?.task;
       const kind = t?.k === 'away' ? TRIPS.find((x) => x === t.reason) : undefined;
-      let l = live.get(m.id);
-      if (l && l.kind !== kind) {
-        close(m.id, l);
-        l = undefined;
+      if (kind === live.get(m.id)) continue;
+      if (!kind) {
+        live.delete(m.id);
+        continue;
       }
-      if (!kind) continue;
-      if (!l) {
-        const v = stalls.view(w, m.stall, -1, content);
-        const spans = (): Span[] => TRIP_SPOTS.map(() => ({ now: 0, best: 0 }));
-        l = {
-          kind,
-          looked: false,
-          all: spans(),
-          out: spans(),
-          counter: v.counter.map((x) => x.grabMs),
-          shelf: v.shelf.map((x) => x.grabMs),
-        };
-        live.set(m.id, l);
-        if (
-          w.characters.some((c) => c.control.k === 'player' && browsingStall(w, c.id) === m.stall)
-        )
-          tallies[kind].withPlayer++;
-      }
-      const look = m.glance?.stage === 'look';
-      if (look) l.looked = true;
-      for (const i of TRIP_SPOTS) {
-        const at = customerSpot(content.layout, m.stall, i, TRIP_SPOTS.length);
-        const unseen = !look && !inFrontArc(m, at.x, at.y, arc);
-        span(l.all[i]!, unseen);
-        span(l.out[i]!, unseen && m.spot === 'away');
-      }
+      live.set(m.id, kind);
+      tallies[kind].trips++;
+      if (w.characters.some((c) => c.control.k === 'player' && browsingStall(w, c.id) === m.stall))
+        tallies[kind].withPlayer++;
     }
+  };
+}
+
+/**
+ * Watches the wind-ups (read only): counts them as the TV shows them, and says for a hold caught by a
+ * shout whether its catcher gave one while it ran (`RoundDetail.spotted`; SPEC §6.6, §6.8, §11 #51).
+ */
+function warningProbe(windups: Record<Windup, number>) {
+  /** Per hold: who had a wind-up or look on that threatened it, on any step while it ran. */
+  const during = new Map<number, Set<EntityId>>();
+  /** Per merchant: the last tick a turn was waiting on his wind-up (or on the glance or shout in its place). */
+  const lastTurn = new Map<EntityId, number>();
+  const start = new Map<number, number>();
+  let glancing = new Set<EntityId>();
+  const turnWarning = (m: World['merchants'][number]): boolean =>
+    m.glance?.stage === 'windup' && m.glance.at === null && m.desk?.turn?.until === m.glance.until;
+  return {
+    /** Call just before a step. */
+    before(w: World): void {
+      glancing = new Set();
+      for (const m of w.merchants) {
+        if (m.glance) glancing.add(m.id);
+        if (m.desk?.turn) lastTurn.set(m.id, w.tick);
+      }
+      for (const c of w.characters) if (c.npc.glance) glancing.add(c.id);
+      for (const h of w.holds) {
+        const t = h.target;
+        start.set(h.id, h.startTick);
+        let who = during.get(h.id);
+        if (!who) during.set(h.id, (who = new Set()));
+        if (t.k === 'item') {
+          const m = w.merchants.find((x) => x.stall === t.stall);
+          if (m?.glance) who.add(m.id);
+          continue;
+        }
+        for (const c of w.characters)
+          if (c.npc.glance && (c.npc.glance.at === h.actor || c.id === t.victim)) who.add(c.id);
+      }
+    },
+    /** Call after the step, for each wind-up event. */
+    windup(w: World, by: EntityId): void {
+      const m = w.merchants.find((x) => x.id === by);
+      if (m) {
+        const out = m.desk?.task.k === 'away';
+        if (turnWarning(m)) windups[out ? 'turnTrip' : 'turn']++;
+        else windups[out ? 'glanceBack' : 'glance']++;
+        return;
+      }
+      const hold = w.characters.find((c) => c.id === by)?.npc.glance?.hold;
+      const t = w.holds.find((h) => h.id === hold)?.target;
+      if (t?.k !== 'pocket') windups.shopperGlance++;
+      else windups[t.victim === by ? 'shopperTurn' : 'bystander']++;
+    },
+    /** How hold `id` was caught, by the shout of `by`. */
+    how(w: World, id: number, by: EntityId): Spot {
+      const began = start.get(id);
+      // A hold that began on the very step it was caught never showed in `before`.
+      if (during.get(id)?.has(by) || (began === undefined && glancing.has(by))) return 'warned';
+      const turned = lastTurn.get(by);
+      const from = began ?? w.tick;
+      if (turned !== undefined && (from - turned) * STEP_MS <= SPENT_MS) return 'spent';
+      const npc = w.characters.find((c) => c.id === by);
+      return npc?.npc.state === 'pickingUp' ? 'coin' : 'unwarned';
+    },
   };
 }
 
@@ -386,10 +398,7 @@ function runRound(
         takes: { npc: 0, npcCoins: 0, player: 0, playerCoins: 0 },
         pocketPots: { n: 0, coins: 0, proRata: 0 },
         catches: { right: 0, late: 0, innocent: 0, npc: 0, lateMs: 0 },
-        spotted: {
-          grab: { warned: 0, unwarned: 0, other: 0 },
-          pickpocket: { warned: 0, unwarned: 0, other: 0 },
-        },
+        spotted: { grab: zeroSpots(), pickpocket: zeroSpots() },
       },
     });
   });
@@ -403,10 +412,15 @@ function runRound(
       spot: { started: 0, escaped: 0, caught: 0 },
       alert: { started: 0, escaped: 0, caught: 0 },
     },
-    trips: { restock: zeroTrip(), commotion: zeroTrip() },
+    windups: Object.fromEntries(WINDUPS.map((k) => [k, 0])) as Record<Windup, number>,
+    trips: {
+      restock: { trips: 0, withPlayer: 0 },
+      commotion: { trips: 0, withPlayer: 0 },
+    },
     series: [],
   };
-  const probe = tripProbe(content, stats.trips);
+  const probe = tripProbe(stats.trips);
+  const warnings = warningProbe(stats.windups);
   const rngs = start.players.map((p) => rngStream(start.seed, `bot:${p.id}`));
   const holdKind = new Map<number, 'grab' | 'pickpocket'>();
   /** Per player: the method its next hold starts as, and the method of its latest steal. */
@@ -452,20 +466,16 @@ function runRound(
         if (c && pickableCoin(w, c, content)) rows.get(cmd.player)!.methods.pickUp.attempts++;
       }
       const before = new Map(w.guards.map((g) => [g.id, g.mode]));
-      // Live steals whose watcher (merchant or victim) had a glance on just before this step.
-      const warned = new Set<number>();
-      for (const h of w.holds) {
-        const g =
-          h.target.k === 'pocket'
-            ? w.characters.find((c) => c.id === (h.target as { victim: EntityId }).victim)?.npc
-                .glance
-            : w.merchants.find((m) => m.stall === (h.target as { stall: number }).stall)?.glance;
-        if (g) warned.add(h.id);
-      }
+      warnings.before(w);
       sim.step(inputs, commands);
       probe(w);
-      const shoutedAt = new Set<EntityId>();
-      for (const e of sim.events()) if (e.ch === 'tv' && e.e === 'shout') shoutedAt.add(e.at);
+      /** Thief → who shouted at him this step. */
+      const shoutedAt = new Map<EntityId, EntityId>();
+      for (const e of sim.events()) {
+        if (e.ch !== 'tv') continue;
+        if (e.e === 'shout') shoutedAt.set(e.at, e.by);
+        if (e.e === 'glanceWindup') warnings.windup(w, e.by);
+      }
       const merchants = merchantIds();
       const guardIds = new Set(w.guards.map((g) => g.id));
       for (const e of sim.events()) {
@@ -493,8 +503,8 @@ function runRound(
                 const thief = w.characters.find(
                   (c) => c.control.k === 'player' && c.control.playerId === e.player,
                 );
-                const how = !thief || !shoutedAt.has(thief.id) ? 'other' : 'unwarned';
-                r.detail.spotted[k][how === 'unwarned' && warned.has(e.hold) ? 'warned' : how]++;
+                const by = thief && shoutedAt.get(thief.id);
+                r.detail.spotted[k][by === undefined ? 'other' : warnings.how(w, e.hold, by)]++;
               }
               const method = holdMethod.get(e.hold);
               if (method && e.result === 'complete') r.methods[method].success++;
