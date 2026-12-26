@@ -412,7 +412,9 @@ export class MarketScene extends Phaser.Scene {
         const t = this.headOf(e.thief);
         if (t) fx.spawn('caughtBurst', t);
         const to = this.headOf(e.to);
-        if (t && to && e.coins > 0) fx.coinArc(t, to, COIN_FLIGHT_MS);
+        // Whatever the pot, 0 included: a missing shower would tell the room the bag was nearly empty
+        // (SPEC §6.11; TF9-fix-2).
+        if (t && to) fx.coinArc(t, to, COIN_FLIGHT_MS);
         return;
       }
       default:
