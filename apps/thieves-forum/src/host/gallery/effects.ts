@@ -17,8 +17,12 @@ import {
 import type { RigSprite } from '../render/rig';
 import type { EffectKind, Facing4, GlanceRig } from '../render/types';
 import { coinFlight } from '../scene/coinToss';
+import { reducedMotion } from '../ui/motion';
 import { CoinTrail, LINES_EVERY_MS, speedLinesBehind } from '../scene/effects/trails';
 import { randomLook, randomOutfit, stockOf, type PageKit } from './pages';
+
+/** The scene draws no trails or speed lines under reduced motion (`scene/effects`). */
+const still = reducedMotion();
 
 /** The market's effects, shown one by one on the paving; the party's are on the `confetti` page. */
 const MARKET_KINDS: EffectKind[] = [
@@ -182,8 +186,8 @@ export function effectsPage(kit: PageKit) {
       const v = (t - THROW_AT) / flight;
       setPieceAlpha(coin, v > 0 && v < 1 ? 1 : 0);
       if (v <= 0) return;
-      trail ??= new CoinTrail(kit.world, from, to, flight);
-      trail.update(dt);
+      if (!still) trail ??= new CoinTrail(kit.world, from, to, flight);
+      trail?.update(dt);
       if (v < 1) {
         const f = coinFlight(v);
         placePiece(
@@ -222,7 +226,7 @@ export function effectsPage(kit: PageKit) {
       const x = 1360 - dir * 460 + dir * (t / 3400) * 920;
       g.setPosition(x, y);
       lines -= dt;
-      if (lines > 0) return;
+      if (still || lines > 0) return;
       lines = LINES_EVERY_MS;
       speedLinesBehind(kit.world, { x, y }, facing);
     });

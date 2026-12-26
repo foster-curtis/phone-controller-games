@@ -1453,7 +1453,7 @@ Rules:
   - [ ] User tuned the bank in the sound lab and pushed it (C6 part 1)
   - [ ] User approved C6 (audio mix on TV speakers, part 2)
 - **TF20**
-  - [ ] Effects polish + gallery e2e + bench
+  - [x] Effects polish + gallery e2e + bench
   - [ ] Merged to `thieves-forum` and pushed
   - [ ] User approved C7 (art gallery on a TV)
 - **TF21**
@@ -1992,6 +1992,15 @@ Format: `- [TF#] decision: one line, with the reason.`
 - [TF15-fix-6] decision: card 4's scene follows the §6.19 outline: the first hold is let go on the shopper's wind-up, they look, turn back and walk on, and a second hold completes (was: a hold completes, then they turn with no tell and "FACES YOU = CAUGHT").
 - [TF15-fix-6] decision: cards 2 and 3 also turned a merchant onto a player at his counter with no tell, so both now warn first (card 3's customer leaves sooner to fit it).
 - [TF15-fix-6] decision: card 5 has no LET GO!: its bar fills during the warning, before he turns, which §6.6 allows.
+- [TF20] contract+: `render/types.ts` `EffectOptions.angle` also aims `speedLines` (direction of travel, additive). `coinArc` keeps its signature but now draws the pot of a catch as 8 coins ending in a glint; it no longer leaves a flat coin, because its only caller in the game is the catch and that coin lay on the paving looking like a tossed one. SPEC §12.2, §12.11.
+- [TF20] decision: the glance swoosh sweeps in the first ~40% of the wind-up, then one mark, 1.5× the old size, holds until the look, because with 100 to 156 wind-ups a round one still mark per glancer reads further and moves less than three lingering ones. Its middle is high on the head, so the mark for a pickpocket right behind a shopper sits over their hair and never on a face.
+- [TF20] decision: swoosh, speed lines and glint draw over ink-tinted copies of their own frame, because white lines nearly vanish on the paving; no art was changed.
+- [TF20] decision: speed lines follow only guards on alert during a round. A citizen who jogs gets none, because §6.11 allows no effect that marks a player; in the `rush` phase everyone running gets them. `scene/effects/runners.ts`, tested.
+- [TF20] decision: the shower is always 8 coins, because a count that followed the pot would show the room how full the bag was.
+- [TF20] decision: the closed-stall shade is stretched 5% down to the counter's foot, because the drawn one stops 3 units short and left a lit strip.
+- [TF20] decision: a firework is the delivered burst, a smaller one of the other color inside it and falling glints, all inside the old 1200 ms; the 650 ms between bursts and its sound (TF18-fix-1) are unchanged.
+- [TF20] decision: the gallery's `effects` page shows the market effects on paving, each alone and in use, and `confetti` the reveal and podium ones; `__pcgGallery.step(ms)` stops the page's clock for exact screenshots. No page was added, so the TF1 spec's page list stands.
+- [TF20] finding: `scripts/bench.ts` times the sim only, and TF20 changes no sim file, so it can't show a rendering cost; the gallery's `stress` page doesn't play effects either.
 
 ## 9. Final handoff (and early setup)
 

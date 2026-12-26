@@ -7,9 +7,9 @@
 import { CONTENT } from '../../../content';
 import { getRevealStage } from '../../ui/revealStage';
 import { reducedMotion } from '../../ui/motion';
-import type { WorldView } from '../../sim/snapshot';
 import type { SceneModule } from '../modules';
 import type { SceneEntityId } from '../types';
+import { runners } from './runners';
 import { CoinTrail, LINES_EVERY_MS, speedLinesBehind } from './trails';
 
 const still = reducedMotion();
@@ -31,14 +31,6 @@ let crownGlint = 0;
 function dropTrail(coin: number): void {
   trails.get(coin)?.destroy();
   trails.delete(coin);
-}
-
-/** Who leaves speed lines this frame. */
-export function runners(view: WorldView): { id: SceneEntityId; facing: number }[] {
-  const rush = view.phase === 'rush';
-  const guards = view.guards.filter((g) => g.gait === 'jog' && (g.cone.alert || rush));
-  const fleeing = rush ? view.characters.filter((c) => c.gait === 'jog' || c.gait === 'run') : [];
-  return [...guards, ...fleeing];
 }
 
 const effects: SceneModule = {

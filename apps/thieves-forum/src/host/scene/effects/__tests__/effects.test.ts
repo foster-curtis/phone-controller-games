@@ -2,7 +2,7 @@
 // never a citizen, because a running player must get nothing an NPC lacks; everyone running in the rush.
 import { describe, expect, it } from 'vitest';
 import type { CharacterView, GuardView, WorldView } from '../../../sim/snapshot';
-import { runners } from '../index';
+import { runners } from '../runners';
 
 const GAITS = ['idle', 'shuffle', 'walk', 'brisk', 'jog', 'run'] as const;
 

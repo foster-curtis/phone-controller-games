@@ -760,6 +760,13 @@ interface Camera {
   (`render/swoosh.ts`). Merchant routine clips: `nod`, `callOut` (shouting and waving, front and
   side), `shelfCheck` (back view: lift an item and move it along the shelf) and `carry`; a rig's
   `holdItem(itemId)` draws an item icon at its `hand` point during the clip's `hold` windows.)
+  (TF20: effect timing is in `render/timing.ts` and `render/swoosh.ts`. The directional swoosh sweeps
+  once while the head snaps round, then one mark holds beside the head, pointing at the target, until
+  the look. White line art (swoosh, speed lines, glint) is drawn over ink-tinted copies of itself, so
+  it reads on the pale paving. `coinArc` is the pot of a catch: 8 coins, always, from thief to catcher.
+  Speed lines follow guards on alert during a round, and every runner in the end-of-round rush, never
+  a citizen during a round (§6.11). Under `prefers-reduced-motion` confetti, fireworks, the coin
+  shower, trails and speed lines are dropped and the rest fades in place.)
 - **Character scale:** about 1/10 of screen height (108 px): the 40 × 60 character viewBox (feet at
   20,55) draws at 2×.
 - **The renderer reads only `WorldView`** (§12.3) and **TV events** (`ch: 'tv'`). It never sees a player
@@ -1115,7 +1122,7 @@ ride in `send.data` and are defined in `src/shared/messages.ts` with runtime gua
 | `src/host/match/types.ts`, `src/host/ui/types.ts` | `MatchPhase`, `Side`, `MatchState`, `RoundResult`; `TvView`; additive at TF6: `TvControl`, `TvAnchors`; additive at TF18: `TvPodiumRow.outfit?` (last-round outfit for the podium character, §6.15); additive at TF16: `MatchPlayer.outfit?` (last-round outfit, filled into `TvPodiumRow.outfit` at the podium) |
 | Mode entries (`host/{gallery,spike}/index.ts`, `host/ui/preview.ts`, `controller/dev.ts`, `controller/tipoff/spike.ts`) | `mount(root)` |
 | `src/host/scene/rules/types.ts` (TF15-fix-1) | `RulesScript` (actors with position tracks and step cues, stalls, props, effect and coin cues, guard cones, labels, the phone-controls timeline `ControlsState`), `BOX_W` × `BOX_H`; pure, no Phaser; plus `src/content/rules.ts` `RulesCopy.controls` (replaces `art`); debug: `window.__pcgRules`, `?rulesT=`, `data-rules-*` on the card slot |
-| `src/host/render/types.ts` (TF1) | rig JSON (`RigDef`, parts as SVG `id` groups, viewer-relative names, hidden parts), `Clip` (with `pose`, `groups`, `<clip>@<view>` variants; additive at TF1-fix-1: `stages` (`ClipStage`, `ViewRef`, `PartRef`) and `reorder`), `sprites.json`, `AssetManifest` / `FrameMeta` (raster `layers` per tint slot), `Camera`, `RigInstance`, `StallInstance`, `EffectSpawner`; additive at TF1-fix-1: `StocksInstance` |
+| `src/host/render/types.ts` (TF1) | rig JSON (`RigDef`, parts as SVG `id` groups, viewer-relative names, hidden parts), `Clip` (with `pose`, `groups`, `<clip>@<view>` variants; additive at TF1-fix-1: `stages` (`ClipStage`, `ViewRef`, `PartRef`) and `reorder`), `sprites.json`, `AssetManifest` / `FrameMeta` (raster `layers` per tint slot), `Camera`, `RigInstance`, `StallInstance`, `EffectSpawner`; additive at TF1-fix-1: `StocksInstance`; TF20: `EffectOptions.angle` also aims `speedLines`, and `coinArc` (same signature) draws the pot's coin shower |
 
 | `src/host/net/types.ts` + `net/handlers/*.ts`, `net/context/*.ts` (TF12) | the host message-handler registry: `MessageHandler` (one default-exported file per discrete phone message, found with `import.meta.glob`), `HandlerCtx` (queue a `SimCommand`, feed the match, send to one phone, resync a phone), `ContextProvider` (one file per main-button action, `MAIN_PRIORITY` BROWSE > SELL > PICKPOCKET); additive at TF12: `snapshot.ts` re-exports `TvEvent` so the scene reads TV events beside `WorldView`; TF12-fix-1 removed `handlers/browse.ts` and `context/browse.ts` (auto-browse; `MAIN_PRIORITY` keeps the `browse` name, unused; TF13 adds the SELL tap's handler); additive at TF14: `handlers/{tipOpen,tipSend,tipCancel,blobAck}.ts`, `context/pickpocket.ts`, and `snapshot.ts` (`TIP_SNAPSHOT.capture`, set by the TV entry; sheet `targetId`s numbered in screen order); additive at TF16: `handlers/leave.ts` (Leave game) and `net/session.ts` (walk-on, takeover and reclaim commands, late-rejoin aliasing by player key); additive at TF0-fix-5 (C5): `ContextProvider.watched?` and `registry.ts` `mainContext` (`{ main, watched }`) |
 
