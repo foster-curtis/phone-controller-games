@@ -1454,7 +1454,7 @@ Rules:
   - [ ] User approved C6 (audio mix on TV speakers, part 2)
 - **TF20**
   - [x] Effects polish + gallery e2e + bench
-  - [ ] Merged to `thieves-forum` and pushed
+  - [x] Merged to `thieves-forum` and pushed
   - [ ] User approved C7 (art gallery on a TV)
 - **TF21**
   - [ ] Soak script + disguise audit + 8-phone full-match e2e
